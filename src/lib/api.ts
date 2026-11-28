@@ -108,7 +108,11 @@ export async function apiExtract(file: File) {
   };
 }
 
-export async function apiUpload(file: File, planDate?: string) {
+export async function apiUpload(
+  file: File,
+  planDate?: string,
+  kind: "notebook" | "fulfillment" = "notebook",
+) {
   const { normalizeImageForAi } = await import("@/lib/normalize-image");
   const safe = await normalizeImageForAi(file);
   const payload = await fileToBase64Payload(safe);
@@ -118,14 +122,15 @@ export async function apiUpload(file: File, planDate?: string) {
       "Content-Type": "application/json",
       ...authHeader(),
     },
-    body: JSON.stringify({ ...payload, planDate }),
+    body: JSON.stringify({ ...payload, planDate, kind }),
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error ?? "Upload failed");
   return data as {
     path: string;
     fileId?: string;
-    planDate: string;
+    planDate: string | null;
+    kind?: string;
     folder: string;
     filename: string;
     signedUrl: string | null;
@@ -174,6 +179,9 @@ export async function apiGetTodayPlan() {
   return data as {
     plan: DailyPlan | null;
     planDate: string;
+    streak?: number;
+    mood?: import("@/lib/types").MoodKind | null;
+    focusStatus?: import("@/lib/types").FocusStatus | null;
   };
 }
 
@@ -224,6 +232,7 @@ export async function apiClaimReward(
     note?: string;
     paymentMethod?: "bkash" | "rocket" | "nagad" | "other";
     paymentNumber?: string;
+    datePlan?: import("@/lib/types").DatePlanExtras;
   },
 ) {
   const res = await fetch(`${apiBase()}/rewards/claim`, {
@@ -238,6 +247,7 @@ export async function apiClaimReward(
       note: extras?.note,
       paymentMethod: extras?.paymentMethod,
       paymentNumber: extras?.paymentNumber,
+      datePlan: extras?.datePlan,
     }),
   });
   const data = await res.json();
@@ -251,18 +261,119 @@ export async function apiClaimReward(
   };
 }
 
-export async function apiFulfillReward(claimId: string) {
+export async function apiFulfillReward(claimId: string, photoFileId?: string) {
   const res = await fetch(`${apiBase()}/rewards/fulfill`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       ...authHeader(),
     },
-    body: JSON.stringify({ claimId }),
+    body: JSON.stringify({ claimId, photoFileId }),
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error ?? "Could not fulfill reward");
   return data;
+}
+
+export async function apiPresence() {
+  const res = await fetch(`${apiBase()}/presence`, {
+    method: "POST",
+    headers: { ...authHeader() },
+  });
+  if (!res.ok) return;
+}
+
+export async function apiSetMood(mood: import("@/lib/types").MoodKind) {
+  const res = await fetch(`${apiBase()}/mood`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...authHeader(),
+    },
+    body: JSON.stringify({ mood }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not save mood");
+  return data as { ok: boolean; mood: string; date: string };
+}
+
+export async function apiFocus(body: {
+  action: "start" | "clear";
+  taskId?: string;
+  taskTitle?: string | null;
+  minutes?: 25 | 50;
+}) {
+  const res = await fetch(`${apiBase()}/focus`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...authHeader(),
+    },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not update focus");
+  return data as {
+    ok: boolean;
+    focusStatus: import("@/lib/types").FocusStatus | null;
+  };
+}
+
+export async function apiListWishlist() {
+  const res = await fetch(`${apiBase()}/wishlist`, {
+    headers: { ...authHeader() },
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not load wishlist");
+  return data as { items: import("@/lib/types").WishlistItem[] };
+}
+
+export async function apiCreateWishlistItem(body: {
+  choice: import("@/lib/types").WishlistItem["choice"];
+  label: string;
+  url?: string | null;
+}) {
+  const res = await fetch(`${apiBase()}/wishlist`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...authHeader(),
+    },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not add wishlist item");
+  return data as { item: import("@/lib/types").WishlistItem };
+}
+
+export async function apiDeleteWishlistItem(id: string) {
+  const res = await fetch(`${apiBase()}/wishlist/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    headers: { ...authHeader() },
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not delete item");
+  return data;
+}
+
+export async function apiPhotoGallery(month?: string, who?: "partner") {
+  const q = new URLSearchParams();
+  if (month) q.set("month", month);
+  if (who) q.set("who", who);
+  const res = await fetch(
+    `${apiBase()}/photos/gallery${q.toString() ? `?${q}` : ""}`,
+    { headers: { ...authHeader() } },
+  );
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not load gallery");
+  return data as {
+    month: string;
+    items: Array<{
+      planDate: string;
+      photoFileId: string;
+      taskCount: number;
+    }>;
+  };
 }
 
 export async function apiCancelReward(claimId: string) {
@@ -335,6 +446,7 @@ export async function apiGetWeekProgress() {
     monthEarned: number;
     extraDateCost: number;
     monthProgressPct: number;
+    streak?: number;
     recentClaims: RewardRedemption[];
     claim: RewardClaim | null;
   };
@@ -354,8 +466,18 @@ export async function apiGetPartnerToday() {
       displayName: string;
       email: string;
       avatarDataUrl?: string | null;
+      lastActive?: string | null;
+      mood?: import("@/lib/types").MoodKind | null;
+      streak?: number;
+      focusStatus?: import("@/lib/types").FocusStatus | null;
     };
     plan: DailyPlan | null;
+    pulse?: {
+      frogDone: boolean;
+      frogTitle: string | null;
+      lastCompletedAt: string | null;
+      lastCompletedTitle: string | null;
+    };
     wallet: PointsWallet;
     dateClaimedThisMonth: boolean;
     extraDateCost: number;

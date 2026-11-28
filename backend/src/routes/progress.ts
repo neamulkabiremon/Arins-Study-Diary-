@@ -8,6 +8,7 @@ import {
   isDateChoice,
   monthKeyFromDate,
 } from "../reward-rules.js";
+import { computeStreak } from "../streak.js";
 import { getMonthEarned, getWallet } from "../wallet.js";
 
 /** Wallet + weekly stars + date progress for Rewards page (own account). */
@@ -19,6 +20,7 @@ export async function handleGetWeekProgress(event: APIGatewayProxyEventV2) {
   const monthStart = monthStartDay(today);
   const awardCol = await awards();
   const claimCol = await claims();
+  const streak = await computeStreak(user.id, today);
 
   const starRows = await awardCol
     .find({
@@ -85,11 +87,15 @@ export async function handleGetWeekProgress(event: APIGatewayProxyEventV2) {
         100,
         Math.round((monthEarned / EXTRA_DATE_COST) * 100),
       ),
+      streak,
       recentClaims: recentClaims.map((c) => ({
         id: String(c._id),
         choice: c.choice,
         pointsSpent: c.pointsSpent ?? 0,
         tkAmount: c.tkAmount ?? null,
+        note: c.note ?? null,
+        fulfillPhotoId: c.fulfillPhotoId ?? null,
+        datePlan: c.datePlan ?? null,
         claimedAt: c.claimedAt.toISOString(),
         fulfilled: c.fulfilled,
       })),
@@ -138,6 +144,42 @@ export async function handleGetPartnerToday(event: APIGatewayProxyEventV2) {
     cancelled: { $ne: true },
   });
 
+  const streak = await computeStreak(partnerId, planDate);
+  const award = await (await awards()).findOne({
+    ownerId: partnerId,
+    awardDate: planDate,
+  });
+  const mood =
+    (award?.mood as string | null | undefined) ??
+    (partner.moodDate === planDate ? partner.moodToday : null) ??
+    null;
+  const focusRaw = partner.focusStatus;
+  const focusStatus =
+    focusRaw && focusRaw.endsAt && new Date(focusRaw.endsAt) > new Date()
+      ? {
+          taskId: focusRaw.taskId,
+          taskTitle: focusRaw.taskTitle ?? null,
+          minutes: focusRaw.minutes,
+          endsAt:
+            focusRaw.endsAt instanceof Date
+              ? focusRaw.endsAt.toISOString()
+              : String(focusRaw.endsAt),
+          startedAt:
+            focusRaw.startedAt instanceof Date
+              ? focusRaw.startedAt.toISOString()
+              : String(focusRaw.startedAt),
+        }
+      : null;
+
+  const frog = plan?.tasks?.find((t) => t.isFrog) ?? null;
+  const lastTaskDone = [...(plan?.tasks ?? [])]
+    .filter((t) => t.completed && t.completedAt)
+    .sort((a, b) => {
+      const at = a.completedAt instanceof Date ? a.completedAt.getTime() : 0;
+      const bt = b.completedAt instanceof Date ? b.completedAt.getTime() : 0;
+      return bt - at;
+    })[0];
+
   return json(
     200,
     {
@@ -150,6 +192,14 @@ export async function handleGetPartnerToday(event: APIGatewayProxyEventV2) {
           (partnerRole === "arin" ? "Arin Mahi" : "Emon"),
         email: partner.email,
         avatarDataUrl: partner.avatarDataUrl ?? null,
+        lastActive: partner.lastActive
+          ? partner.lastActive instanceof Date
+            ? partner.lastActive.toISOString()
+            : String(partner.lastActive)
+          : null,
+        mood,
+        streak,
+        focusStatus,
       },
       plan: plan
         ? {
@@ -167,6 +217,16 @@ export async function handleGetPartnerToday(event: APIGatewayProxyEventV2) {
             })),
           }
         : null,
+      pulse: {
+        frogDone: Boolean(frog?.completed),
+        frogTitle: frog?.title ?? null,
+        lastCompletedAt: lastTaskDone?.completedAt
+          ? lastTaskDone.completedAt instanceof Date
+            ? lastTaskDone.completedAt.toISOString()
+            : String(lastTaskDone.completedAt)
+          : null,
+        lastCompletedTitle: lastTaskDone?.title ?? null,
+      },
       wallet,
       dateClaimedThisMonth: Boolean(dateClaim),
       extraDateCost: EXTRA_DATE_COST,
@@ -201,6 +261,8 @@ export async function handleGetEmonDashboard(event: APIGatewayProxyEventV2) {
         choice: c.choice,
         pointsSpent: c.pointsSpent ?? null,
         tkAmount: c.tkAmount ?? null,
+        note: c.note ?? null,
+        fulfillPhotoId: c.fulfillPhotoId ?? null,
         claimedAt: c.claimedAt.toISOString(),
         fulfilled: c.fulfilled,
         fulfilledAt: c.fulfilledAt ? c.fulfilledAt.toISOString() : null,

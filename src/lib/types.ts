@@ -45,6 +45,30 @@ export type RewardChoice =
 
 export type UserRole = "arin" | "emon";
 
+export type MoodKind = "tired" | "okay" | "sharp";
+
+export interface FocusStatus {
+  taskId: string;
+  taskTitle?: string | null;
+  minutes: number;
+  endsAt: string;
+  startedAt: string;
+}
+
+export interface WishlistItem {
+  id: string;
+  choice: Exclude<RewardChoice, "cash" | "date_with_emon" | "date_with_arin">;
+  label: string;
+  url?: string | null;
+  createdAt: string;
+}
+
+export interface DatePlanExtras {
+  activity: string;
+  whenText: string;
+  place?: string | null;
+}
+
 export interface StudyTask {
   id: string;
   title: string;
@@ -101,6 +125,9 @@ export interface RewardRedemption {
   choice: RewardChoice;
   pointsSpent: number;
   tkAmount?: number | null;
+  note?: string | null;
+  fulfillPhotoId?: string | null;
+  datePlan?: DatePlanExtras | null;
   claimedAt: string;
   fulfilled: boolean;
 }
@@ -109,6 +136,7 @@ export interface WeeklyRewardProgress {
   weekStart: string;
   starDays: string[];
   starCount: number;
+  streak?: number;
   unlocked: boolean;
   unlockedSoft: boolean;
   unlockedMid: boolean;

@@ -108,14 +108,54 @@ export const claimSchema = z.object({
   note: z.string().max(500).optional(),
   paymentMethod: z.enum(["bkash", "rocket", "nagad", "other"]).optional(),
   paymentNumber: z.string().max(40).optional(),
+  datePlan: z
+    .object({
+      activity: z.string().min(1).max(200),
+      whenText: z.string().min(1).max(120),
+      place: z.string().max(200).optional().nullable(),
+    })
+    .optional(),
 });
 
 export const fulfillSchema = z.object({
   claimId: z.string().min(1),
+  photoFileId: z.string().min(1).optional(),
 });
 
 export const cancelClaimSchema = z.object({
   claimId: z.string().min(1),
+});
+
+export const moodSchema = z.object({
+  mood: z.enum(["tired", "okay", "sharp"]),
+});
+
+export const focusSchema = z.object({
+  action: z.enum(["start", "clear"]),
+  taskId: z.string().min(1).optional(),
+  taskTitle: z.string().max(300).optional().nullable(),
+  minutes: z.union([z.literal(25), z.literal(50)]).optional(),
+});
+
+export const wishlistCreateSchema = z.object({
+  choice: z.enum(["chocolate", "makeup", "outfit", "personal_gift"]),
+  label: z.string().min(1).max(200),
+  url: z
+    .string()
+    .max(500)
+    .optional()
+    .nullable()
+    .transform((v) => {
+      const s = (v || "").trim();
+      if (!s) return null;
+      try {
+        // eslint-disable-next-line no-new
+        new URL(s);
+        return s;
+      } catch {
+        return null;
+      }
+    }),
 });
 
 export const noteSchema = z.object({

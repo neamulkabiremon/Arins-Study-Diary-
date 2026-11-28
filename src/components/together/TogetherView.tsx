@@ -3,30 +3,29 @@
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { LavenderSprig } from "@/components/illustrations/Lavender";
+import { MemoriesGallery } from "@/components/together/MemoriesGallery";
 import { NotesView } from "@/components/notes/NotesView";
 import { Tag } from "@/components/ui/Tag";
 import { apiGetPartnerToday, hasApiBaseUrl } from "@/lib/api";
 import { useDiary } from "@/lib/diary-store";
 import { isDemoMode } from "@/lib/mode";
 import { getSessionUser } from "@/lib/session";
-import type { DailyPlan, PointsWallet, UserRole } from "@/lib/types";
 
-type Tab = "tasks" | "notes";
+type Tab = "tasks" | "notes" | "memories";
 
-type PartnerPayload = {
-  planDate: string;
-  partner: {
-    id: string;
-    role: UserRole;
-    displayName: string;
-    email: string;
-    avatarDataUrl?: string | null;
-  };
-  plan: DailyPlan | null;
-  wallet: PointsWallet;
-  dateClaimedThisMonth: boolean;
-  extraDateCost: number;
-};
+type PartnerPayload = Awaited<ReturnType<typeof apiGetPartnerToday>>;
+
+function relativeAgo(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  const ms = Date.now() - new Date(iso).getTime();
+  if (ms < 0) return "just now";
+  const m = Math.floor(ms / 60000);
+  if (m < 1) return "just now";
+  if (m < 60) return `${m}m ago`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h}h ago`;
+  return `${Math.floor(h / 24)}d ago`;
+}
 
 function Avatar({
   src,
@@ -63,7 +62,9 @@ function Avatar({
 function TogetherInner() {
   const router = useRouter();
   const search = useSearchParams();
-  const tab: Tab = search.get("tab") === "notes" ? "notes" : "tasks";
+  const rawTab = search.get("tab");
+  const tab: Tab =
+    rawTab === "notes" ? "notes" : rawTab === "memories" ? "memories" : "tasks";
   const me = getSessionUser();
   const { weekly, notes } = useDiary();
   const [data, setData] = useState<PartnerPayload | null>(null);
@@ -71,9 +72,13 @@ function TogetherInner() {
   const [loading, setLoading] = useState(true);
 
   const setTab = (next: Tab) => {
-    router.replace(next === "notes" ? "/together?tab=notes" : "/together", {
-      scroll: false,
-    });
+    const href =
+      next === "notes"
+        ? "/together?tab=notes"
+        : next === "memories"
+          ? "/together?tab=memories"
+          : "/together";
+    router.replace(href, { scroll: false });
   };
 
   const load = useCallback(async () => {
@@ -100,9 +105,13 @@ function TogetherInner() {
     };
     document.addEventListener("visibilitychange", onVis);
     window.addEventListener("focus", onVis);
+    const poll = window.setInterval(() => {
+      if (document.visibilityState === "visible") void load();
+    }, 60_000);
     return () => {
       document.removeEventListener("visibilitychange", onVis);
       window.removeEventListener("focus", onVis);
+      window.clearInterval(poll);
     };
   }, [load]);
 
@@ -203,6 +212,7 @@ function TogetherInner() {
           [
             { id: "tasks" as const, label: `${partnerName}'s Today` },
             { id: "notes" as const, label: "Notes" },
+            { id: "memories" as const, label: "Memories" },
           ] as const
         ).map((t) => (
           <button
@@ -225,6 +235,8 @@ function TogetherInner() {
 
       {tab === "notes" ? (
         <NotesView embedded />
+      ) : tab === "memories" ? (
+        <MemoriesGallery who="partner" />
       ) : (
         <>
           {loading ? (
@@ -251,9 +263,29 @@ function TogetherInner() {
                       <span className="font-semibold text-lavender-deep">
                         {data.wallet.balance} pts
                       </span>
+                      {data.partner.streak
+                        ? ` · ${data.partner.streak}-day streak`
+                        : ""}
                       {data.dateClaimedThisMonth
                         ? " · date claimed this month"
                         : ` · ${data.wallet.balance}/${data.extraDateCost} toward date`}
+                    </p>
+                    <p className="mt-1 text-xs text-ink-muted">
+                      {[
+                        data.partner.mood
+                          ? `Mood: ${data.partner.mood}`
+                          : null,
+                        data.partner.focusStatus
+                          ? `In focus until ${new Date(data.partner.focusStatus.endsAt).toLocaleTimeString("en-GB", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Dhaka" })}`
+                          : null,
+                        data.pulse?.lastCompletedTitle
+                          ? `Checked “${data.pulse.lastCompletedTitle}” · ${relativeAgo(data.pulse.lastCompletedAt) ?? ""}`
+                          : relativeAgo(data.partner.lastActive)
+                            ? `Active ${relativeAgo(data.partner.lastActive)}`
+                            : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
                     </p>
                   </div>
                   {total > 0 ? (

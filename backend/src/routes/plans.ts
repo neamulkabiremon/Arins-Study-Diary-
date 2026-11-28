@@ -159,8 +159,54 @@ export async function handleGetToday(event: APIGatewayProxyEventV2) {
   const { dhakaDateString } = await import("../dates.js");
   const planDate = dhakaDateString();
   const col = await plans();
-  const plan = await col.findOne({ ownerId: user.id, planDate, confirmed: true });
-  return json(200, { plan: plan ? serializePlan(plan) : null, planDate }, event);
+  const plan = await col.findOne({
+    ownerId: user.id,
+    planDate,
+    confirmed: true,
+  });
+  const { computeStreak } = await import("../streak.js");
+  const { awards, users, ObjectId } = await import("../mongo.js");
+  const streak = await computeStreak(user.id, planDate);
+  const award = await (await awards()).findOne({
+    ownerId: user.id,
+    awardDate: planDate,
+  });
+  const userDoc = await (await users()).findOne({
+    _id: new ObjectId(user.id),
+  });
+  let mood = (award?.mood as string | null | undefined) ?? null;
+  if (!mood && userDoc?.moodDate === planDate) {
+    mood = userDoc.moodToday ?? null;
+  }
+  const focusRaw = userDoc?.focusStatus;
+  const focusStatus =
+    focusRaw && focusRaw.endsAt && new Date(focusRaw.endsAt) > new Date()
+      ? {
+          taskId: focusRaw.taskId,
+          taskTitle: focusRaw.taskTitle ?? null,
+          minutes: focusRaw.minutes,
+          endsAt:
+            focusRaw.endsAt instanceof Date
+              ? focusRaw.endsAt.toISOString()
+              : String(focusRaw.endsAt),
+          startedAt:
+            focusRaw.startedAt instanceof Date
+              ? focusRaw.startedAt.toISOString()
+              : String(focusRaw.startedAt),
+        }
+      : null;
+
+  return json(
+    200,
+    {
+      plan: plan ? serializePlan(plan) : null,
+      planDate,
+      streak,
+      mood,
+      focusStatus,
+    },
+    event,
+  );
 }
 
 export async function handleGetTomorrow(event: APIGatewayProxyEventV2) {

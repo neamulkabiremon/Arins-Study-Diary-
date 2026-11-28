@@ -6,6 +6,11 @@ import { useRouter } from "next/navigation";
 import { AvatarCropModal } from "@/components/layout/AvatarCropModal";
 import { apiMe, apiUpdateAvatar, hasApiBaseUrl } from "@/lib/api";
 import { useDiary } from "@/lib/diary-store";
+import {
+  disableNotificationOptIn,
+  notificationsOptedIn,
+  requestNotificationOptIn,
+} from "@/lib/local-reminders";
 import { isDemoMode } from "@/lib/mode";
 import { setAvatarDataUrl } from "@/lib/profile";
 import {
@@ -33,8 +38,13 @@ export function AccountMenu() {
   const [avatar, setAvatar] = useState<string | null>(null);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [cropFile, setCropFile] = useState<File | null>(null);
+  const [notifyOn, setNotifyOn] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setNotifyOn(notificationsOptedIn());
+  }, [open]);
 
   useEffect(() => {
     const session = getSessionUser();
@@ -265,6 +275,25 @@ export function AccountMenu() {
                 Remove photo
               </button>
             ) : null}
+            <button
+              type="button"
+              className="min-h-11 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-white/90 transition hover:bg-white/10"
+              onClick={() => {
+                void (async () => {
+                  if (notifyOn) {
+                    disableNotificationOptIn();
+                    setNotifyOn(false);
+                  } else {
+                    const ok = await requestNotificationOptIn();
+                    setNotifyOn(ok);
+                  }
+                })();
+              }}
+            >
+              {notifyOn
+                ? "Browser reminders · on"
+                : "Enable browser reminders"}
+            </button>
             {!isDemoMode() ? (
               <button
                 type="button"

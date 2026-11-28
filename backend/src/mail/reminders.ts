@@ -50,6 +50,8 @@ export async function tickTaskReminders(now = new Date()): Promise<{
         firstFive: task.firstFiveMinutes,
         tags: task.tags,
         quote,
+        isFrog: Boolean(task.isFrog),
+        diaryUrl: process.env.DIARY_APP_URL,
       });
 
       const result = await sendMail({ to, ...mail });

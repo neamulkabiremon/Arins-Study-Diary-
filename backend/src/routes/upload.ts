@@ -15,6 +15,8 @@ const bodySchema = uploadBodySchema.extend({
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
     .optional(),
+  /** notebook (default) links to plan; fulfillment is reward delivery proof only. */
+  kind: z.enum(["notebook", "fulfillment"]).optional().default("notebook"),
 });
 
 function extFor(mime: string): string {
@@ -36,18 +38,26 @@ export async function handleUpload(event: APIGatewayProxyEventV2) {
     return json(400, { error: "File too large (max 8 MB)" }, event);
   }
 
+  const kind = body.kind ?? "notebook";
   const planDate = body.planDate ?? dhakaTomorrowString();
   const ext = extFor(body.mimeType);
-  const filename = `notebooks/${planDate}/${user.id}/${Date.now()}.${ext}`;
+  const filename =
+    kind === "fulfillment"
+      ? `fulfillment/${user.id}/${Date.now()}.${ext}`
+      : `notebooks/${planDate}/${user.id}/${Date.now()}.${ext}`;
 
   const bucket = await photoBucket();
   const uploadStream = bucket.openUploadStream(filename, {
     metadata: {
       ownerId: user.id,
-      planDate,
+      planDate: kind === "notebook" ? planDate : undefined,
       mimeType: body.mimeType,
       contentType: body.mimeType,
-      folder: `notebooks/${planDate}`,
+      folder:
+        kind === "fulfillment"
+          ? `fulfillment/${user.id}`
+          : `notebooks/${planDate}`,
+      kind,
     },
   });
 
@@ -60,31 +70,33 @@ export async function handleUpload(event: APIGatewayProxyEventV2) {
 
   const fileId = String(uploadStream.id);
 
-  // Link photo to that day's plan doc so refresh can reload it (draft or confirmed).
-  // Also attach to Dhaka "today" when uploading for tomorrow — Plan mirrors onto Today.
-  const col = await plans();
-  const now = new Date();
-  const { dhakaDateString } = await import("../dates.js");
-  const today = dhakaDateString();
-  const dates = Array.from(new Set([planDate, today]));
-  for (const d of dates) {
-    await col.updateOne(
-      { ownerId: user.id, planDate: d },
-      {
-        $set: {
-          ownerId: user.id,
-          planDate: d,
-          photoFileId: fileId,
-          updatedAt: now,
+  if (kind === "notebook") {
+    // Link photo to that day's plan doc so refresh can reload it (draft or confirmed).
+    // Also attach to Dhaka "today" when uploading for tomorrow — Plan mirrors onto Today.
+    const col = await plans();
+    const now = new Date();
+    const { dhakaDateString } = await import("../dates.js");
+    const today = dhakaDateString();
+    const dates = Array.from(new Set([planDate, today]));
+    for (const d of dates) {
+      await col.updateOne(
+        { ownerId: user.id, planDate: d },
+        {
+          $set: {
+            ownerId: user.id,
+            planDate: d,
+            photoFileId: fileId,
+            updatedAt: now,
+          },
+          $setOnInsert: {
+            confirmed: false,
+            tasks: [],
+            createdAt: now,
+          },
         },
-        $setOnInsert: {
-          confirmed: false,
-          tasks: [],
-          createdAt: now,
-        },
-      },
-      { upsert: true },
-    );
+        { upsert: true },
+      );
+    }
   }
 
   return json(
@@ -92,10 +104,13 @@ export async function handleUpload(event: APIGatewayProxyEventV2) {
     {
       path: fileId,
       fileId,
-      planDate,
-      folder: `notebooks/${planDate}`,
+      planDate: kind === "notebook" ? planDate : null,
+      kind,
+      folder:
+        kind === "fulfillment"
+          ? `fulfillment/${user.id}`
+          : `notebooks/${planDate}`,
       filename,
-      // Client should call GET /photos/:id for a durable preview (blob URLs die on refresh)
       signedUrl: null,
     },
     event,

@@ -99,6 +99,7 @@ Resources:
           - GET
           - POST
           - PATCH
+          - DELETE
           - OPTIONS
         AllowCredentials: false
         MaxAge: 600

@@ -20,8 +20,13 @@ export async function handleClaimReward(event: APIGatewayProxyEventV2) {
     note?: string;
     paymentMethod?: string;
     paymentNumber?: string;
+    datePlan?: {
+      activity: string;
+      whenText: string;
+      place?: string | null;
+    };
   };
-  const { choice, amount, note, paymentMethod, paymentNumber } = body;
+  const { choice, amount, note, paymentMethod, paymentNumber, datePlan } = body;
   const today = dhakaDateString();
   const weekStart = weekStartMonday(today);
   const monthKey = monthKeyFromDate(today);
@@ -88,6 +93,14 @@ export async function handleClaimReward(event: APIGatewayProxyEventV2) {
       note: note?.trim() || null,
       paymentMethod: paymentMethod ?? null,
       paymentNumber: paymentNumber?.trim() || null,
+      datePlan: datePlan
+        ? {
+            activity: datePlan.activity.trim(),
+            whenText: datePlan.whenText.trim(),
+            place: datePlan.place?.trim() || null,
+          }
+        : null,
+      fulfillPhotoId: null,
       claimedAt: new Date(),
       fulfilled: false,
       fulfilledAt: null,
@@ -116,6 +129,25 @@ export async function handleClaimReward(event: APIGatewayProxyEventV2) {
           await sendMail({ to, ...mail });
         })
         .catch((err) => console.error("[mail] withdraw notify failed", err));
+    }
+
+    if (isDateChoice(choice) && datePlan) {
+      void import("../mail/smtp.js")
+        .then(async ({ emonEmail, sendMail }) => {
+          const { datePlanEmail } = await import("../mail/templates.js");
+          const mail = datePlanEmail({
+            choice,
+            pointsSpent: priced.points,
+            activity: datePlan.activity,
+            whenText: datePlan.whenText,
+            place: datePlan.place ?? null,
+            note: note ?? null,
+          });
+          const to = emonEmail();
+          if (!to) return;
+          await sendMail({ to, ...mail });
+        })
+        .catch((err) => console.error("[mail] date plan notify failed", err));
     }
 
     return json(
@@ -149,7 +181,7 @@ export async function handleClaimReward(event: APIGatewayProxyEventV2) {
 
 export async function handleFulfillReward(event: APIGatewayProxyEventV2) {
   const user = await requireUser(event);
-  const { claimId } = fulfillSchema.parse(parseJsonBody(event));
+  const { claimId, photoFileId } = fulfillSchema.parse(parseJsonBody(event));
   const claimCol = await claims();
 
   let _id: ObjectId;
@@ -166,6 +198,7 @@ export async function handleFulfillReward(event: APIGatewayProxyEventV2) {
         fulfilled: true,
         fulfilledAt: new Date(),
         fulfilledBy: user.id,
+        ...(photoFileId ? { fulfillPhotoId: photoFileId } : {}),
       },
     },
     { returnDocument: "after" },
@@ -184,6 +217,7 @@ export async function handleFulfillReward(event: APIGatewayProxyEventV2) {
         choice: result.choice,
         pointsSpent: result.pointsSpent ?? null,
         tkAmount: result.tkAmount ?? null,
+        fulfillPhotoId: result.fulfillPhotoId ?? null,
         fulfilled: result.fulfilled,
       },
     },

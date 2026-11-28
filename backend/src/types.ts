@@ -21,6 +21,16 @@ export type RewardChoice =
   | "makeup"
   | "personal_gift";
 
+export type MoodKind = "tired" | "okay" | "sharp";
+
+export interface FocusStatus {
+  taskId: string;
+  taskTitle?: string | null;
+  minutes: number;
+  endsAt: Date;
+  startedAt: Date;
+}
+
 export interface UserDoc {
   _id?: ObjectId;
   email: string;
@@ -30,6 +40,10 @@ export interface UserDoc {
   /** Compressed JPEG/PNG data URL for profile photo (synced across devices). */
   avatarDataUrl?: string | null;
   createdAt: Date;
+  lastActive?: Date | null;
+  moodToday?: MoodKind | null;
+  moodDate?: string | null;
+  focusStatus?: FocusStatus | null;
 }
 
 export interface StudyTaskDoc {
@@ -63,6 +77,7 @@ export interface DailyAwardDoc {
   score: number;
   studyStar: boolean;
   fullPlan: boolean;
+  mood?: MoodKind | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -81,6 +96,12 @@ export interface RewardClaimDoc {
   note?: string | null;
   paymentMethod?: string | null;
   paymentNumber?: string | null;
+  datePlan?: {
+    activity: string;
+    whenText: string;
+    place?: string | null;
+  } | null;
+  fulfillPhotoId?: string | null;
   claimedAt: Date;
   fulfilled: boolean;
   fulfilledAt?: Date | null;
@@ -89,6 +110,18 @@ export interface RewardClaimDoc {
   cancelled?: boolean;
   cancelledAt?: Date | null;
   cancelledBy?: string | null;
+}
+
+export interface WishlistItemDoc {
+  _id?: ObjectId;
+  ownerId: string;
+  choice: Exclude<
+    RewardChoice,
+    "cash" | "date_with_emon" | "date_with_arin"
+  >;
+  label: string;
+  url?: string | null;
+  createdAt: Date;
 }
 
 export interface EncouragementDoc {

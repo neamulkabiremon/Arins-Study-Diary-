@@ -1,9 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CoffeeDate } from "@/components/illustrations/CoffeeDate";
 import { TreatArt } from "@/components/illustrations/TreatArt";
 import { Button } from "@/components/ui/Button";
+import {
+  apiCreateWishlistItem,
+  apiListWishlist,
+  hasApiBaseUrl,
+} from "@/lib/api";
 import {
   ARIN_TREAT_COST,
   CASH_MIN_WITHDRAW,
@@ -11,7 +16,13 @@ import {
   REWARD_LABELS,
   dateChoiceForRole,
 } from "@/lib/reward-rules";
-import type { RewardChoice, UserRole } from "@/lib/types";
+import { isLoggedIn } from "@/lib/session";
+import type {
+  DatePlanExtras,
+  RewardChoice,
+  UserRole,
+  WishlistItem,
+} from "@/lib/types";
 
 const ARIN_TREATS: Array<
   Exclude<RewardChoice, "cash" | "date_with_emon" | "date_with_arin">
@@ -28,6 +39,7 @@ export type CashClaimExtras = {
   note?: string;
   paymentMethod?: "bkash" | "rocket" | "nagad" | "other";
   paymentNumber?: string;
+  datePlan?: DatePlanExtras;
 };
 
 export function RewardPicker({
@@ -56,8 +68,21 @@ export function RewardPicker({
     (typeof ARIN_TREATS)[number] | null
   >(null);
   const [treatNote, setTreatNote] = useState("");
+  const [wishlist, setWishlist] = useState<WishlistItem[]>([]);
   const [confirmDate, setConfirmDate] = useState(false);
+  const [dateActivity, setDateActivity] = useState("Coffee date");
+  const [dateWhen, setDateWhen] = useState("");
+  const [datePlace, setDatePlace] = useState("");
   const [claiming, setClaiming] = useState(false);
+
+  useEffect(() => {
+    if (!confirmTreat || !hasApiBaseUrl() || !isLoggedIn()) return;
+    void apiListWishlist()
+      .then((res) =>
+        setWishlist(res.items.filter((i) => i.choice === confirmTreat)),
+      )
+      .catch(() => setWishlist([]));
+  }, [confirmTreat]);
 
   const dateChoice = dateChoiceForRole(role);
   const dateLabel = REWARD_LABELS[dateChoice];
@@ -77,12 +102,25 @@ export function RewardPicker({
     setTreatNote("");
   }
 
-  function submitTreat() {
+  async function submitTreat() {
     if (!confirmTreat || claiming || balance < treatCost) return;
     setClaiming(true);
     try {
+      const label = treatNote.trim();
+      if (
+        label &&
+        hasApiBaseUrl() &&
+        isLoggedIn() &&
+        !wishlist.some((w) => w.label.toLowerCase() === label.toLowerCase())
+      ) {
+        try {
+          await apiCreateWishlistItem({ choice: confirmTreat, label });
+        } catch {
+          /* still claim */
+        }
+      }
       onClaim(confirmTreat, undefined, {
-        note: treatNote.trim() || undefined,
+        note: label || undefined,
       });
       setConfirmTreat(null);
       setTreatNote("");
@@ -92,11 +130,20 @@ export function RewardPicker({
   }
 
   function submitDate() {
-    if (!dateOk || claiming) return;
+    if (!dateOk || claiming || !dateActivity.trim() || !dateWhen.trim()) return;
     setClaiming(true);
     try {
-      onClaim(role === "emon" ? "date_with_arin" : "date_with_emon");
+      onClaim(role === "emon" ? "date_with_arin" : "date_with_emon", undefined, {
+        datePlan: {
+          activity: dateActivity.trim(),
+          whenText: dateWhen.trim(),
+          place: datePlace.trim() || null,
+        },
+        note: datePlace.trim() || undefined,
+      });
       setConfirmDate(false);
+      setDateWhen("");
+      setDatePlace("");
     } finally {
       setClaiming(false);
     }
@@ -237,6 +284,30 @@ export function RewardPicker({
               </p>
             </div>
             <div className="space-y-3 px-5 py-4">
+              {wishlist.length > 0 ? (
+                <div>
+                  <p className="text-xs font-semibold text-ink-muted">
+                    Your wish-list
+                  </p>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {wishlist.map((w) => (
+                      <button
+                        key={w.id}
+                        type="button"
+                        onClick={() => setTreatNote(w.label)}
+                        className={[
+                          "rounded-full px-3 py-1 text-xs font-semibold",
+                          treatNote === w.label
+                            ? "bg-lavender text-white"
+                            : "bg-lavender-soft text-lavender-deep",
+                        ].join(" ")}
+                      >
+                        {w.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
               <label className="block text-sm font-semibold text-ink">
                 {confirmTreat === "chocolate"
                   ? "Which chocolate?"
@@ -258,6 +329,9 @@ export function RewardPicker({
                   autoFocus
                 />
               </label>
+              <p className="text-[11px] text-ink-muted">
+                Saved picks stay on your wish-list for next time.
+              </p>
             </div>
             <div className="flex gap-2 border-t border-lavender-soft px-5 py-3">
               <Button
@@ -271,7 +345,7 @@ export function RewardPicker({
               <Button
                 className="flex-1"
                 disabled={claiming || balance < treatCost}
-                onClick={submitTreat}
+                onClick={() => void submitTreat()}
               >
                 Confirm −{treatCost}
               </Button>
@@ -293,13 +367,42 @@ export function RewardPicker({
             onClick={(e) => e.stopPropagation()}
           >
             <div className="border-b border-lavender-soft px-5 py-4">
-              <p className="font-display text-lg text-ink">Confirm claim</p>
+              <p className="font-display text-lg text-ink">Plan the date</p>
               <p className="mt-1 text-sm text-ink-muted">
-                Spend {EXTRA_DATE_COST} pts for {dateLabel}? This is once per
-                month. Balance after: {balance - EXTRA_DATE_COST}.
+                Spend {EXTRA_DATE_COST} pts for {dateLabel}. Once per month ·
+                balance after {balance - EXTRA_DATE_COST}.
               </p>
             </div>
-            <div className="flex gap-2 px-5 py-3">
+            <div className="space-y-3 px-5 py-4">
+              <label className="block text-sm font-semibold">
+                Activity
+                <input
+                  value={dateActivity}
+                  onChange={(e) => setDateActivity(e.target.value)}
+                  className="mt-1 block w-full rounded-xl border border-lavender-mid/50 bg-white px-3 py-2.5"
+                  placeholder="Coffee, walk, movie…"
+                />
+              </label>
+              <label className="block text-sm font-semibold">
+                When
+                <input
+                  value={dateWhen}
+                  onChange={(e) => setDateWhen(e.target.value)}
+                  className="mt-1 block w-full rounded-xl border border-lavender-mid/50 bg-white px-3 py-2.5"
+                  placeholder="Saturday evening"
+                />
+              </label>
+              <label className="block text-sm font-semibold">
+                Place (optional)
+                <input
+                  value={datePlace}
+                  onChange={(e) => setDatePlace(e.target.value)}
+                  className="mt-1 block w-full rounded-xl border border-lavender-mid/50 bg-white px-3 py-2.5"
+                  placeholder="Cafe name / area"
+                />
+              </label>
+            </div>
+            <div className="flex gap-2 border-t border-lavender-soft px-5 py-3">
               <Button
                 variant="ghost"
                 className="flex-1"
@@ -310,7 +413,12 @@ export function RewardPicker({
               </Button>
               <Button
                 className="flex-1"
-                disabled={claiming || !dateOk}
+                disabled={
+                  claiming ||
+                  !dateOk ||
+                  !dateActivity.trim() ||
+                  !dateWhen.trim()
+                }
                 onClick={submitDate}
               >
                 Confirm −{EXTRA_DATE_COST}

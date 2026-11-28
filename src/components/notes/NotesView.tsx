@@ -6,6 +6,7 @@ import {
   apiCancelReward,
   apiCreateNote,
   apiFulfillReward,
+  apiUpload,
   hasApiBaseUrl,
 } from "@/lib/api";
 import { useDiary } from "@/lib/diary-store";
@@ -121,6 +122,7 @@ export function NotesView({ embedded = false }: { embedded?: boolean }) {
           fulfilled: c.fulfilled,
           pointsSpent: c.pointsSpent,
           tkAmount: c.tkAmount,
+          note: c.note,
         }))
       : claims.map((c) => ({
           id: c.id,
@@ -128,6 +130,7 @@ export function NotesView({ embedded = false }: { embedded?: boolean }) {
           fulfilled: c.fulfilled,
           pointsSpent: undefined as number | undefined,
           tkAmount: undefined as number | null | undefined,
+          note: undefined as string | null | undefined,
         }));
     return list.filter((c) => !c.fulfilled);
   }, [claims, weekly.recentClaims]);
@@ -166,12 +169,28 @@ export function NotesView({ embedded = false }: { embedded?: boolean }) {
     }
   }
 
-  async function markFulfilled(id: string) {
+  async function markFulfilled(id: string, withPhoto?: boolean) {
     if (busyClaimId) return;
     setBusyClaimId(id);
     setError(null);
     try {
-      if (!demoMode && hasApiBaseUrl()) await apiFulfillReward(id);
+      let photoFileId: string | undefined;
+      if (withPhoto && !demoMode && hasApiBaseUrl()) {
+        const input = document.createElement("input");
+        input.type = "file";
+        input.accept = "image/*";
+        const file = await new Promise<File | null>((resolve) => {
+          input.onchange = () => resolve(input.files?.[0] ?? null);
+          input.click();
+        });
+        if (file) {
+          const up = await apiUpload(file, undefined, "fulfillment");
+          photoFileId = up.fileId ?? up.path;
+        }
+      }
+      if (!demoMode && hasApiBaseUrl()) {
+        await apiFulfillReward(id, photoFileId);
+      }
       fulfillClaim(id);
       await refreshLive();
     } catch (err) {
@@ -313,9 +332,10 @@ export function NotesView({ embedded = false }: { embedded?: boolean }) {
                   </p>
                   <p className="text-xs text-ink-muted">
                     {c.pointsSpent != null ? `−${c.pointsSpent} pts` : "waiting"}
+                    {c.note ? ` · ${c.note}` : ""}
                   </p>
                 </div>
-                <div className="flex shrink-0 gap-1.5">
+                <div className="flex shrink-0 flex-wrap justify-end gap-1.5">
                   <Button
                     variant="ghost"
                     className="!py-2 !px-3"
@@ -323,6 +343,14 @@ export function NotesView({ embedded = false }: { embedded?: boolean }) {
                     onClick={() => void cancelClaim(c.id)}
                   >
                     Cancel
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    className="!py-2 !px-3"
+                    disabled={busyClaimId === c.id}
+                    onClick={() => void markFulfilled(c.id, true)}
+                  >
+                    + Photo
                   </Button>
                   <Button
                     variant="secondary"

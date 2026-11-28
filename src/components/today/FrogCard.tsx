@@ -1,17 +1,71 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { Frog } from "@/components/illustrations/Frog";
 import { Button } from "@/components/ui/Button";
 import { Tag } from "@/components/ui/Tag";
+import { apiFocus, hasApiBaseUrl } from "@/lib/api";
+import { isLoggedIn } from "@/lib/session";
 import type { StudyTask } from "@/lib/types";
 
 export function FrogCard({
   task,
   onSetCompleted,
+  moodHint,
 }: {
   task: StudyTask | null;
   onSetCompleted: (id: string, completed: boolean) => void;
+  moodHint?: string | null;
 }) {
+  const [focusEndsAt, setFocusEndsAt] = useState<number | null>(null);
+  const [leftSec, setLeftSec] = useState(0);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!focusEndsAt) return;
+    const tick = () => {
+      const left = Math.max(0, Math.ceil((focusEndsAt - Date.now()) / 1000));
+      setLeftSec(left);
+      if (left <= 0) setFocusEndsAt(null);
+    };
+    tick();
+    const id = window.setInterval(tick, 1000);
+    return () => window.clearInterval(id);
+  }, [focusEndsAt]);
+
+  async function startFocus(minutes: 25 | 50) {
+    if (!task || busy) return;
+    setBusy(true);
+    const ends = Date.now() + minutes * 60 * 1000;
+    setFocusEndsAt(ends);
+    try {
+      if (hasApiBaseUrl() && isLoggedIn()) {
+        await apiFocus({
+          action: "start",
+          taskId: task.id,
+          taskTitle: task.title,
+          minutes,
+        });
+      }
+    } catch {
+      /* local timer still runs */
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function clearFocus() {
+    setFocusEndsAt(null);
+    setLeftSec(0);
+    try {
+      if (hasApiBaseUrl() && isLoggedIn()) {
+        await apiFocus({ action: "clear" });
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+
   if (!task) {
     return (
       <section
@@ -28,11 +82,15 @@ export function FrogCard({
           </h2>
         </div>
         <p className="text-sm leading-relaxed text-ink-muted">
-          No Frog yet. Plan tomorrow and choose one hardest task to eat first.
+          {moodHint ||
+            "No Frog yet. Plan tomorrow and choose one hardest task to eat first."}
         </p>
       </section>
     );
   }
+
+  const mm = String(Math.floor(leftSec / 60)).padStart(2, "0");
+  const ss = String(leftSec % 60).padStart(2, "0");
 
   return (
     <section
@@ -73,11 +131,52 @@ export function FrogCard({
           {task.firstFiveMinutes}
         </p>
       ) : null}
+
+      {!task.completed ? (
+        <div className="mt-4 rounded-2xl bg-white/60 px-3 py-3">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-lavender-deep">
+            Focus room
+          </p>
+          {focusEndsAt && leftSec > 0 ? (
+            <div className="mt-2 flex items-center justify-between gap-2">
+              <p className="font-display text-2xl tabular-nums text-ink">
+                {mm}:{ss}
+              </p>
+              <Button variant="ghost" className="!py-2 !px-3" onClick={() => void clearFocus()}>
+                End
+              </Button>
+            </div>
+          ) : (
+            <div className="mt-2 flex gap-2">
+              <Button
+                variant="secondary"
+                className="flex-1 !py-2"
+                disabled={busy}
+                onClick={() => void startFocus(25)}
+              >
+                25 min
+              </Button>
+              <Button
+                variant="secondary"
+                className="flex-1 !py-2"
+                disabled={busy}
+                onClick={() => void startFocus(50)}
+              >
+                50 min
+              </Button>
+            </div>
+          )}
+        </div>
+      ) : null}
+
       <Button
         className="mt-5 min-h-12 touch-manipulation"
         fullWidth
         variant={task.completed ? "secondary" : "primary"}
-        onClick={() => onSetCompleted(task.id, !task.completed)}
+        onClick={() => {
+          if (!task.completed) void clearFocus();
+          onSetCompleted(task.id, !task.completed);
+        }}
         aria-pressed={task.completed}
       >
         {task.completed ? (

@@ -4,6 +4,7 @@ import type {
   EncouragementDoc,
   RewardClaimDoc,
   UserDoc,
+  WishlistItemDoc,
 } from "./types.js";
 
 let client: MongoClient | null = null;
@@ -59,6 +60,10 @@ async function ensureIndexes(database: Db) {
     { key: { key: 1 }, unique: true },
     { key: { createdAt: -1 } },
   ]);
+  await database.collection<WishlistItemDoc>("wishlist_items").createIndexes([
+    { key: { ownerId: 1, createdAt: -1 } },
+    { key: { ownerId: 1, choice: 1 } },
+  ]);
 }
 
 export async function users(): Promise<Collection<UserDoc>> {
@@ -79,6 +84,10 @@ export async function claims(): Promise<Collection<RewardClaimDoc>> {
 
 export async function notes(): Promise<Collection<EncouragementDoc>> {
   return (await getDb()).collection<EncouragementDoc>("encouragement_notes");
+}
+
+export async function wishlist(): Promise<Collection<WishlistItemDoc>> {
+  return (await getDb()).collection<WishlistItemDoc>("wishlist_items");
 }
 
 export async function photoBucket(): Promise<GridFSBucket> {

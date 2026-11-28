@@ -162,6 +162,9 @@ export function taskReminderEmail(opts: {
   firstFive?: string | null;
   tags?: string[];
   quote?: DayQuote | null;
+  diaryUrl?: string | null;
+  isFrog?: boolean;
+  mood?: string | null;
 }) {
   const { subjectLine, headline } = displayTitle(opts.taskTitle);
   const short =
@@ -169,6 +172,17 @@ export function taskReminderEmail(opts: {
   const tone = subjectHint(opts.taskTitle);
   const subject = tone.subject(short);
   const clock = formatClock(opts.startMinutes);
+  const diaryUrl =
+    opts.diaryUrl ||
+    process.env.DIARY_APP_URL ||
+    "https://arins-study-diary.vercel.app";
+  const todayUrl = `${diaryUrl.replace(/\/+$/, "")}/today`;
+  const moodLine =
+    opts.mood === "tired"
+      ? "Energy note: go gentle — tiny first step is enough."
+      : opts.mood === "sharp"
+        ? "Energy note: you're sharp today — use it on the Frog."
+        : null;
   const tags = (opts.tags ?? []).filter(Boolean);
   const tagHtml = tags.length
     ? tags
@@ -192,14 +206,17 @@ Starts ~ ${clock}
 ${tags.length ? tags.map((t) => "#" + t).join(" ") + "\n" : ""}${
     opts.firstFive ? `\nTiny first step: ${opts.firstFive}\n` : ""
   }${quoteText}
+${opts.isFrog ? "This is today's Frog.\n" : ""}${moodLine ? moodLine + "\n" : ""}
 ${tone.cta}
+
+Open Today: ${todayUrl}
 
 — your Study Diary (and Emon, quietly rooting)`;
 
   const html = wrap(
     `
     <p style="margin:0 0 6px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:11px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:${BRAND.lavender};">
-      Soft reminder · 15 min
+      Soft reminder · 15 min${opts.isFrog ? " · Frog" : ""}
     </p>
     <p style="margin:0 0 10px;font-size:16px;color:${BRAND.muted};">${escapeHtml(tone.greeting)}</p>
     <h1 style="margin:0 0 14px;font-size:28px;line-height:1.2;font-weight:700;color:${BRAND.ink};">
@@ -234,8 +251,18 @@ ${tone.cta}
         : ""
     }
     ${opts.quote ? quoteBlockHtml(opts.quote) : ""}
+    ${
+      moodLine
+        ? `<p style="margin:14px 0 0;font-size:14px;color:${BRAND.lavenderDeep};">${escapeHtml(moodLine)}</p>`
+        : ""
+    }
     <p style="margin:20px 0 0;font-size:16px;line-height:1.55;color:${BRAND.ink};">
       ${escapeHtml(tone.cta)}
+    </p>
+    <p style="margin:18px 0 0;text-align:center;">
+      <a href="${escapeHtml(todayUrl)}" style="display:inline-block;padding:14px 22px;border-radius:999px;background:${BRAND.lavender};font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:14px;font-weight:700;color:#ffffff;text-decoration:none;">
+        Open Today
+      </a>
     </p>
     <p style="margin:22px 0 0;padding:14px 16px;border-radius:16px;background:${BRAND.blush};font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:13px;color:${BRAND.lavenderDeep};font-weight:600;">
       You've got this. Emon believes it too.
@@ -243,6 +270,53 @@ ${tone.cta}
   `,
     "Arin's Study Diary · Duolingo energy, study edition",
   );
+
+  return { subject, text, html };
+}
+
+export function datePlanEmail(opts: {
+  choice: string;
+  pointsSpent: number;
+  activity: string;
+  whenText: string;
+  place?: string | null;
+  note?: string | null;
+}) {
+  const subject = `Date plan · ${opts.activity}`;
+  const text = `Hey Emon —
+
+Arin claimed an extra study date (${opts.pointsSpent} pts).
+
+Activity: ${opts.activity}
+When: ${opts.whenText}
+Place: ${opts.place || "(tbd)"}
+Note: ${opts.note || "(none)"}
+
+— Arin's Study Diary`;
+
+  const html = wrap(`
+    <p style="margin:0 0 6px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:11px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:${BRAND.lavender};">
+      Extra date claimed
+    </p>
+    <h1 style="margin:0 0 8px;font-size:26px;color:${BRAND.ink};">${escapeHtml(opts.activity)}</h1>
+    <p style="margin:0 0 18px;font-size:15px;color:${BRAND.muted};">
+      ${opts.pointsSpent} pts · plan the vibe together.
+    </p>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:14px;color:${BRAND.ink};">
+      <tr>
+        <td style="padding:12px 0;border-bottom:1px solid ${BRAND.border};color:${BRAND.soft};">When</td>
+        <td style="padding:12px 0;border-bottom:1px solid ${BRAND.border};text-align:right;font-weight:700;">${escapeHtml(opts.whenText)}</td>
+      </tr>
+      <tr>
+        <td style="padding:12px 0;border-bottom:1px solid ${BRAND.border};color:${BRAND.soft};">Place</td>
+        <td style="padding:12px 0;border-bottom:1px solid ${BRAND.border};text-align:right;font-weight:700;">${escapeHtml(opts.place || "tbd")}</td>
+      </tr>
+      <tr>
+        <td style="padding:12px 0;color:${BRAND.soft};">Note</td>
+        <td style="padding:12px 0;text-align:right;">${escapeHtml(opts.note || "—")}</td>
+      </tr>
+    </table>
+  `);
 
   return { subject, text, html };
 }

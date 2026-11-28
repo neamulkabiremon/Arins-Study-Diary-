@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { DayCompleteModal } from "@/components/today/DayCompleteModal";
 import { FrogCard } from "@/components/today/FrogCard";
 import { HandwrittenPlanCard } from "@/components/today/HandwrittenPlanCard";
+import { MoodCheckIn } from "@/components/today/MoodCheckIn";
 import { MotivationalBanner } from "@/components/today/MotivationalBanner";
 import { PlanProgress } from "@/components/today/PlanProgress";
 import { StudyChecklist } from "@/components/today/StudyChecklist";
@@ -30,6 +31,9 @@ export function TodayView() {
     tick,
     notes,
     tomorrowDraft,
+    streak,
+    mood,
+    setMood,
   } = useDiary();
   const confirmedTomorrow = tomorrowDraft.confirmedPlan;
   const notebookPhoto =
@@ -73,6 +77,13 @@ export function TodayView() {
     setCelebrate(false);
   }
 
+  const frogEmptyHint =
+    mood === "tired"
+      ? "Tired is allowed. Plan a small Frog for tomorrow — one bite is enough."
+      : mood === "sharp"
+        ? "You're sharp — pick a real Frog tomorrow and protect the hard block."
+        : null;
+
   return (
     <div className="space-y-5 sm:space-y-6">
       <header className="flex items-end justify-between gap-3">
@@ -90,12 +101,21 @@ export function TodayView() {
               : ""}
           </p>
         </div>
-        {score.hasPlan ? (
-          <p className="shrink-0 rounded-full bg-lavender-soft/80 px-3 py-1.5 text-xs font-bold text-lavender-deep">
-            {Math.round(score.total)} pts
-          </p>
-        ) : null}
+        <div className="flex shrink-0 flex-col items-end gap-1.5">
+          {streak > 0 ? (
+            <p className="rounded-full bg-gold-soft px-3 py-1.5 text-xs font-bold text-ink">
+              {streak}-day streak
+            </p>
+          ) : null}
+          {score.hasPlan ? (
+            <p className="rounded-full bg-lavender-soft/80 px-3 py-1.5 text-xs font-bold text-lavender-deep">
+              {Math.round(score.total)} pts
+            </p>
+          ) : null}
+        </div>
       </header>
+
+      <MoodCheckIn value={mood} onChange={(m) => void setMood(m)} />
 
       {partnerNote ? (
         <PartnerNoteCard note={partnerNote} myRole={role} compact />
@@ -120,7 +140,11 @@ export function TodayView() {
       ) : (
         <div className="grid gap-5 lg:grid-cols-[1.15fr_0.85fr] lg:items-start lg:gap-7">
           <div className="space-y-4">
-            <FrogCard task={frog} onSetCompleted={setTaskCompleted} />
+            <FrogCard
+              task={frog}
+              onSetCompleted={setTaskCompleted}
+              moodHint={frogEmptyHint}
+            />
             <StudyChecklist tasks={others} onSetCompleted={setTaskCompleted} />
           </div>
           <div className="space-y-4">
@@ -138,7 +162,6 @@ export function TodayView() {
         </div>
       )}
 
-      {/* Quote lives below the study work — quieter hierarchy */}
       <div className="pt-2 opacity-90">
         <MotivationalBanner dateStr={todayDate} />
       </div>
@@ -147,6 +170,7 @@ export function TodayView() {
         open={celebrate}
         title={msg.title}
         body={msg.body}
+        tomorrowTasks={confirmedTomorrow?.tasks ?? null}
         onClose={closeCelebrate}
       />
     </div>

@@ -1,17 +1,21 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect } from "react";
 import { Button } from "@/components/ui/Button";
+import type { StudyTask } from "@/lib/types";
 
 export function DayCompleteModal({
   open,
   title,
   body,
+  tomorrowTasks,
   onClose,
 }: {
   open: boolean;
   title: string;
   body: string;
+  tomorrowTasks?: StudyTask[] | null;
   onClose: () => void;
 }) {
   useEffect(() => {
@@ -24,6 +28,8 @@ export function DayCompleteModal({
   }, [open, onClose]);
 
   if (!open) return null;
+
+  const preview = (tomorrowTasks ?? []).slice(0, 3);
 
   return (
     <div
@@ -52,7 +58,34 @@ export function DayCompleteModal({
           <p className="mt-3 text-sm leading-relaxed text-ink-muted sm:text-base">
             {body}
           </p>
-          <Button className="mt-7 w-full sm:w-auto" onClick={onClose}>
+
+          <div className="mt-5 rounded-2xl bg-lavender-soft/40 px-4 py-3 text-left">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-lavender-deep">
+              Tonight&apos;s wind-down
+            </p>
+            {preview.length > 0 ? (
+              <ul className="mt-2 space-y-1.5">
+                {preview.map((t) => (
+                  <li key={t.id} className="text-sm text-ink">
+                    {t.title}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-2 text-sm text-ink-muted">
+                No plan locked for tomorrow yet — set Frog while it&apos;s fresh.
+              </p>
+            )}
+            <Link
+              href="/tomorrow"
+              className="mt-3 inline-block text-sm font-bold text-lavender"
+              onClick={onClose}
+            >
+              {preview.length > 0 ? "Review tomorrow →" : "Plan tomorrow →"}
+            </Link>
+          </div>
+
+          <Button className="mt-6 w-full sm:w-auto" onClick={onClose}>
             Thank you — continue
           </Button>
         </div>

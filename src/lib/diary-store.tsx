@@ -26,6 +26,8 @@ import {
   apiGetTomorrowPlan,
   apiGetWeekProgress,
   apiListNotes,
+  apiPresence,
+  apiSetMood,
   apiToggleTask,
   hasApiBaseUrl,
 } from "@/lib/api";
@@ -34,8 +36,10 @@ import {
   dhakaTomorrowString,
   weekStartMonday,
 } from "@/lib/dates";
+import { maybeNotifyUpcomingTasks } from "@/lib/local-reminders";
 import { scoreFromPlan } from "@/lib/scoring";
 import { isLoggedIn } from "@/lib/session";
+import { parseTaskStartMinutes } from "@/lib/task-time";
 import type {
   DailyPlan,
   EncouragementNote,
@@ -105,6 +109,7 @@ function weekFromApi(weekRes: {
   monthEarned?: number;
   extraDateCost?: number;
   monthProgressPct?: number;
+  streak?: number;
   recentClaims?: WeeklyRewardProgress["recentClaims"];
 }): WeeklyRewardProgress {
   const starCount = weekRes.starCount;
@@ -117,6 +122,7 @@ function weekFromApi(weekRes: {
     weekStart: weekRes.weekStart,
     starDays: weekRes.starDays,
     starCount,
+    streak: weekRes.streak ?? 0,
     unlocked: weekRes.unlocked,
     unlockedSoft: weekRes.unlockedSoft ?? false,
     unlockedMid: weekRes.unlockedMid ?? false,
@@ -153,6 +159,9 @@ interface DiaryContextValue {
   };
   score: ScoreBreakdown;
   weekly: WeeklyRewardProgress;
+  streak: number;
+  mood: import("@/lib/types").MoodKind | null;
+  setMood: (mood: import("@/lib/types").MoodKind) => Promise<void>;
   notes: EncouragementNote[];
   claims: RewardClaim[];
   tick: number;
@@ -235,6 +244,10 @@ export function DiaryProvider({
   const [claims, setClaims] = useState<RewardClaim[]>(() =>
     demoMode ? createDemoClaims() : [],
   );
+  const [streak, setStreak] = useState(0);
+  const [mood, setMoodState] = useState<
+    import("@/lib/types").MoodKind | null
+  >(null);
   const [hydrated, setHydrated] = useState(false);
 
   // Recompute when `tick` bumps (midnight rollover while the app stays open)
@@ -246,6 +259,35 @@ export function DiaryProvider({
     const id = window.setInterval(() => setTick((t) => t + 1), 60_000);
     return () => window.clearInterval(id);
   }, []);
+
+  // Browser notifications ~15m before timed tasks (opt-in via Account menu)
+  useEffect(() => {
+    if (!todayPlan?.tasks?.length) return;
+    const run = () => {
+      try {
+        const dhaka = new Intl.DateTimeFormat("en-GB", {
+          timeZone: "Asia/Dhaka",
+          hour: "numeric",
+          minute: "numeric",
+          hour12: false,
+        }).formatToParts(new Date());
+        const hour = Number(dhaka.find((p) => p.type === "hour")?.value ?? 0);
+        const minute = Number(
+          dhaka.find((p) => p.type === "minute")?.value ?? 0,
+        );
+        maybeNotifyUpcomingTasks(
+          todayPlan.tasks,
+          parseTaskStartMinutes,
+          hour * 60 + minute,
+        );
+      } catch {
+        /* ignore */
+      }
+    };
+    run();
+    const id = window.setInterval(run, 60_000);
+    return () => window.clearInterval(id);
+  }, [todayPlan]);
 
   useEffect(() => {
     let cancelled = false;
@@ -279,6 +321,8 @@ export function DiaryProvider({
           setDraftTasks(planTasksToDrafts(tomorrow));
         }
         setWeekly(weekFromApi(weekRes));
+        setStreak(todayRes.streak ?? weekRes.streak ?? 0);
+        setMoodState(todayRes.mood ?? null);
         if (weekRes.claim) {
           setClaims([weekRes.claim]);
         }
@@ -484,6 +528,8 @@ export function DiaryProvider({
         setDraftTasks(planTasksToDrafts(tomorrow));
       }
       setWeekly(weekFromApi(weekRes));
+      setStreak(todayRes.streak ?? weekRes.streak ?? 0);
+      setMoodState(todayRes.mood ?? null);
     } catch {
       /* ignore */
     }
@@ -503,6 +549,31 @@ export function DiaryProvider({
       window.removeEventListener("focus", onFocus);
     };
   }, [demoMode, hydrated, refreshLive]);
+
+  // Presence heartbeat while visible
+  useEffect(() => {
+    if (demoMode || !hydrated || !hasApiBaseUrl() || !isLoggedIn()) return;
+    const beat = () => {
+      if (document.visibilityState === "visible") void apiPresence();
+    };
+    beat();
+    const id = window.setInterval(beat, 60_000);
+    return () => window.clearInterval(id);
+  }, [demoMode, hydrated]);
+
+  const setMood = useCallback(
+    async (next: import("@/lib/types").MoodKind) => {
+      setMoodState(next);
+      if (!demoMode && hasApiBaseUrl() && isLoggedIn()) {
+        try {
+          await apiSetMood(next);
+        } catch {
+          /* keep local */
+        }
+      }
+    },
+    [demoMode],
+  );
 
   const setTaskCompleted = useCallback(
     (taskId: string, completed: boolean) => {
@@ -786,6 +857,9 @@ export function DiaryProvider({
     },
     score,
     weekly,
+    streak,
+    mood,
+    setMood,
     notes,
     claims,
     tick,

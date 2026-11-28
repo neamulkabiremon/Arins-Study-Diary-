@@ -1,7 +1,54 @@
 import type { APIGatewayProxyEventV2 } from "aws-lambda";
 import { requireUser } from "../auth.js";
 import { json } from "../http.js";
-import { ObjectId, photoBucket, users } from "../mongo.js";
+import { ObjectId, photoBucket, plans, users } from "../mongo.js";
+
+/** Month grid of confirmed notebook photos (own or partner via ?who=partner). */
+export async function handlePhotoGallery(event: APIGatewayProxyEventV2) {
+  const user = await requireUser(event);
+  const qs = event.queryStringParameters ?? {};
+  const month =
+    qs.month && /^\d{4}-\d{2}$/.test(qs.month)
+      ? qs.month
+      : new Date().toISOString().slice(0, 7);
+  let ownerId = user.id;
+  if (qs.who === "partner") {
+    const partnerRole = user.role === "arin" ? "emon" : "arin";
+    const partner = await (await users()).findOne({ role: partnerRole });
+    if (!partner) {
+      return json(404, { error: "Partner not found" }, event);
+    }
+    ownerId = String(partner._id);
+  }
+
+  const start = `${month}-01`;
+  const end = `${month}-31`;
+  const rows = await (
+    await plans()
+  )
+    .find({
+      ownerId,
+      confirmed: true,
+      photoFileId: { $nin: [null, ""] },
+      planDate: { $gte: start, $lte: end },
+    })
+    .project({ planDate: 1, photoFileId: 1, tasks: 1 })
+    .sort({ planDate: -1 })
+    .toArray();
+
+  return json(
+    200,
+    {
+      month,
+      items: rows.map((r) => ({
+        planDate: r.planDate,
+        photoFileId: r.photoFileId,
+        taskCount: Array.isArray(r.tasks) ? r.tasks.length : 0,
+      })),
+    },
+    event,
+  );
+}
 
 /** Returns a base64 data URL — owner or partner (invite-only duo). */
 export async function handleGetPhoto(

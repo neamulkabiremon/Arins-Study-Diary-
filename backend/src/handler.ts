@@ -16,7 +16,6 @@ import {
   handleGetToday,
   handleGetTomorrow,
 } from "./routes/plans.js";
-import { handleGetPhoto } from "./routes/photos.js";
 import {
   handleGetEmonDashboard,
   handleGetPartnerToday,
@@ -27,8 +26,17 @@ import {
   handleClaimReward,
   handleFulfillReward,
 } from "./routes/rewards.js";
+import { handleFocus } from "./routes/focus.js";
+import { handleSetMood } from "./routes/mood.js";
+import { handleGetPhoto, handlePhotoGallery } from "./routes/photos.js";
+import { handlePresence } from "./routes/presence.js";
 import { handleToggleTask } from "./routes/tasks.js";
 import { handleUpload } from "./routes/upload.js";
+import {
+  handleCreateWishlistItem,
+  handleDeleteWishlistItem,
+  handleListWishlist,
+} from "./routes/wishlist.js";
 
 async function route(event: APIGatewayProxyEventV2) {
   const method = getMethod(event);
@@ -102,8 +110,29 @@ async function route(event: APIGatewayProxyEventV2) {
   if (method === "POST" && path === "/encouragement") {
     return handleCreateNote(event);
   }
+  if (method === "GET" && path === "/photos/gallery") {
+    return handlePhotoGallery(event);
+  }
   if (method === "GET" && path.startsWith("/photos/")) {
     return handleGetPhoto(event, path.slice("/photos/".length));
+  }
+  if (method === "POST" && path === "/presence") {
+    return handlePresence(event);
+  }
+  if (method === "POST" && path === "/mood") {
+    return handleSetMood(event);
+  }
+  if (method === "POST" && path === "/focus") {
+    return handleFocus(event);
+  }
+  if (method === "GET" && path === "/wishlist") {
+    return handleListWishlist(event);
+  }
+  if (method === "POST" && path === "/wishlist") {
+    return handleCreateWishlistItem(event);
+  }
+  if (method === "DELETE" && path.startsWith("/wishlist/")) {
+    return handleDeleteWishlistItem(event, path.slice("/wishlist/".length));
   }
   if (method === "POST" && path === "/internal/tick-reminders") {
     const secret = process.env.REMINDER_CRON_SECRET;
