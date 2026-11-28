@@ -2,7 +2,12 @@
 
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { apiCreateNote, apiFulfillReward, hasApiBaseUrl } from "@/lib/api";
+import {
+  apiCancelReward,
+  apiCreateNote,
+  apiFulfillReward,
+  hasApiBaseUrl,
+} from "@/lib/api";
 import { useDiary } from "@/lib/diary-store";
 import { REWARD_LABELS } from "@/lib/reward-rules";
 import { getSessionUser } from "@/lib/session";
@@ -100,6 +105,7 @@ export function NotesView({ embedded = false }: { embedded?: boolean }) {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sentFlash, setSentFlash] = useState(false);
+  const [busyClaimId, setBusyClaimId] = useState<string | null>(null);
 
   const prompts = PROMPTS[role];
   const thread = useMemo(
@@ -161,12 +167,33 @@ export function NotesView({ embedded = false }: { embedded?: boolean }) {
   }
 
   async function markFulfilled(id: string) {
+    if (busyClaimId) return;
+    setBusyClaimId(id);
     setError(null);
     try {
       if (!demoMode && hasApiBaseUrl()) await apiFulfillReward(id);
       fulfillClaim(id);
+      await refreshLive();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not fulfill");
+    } finally {
+      setBusyClaimId(null);
+    }
+  }
+
+  async function cancelClaim(id: string) {
+    if (busyClaimId) return;
+    setBusyClaimId(id);
+    setError(null);
+    try {
+      if (!demoMode && hasApiBaseUrl()) {
+        await apiCancelReward(id);
+        await refreshLive();
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not cancel");
+    } finally {
+      setBusyClaimId(null);
     }
   }
 
@@ -288,13 +315,24 @@ export function NotesView({ embedded = false }: { embedded?: boolean }) {
                     {c.pointsSpent != null ? `−${c.pointsSpent} pts` : "waiting"}
                   </p>
                 </div>
-                <Button
-                  variant="secondary"
-                  className="!py-2 !px-3"
-                  onClick={() => void markFulfilled(c.id)}
-                >
-                  Done
-                </Button>
+                <div className="flex shrink-0 gap-1.5">
+                  <Button
+                    variant="ghost"
+                    className="!py-2 !px-3"
+                    disabled={busyClaimId === c.id}
+                    onClick={() => void cancelClaim(c.id)}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    className="!py-2 !px-3"
+                    disabled={busyClaimId === c.id}
+                    onClick={() => void markFulfilled(c.id)}
+                  >
+                    Done
+                  </Button>
+                </div>
               </li>
             ))}
             {openClaims.length === 0 ? (

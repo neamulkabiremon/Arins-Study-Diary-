@@ -36,7 +36,7 @@ export async function handleGetWeekProgress(event: APIGatewayProxyEventV2) {
 
   const starCount = starDays.length;
   const claim = await claimCol.findOne(
-    { ownerId: user.id },
+    { ownerId: user.id, cancelled: { $ne: true } },
     { sort: { claimedAt: -1 } },
   );
 
@@ -49,13 +49,14 @@ export async function handleGetWeekProgress(event: APIGatewayProxyEventV2) {
     ownerId: user.id,
     choice: dateChoice,
     monthKey,
+    cancelled: { $ne: true },
   });
   const dateClaimedThisMonth = Boolean(dateClaim);
   const dateEligible =
     !dateClaimedThisMonth && wallet.balance >= EXTRA_DATE_COST;
 
   const recentClaims = await claimCol
-    .find({ ownerId: user.id })
+    .find({ ownerId: user.id, cancelled: { $ne: true } })
     .sort({ claimedAt: -1 })
     .limit(8)
     .toArray();
@@ -134,6 +135,7 @@ export async function handleGetPartnerToday(event: APIGatewayProxyEventV2) {
     ownerId: partnerId,
     choice: dateChoice,
     monthKey,
+    cancelled: { $ne: true },
   });
 
   return json(
@@ -179,7 +181,7 @@ export async function handleGetEmonDashboard(event: APIGatewayProxyEventV2) {
   const noteCol = await notes();
 
   const openClaims = await claimCol
-    .find({ fulfilled: false })
+    .find({ fulfilled: false, cancelled: { $ne: true } })
     .sort({ claimedAt: -1 })
     .limit(20)
     .toArray();

@@ -8,7 +8,12 @@ import {
 } from "@/components/rewards/RewardPicker";
 import { WeeklyProgress } from "@/components/rewards/WeeklyProgress";
 import { PartnerNoteCard } from "@/components/notes/PartnerNoteCard";
-import { apiClaimReward, hasApiBaseUrl } from "@/lib/api";
+import { Button } from "@/components/ui/Button";
+import {
+  apiCancelReward,
+  apiClaimReward,
+  hasApiBaseUrl,
+} from "@/lib/api";
 import { REWARD_LABELS } from "@/lib/reward-rules";
 import { weekDayStrings } from "@/lib/dates";
 import { useDiary } from "@/lib/diary-store";
@@ -29,12 +34,16 @@ export function RewardsView() {
   const weekDays = weekDayStrings(todayDate);
   const [claimError, setClaimError] = useState<string | null>(null);
   const [claimOk, setClaimOk] = useState<string | null>(null);
+  const [busyClaimId, setBusyClaimId] = useState<string | null>(null);
+  const [claimBusy, setClaimBusy] = useState(false);
 
   async function onClaim(
     choice: RewardChoice,
     amount?: number,
     extras?: CashClaimExtras,
   ) {
+    if (claimBusy) return;
+    setClaimBusy(true);
     setClaimError(null);
     setClaimOk(null);
     try {
@@ -52,6 +61,26 @@ export function RewardsView() {
       );
     } catch (err) {
       setClaimError(err instanceof Error ? err.message : "Could not claim");
+    } finally {
+      setClaimBusy(false);
+    }
+  }
+
+  async function onCancel(claimId: string) {
+    if (busyClaimId) return;
+    setBusyClaimId(claimId);
+    setClaimError(null);
+    setClaimOk(null);
+    try {
+      if (!demoMode && hasApiBaseUrl()) {
+        await apiCancelReward(claimId);
+        await refreshRewards();
+      }
+      setClaimOk("Claim cancelled — points returned.");
+    } catch (err) {
+      setClaimError(err instanceof Error ? err.message : "Could not cancel");
+    } finally {
+      setBusyClaimId(null);
     }
   }
 
@@ -123,8 +152,20 @@ export function RewardsView() {
                   {c.tkAmount ? ` · ${c.tkAmount} Tk` : ""}
                   <span className="text-ink-muted"> (−{c.pointsSpent})</span>
                 </span>
-                <span className="text-xs font-semibold text-lavender-deep">
-                  {c.fulfilled ? "Done" : "Pending"}
+                <span className="flex items-center gap-2">
+                  {!c.fulfilled ? (
+                    <Button
+                      variant="ghost"
+                      className="!px-2 !py-1 text-xs"
+                      disabled={busyClaimId === c.id}
+                      onClick={() => void onCancel(c.id)}
+                    >
+                      {busyClaimId === c.id ? "…" : "Cancel"}
+                    </Button>
+                  ) : null}
+                  <span className="text-xs font-semibold text-lavender-deep">
+                    {c.fulfilled ? "Done" : "Pending"}
+                  </span>
                 </span>
               </li>
             ))}

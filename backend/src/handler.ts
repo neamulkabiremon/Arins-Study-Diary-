@@ -22,7 +22,11 @@ import {
   handleGetPartnerToday,
   handleGetWeekProgress,
 } from "./routes/progress.js";
-import { handleClaimReward, handleFulfillReward } from "./routes/rewards.js";
+import {
+  handleCancelReward,
+  handleClaimReward,
+  handleFulfillReward,
+} from "./routes/rewards.js";
 import { handleToggleTask } from "./routes/tasks.js";
 import { handleUpload } from "./routes/upload.js";
 
@@ -79,6 +83,9 @@ async function route(event: APIGatewayProxyEventV2) {
   }
   if (method === "POST" && path === "/rewards/fulfill") {
     return handleFulfillReward(event);
+  }
+  if (method === "POST" && path === "/rewards/cancel") {
+    return handleCancelReward(event);
   }
   if (method === "GET" && path === "/rewards/week") {
     return handleGetWeekProgress(event);

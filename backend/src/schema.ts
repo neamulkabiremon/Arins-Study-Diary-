@@ -114,6 +114,10 @@ export const fulfillSchema = z.object({
   claimId: z.string().min(1),
 });
 
+export const cancelClaimSchema = z.object({
+  claimId: z.string().min(1),
+});
+
 export const noteSchema = z.object({
   body: z.string().min(1).max(500),
 });

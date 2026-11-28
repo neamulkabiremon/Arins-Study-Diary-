@@ -18,7 +18,12 @@ export async function getWallet(ownerId: string): Promise<{
 
   const spentRows = await claimCol
     .aggregate<{ total: number }>([
-      { $match: { ownerId } },
+      {
+        $match: {
+          ownerId,
+          cancelled: { $ne: true },
+        },
+      },
       { $group: { _id: null, total: { $sum: "$pointsSpent" } } },
     ])
     .toArray();

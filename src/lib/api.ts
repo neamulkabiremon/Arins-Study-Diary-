@@ -265,6 +265,24 @@ export async function apiFulfillReward(claimId: string) {
   return data;
 }
 
+export async function apiCancelReward(claimId: string) {
+  const res = await fetch(`${apiBase()}/rewards/cancel`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...authHeader(),
+    },
+    body: JSON.stringify({ claimId }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not cancel reward");
+  return data as {
+    claim: { id: string; choice: RewardChoice; cancelled: boolean };
+    wallet?: PointsWallet;
+    ownerWallet?: PointsWallet;
+  };
+}
+
 export async function apiCreateNote(body: string) {
   const res = await fetch(`${apiBase()}/encouragement`, {
     method: "POST",

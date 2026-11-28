@@ -9,7 +9,7 @@ import {
   monthKeyFromDate,
   type RewardChoice,
 } from "../reward-rules.js";
-import { claimSchema, fulfillSchema } from "../schema.js";
+import { cancelClaimSchema, claimSchema, fulfillSchema } from "../schema.js";
 import { getWallet } from "../wallet.js";
 
 export async function handleClaimReward(event: APIGatewayProxyEventV2) {
@@ -63,6 +63,7 @@ export async function handleClaimReward(event: APIGatewayProxyEventV2) {
       ownerId: user.id,
       choice,
       monthKey,
+      cancelled: { $ne: true },
     });
     if (already) {
       return json(
@@ -91,6 +92,9 @@ export async function handleClaimReward(event: APIGatewayProxyEventV2) {
       fulfilled: false,
       fulfilledAt: null,
       fulfilledBy: null,
+      cancelled: false,
+      cancelledAt: null,
+      cancelledBy: null,
     });
 
     const nextWallet = await getWallet(user.id);
@@ -156,7 +160,7 @@ export async function handleFulfillReward(event: APIGatewayProxyEventV2) {
   }
 
   const result = await claimCol.findOneAndUpdate(
-    { _id },
+    { _id, cancelled: { $ne: true } },
     {
       $set: {
         fulfilled: true,
@@ -182,6 +186,72 @@ export async function handleFulfillReward(event: APIGatewayProxyEventV2) {
         tkAmount: result.tkAmount ?? null,
         fulfilled: result.fulfilled,
       },
+    },
+    event,
+  );
+}
+
+/** Owner or partner can cancel a pending (unfulfilled) claim — points return. */
+export async function handleCancelReward(event: APIGatewayProxyEventV2) {
+  const user = await requireUser(event);
+  const { claimId } = cancelClaimSchema.parse(parseJsonBody(event));
+  const claimCol = await claims();
+
+  let _id: ObjectId;
+  try {
+    _id = new ObjectId(claimId);
+  } catch {
+    return json(400, { error: "Invalid claim id" }, event);
+  }
+
+  const existing = await claimCol.findOne({ _id });
+  if (!existing || existing.cancelled) {
+    return json(404, { error: "Claim not found" }, event);
+  }
+  if (existing.fulfilled) {
+    return json(
+      403,
+      { error: "Already marked done — cannot cancel." },
+      event,
+    );
+  }
+
+  // Duo-only: Arin cancels her own, or Emon cancels any open claim for her
+  const isOwner = existing.ownerId === user.id;
+  const isPartnerHelper = user.role === "emon" || user.role === "arin";
+  if (!isOwner && !isPartnerHelper) {
+    return json(403, { error: "Not allowed to cancel this claim." }, event);
+  }
+
+  const result = await claimCol.findOneAndUpdate(
+    { _id, fulfilled: false, cancelled: { $ne: true } },
+    {
+      $set: {
+        cancelled: true,
+        cancelledAt: new Date(),
+        cancelledBy: user.id,
+      },
+    },
+    { returnDocument: "after" },
+  );
+
+  if (!result) {
+    return json(404, { error: "Claim not found" }, event);
+  }
+
+  const wallet = await getWallet(result.ownerId);
+
+  return json(
+    200,
+    {
+      claim: {
+        id: String(result._id),
+        choice: result.choice,
+        pointsSpent: result.pointsSpent ?? null,
+        cancelled: true,
+      },
+      wallet: result.ownerId === user.id ? wallet : undefined,
+      ownerWallet: wallet,
     },
     event,
   );

@@ -85,6 +85,10 @@ export interface RewardClaimDoc {
   fulfilled: boolean;
   fulfilledAt?: Date | null;
   fulfilledBy?: string | null;
+  /** Soft-cancel returns points; ignored by wallet. */
+  cancelled?: boolean;
+  cancelledAt?: Date | null;
+  cancelledBy?: string | null;
 }
 
 export interface EncouragementDoc {

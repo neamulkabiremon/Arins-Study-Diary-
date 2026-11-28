@@ -88,6 +88,13 @@ export function RewardPicker({
     "bkash" | "rocket" | "nagad" | "other"
   >("bkash");
   const [paymentNumber, setPaymentNumber] = useState("");
+  const [confirmTreat, setConfirmTreat] = useState<
+    (typeof ARIN_TREATS)[number] | null
+  >(null);
+  const [treatNote, setTreatNote] = useState("");
+  const [confirmDate, setConfirmDate] = useState(false);
+  const [claiming, setClaiming] = useState(false);
+
   const dateChoice = dateChoiceForRole(role);
   const dateLabel = REWARD_LABELS[dateChoice];
   const dateOk = !dateClaimedThisMonth && balance >= EXTRA_DATE_COST;
@@ -97,14 +104,46 @@ export function RewardPicker({
     cashAmount <= balance &&
     paymentNumber.trim().length >= 10;
 
+  const treatCost = confirmTreat ? ARIN_TREAT_COST[confirmTreat] : 0;
+  const treatLabel = confirmTreat ? REWARD_LABELS[confirmTreat] : "";
+
+  function closeTreatConfirm() {
+    if (claiming) return;
+    setConfirmTreat(null);
+    setTreatNote("");
+  }
+
+  function submitTreat() {
+    if (!confirmTreat || claiming || balance < treatCost) return;
+    setClaiming(true);
+    try {
+      onClaim(confirmTreat, undefined, {
+        note: treatNote.trim() || undefined,
+      });
+      setConfirmTreat(null);
+      setTreatNote("");
+    } finally {
+      setClaiming(false);
+    }
+  }
+
+  function submitDate() {
+    if (!dateOk || claiming) return;
+    setClaiming(true);
+    try {
+      onClaim(role === "emon" ? "date_with_arin" : "date_with_emon");
+      setConfirmDate(false);
+    } finally {
+      setClaiming(false);
+    }
+  }
+
   return (
     <section className="space-y-4">
       <button
         type="button"
         disabled={!dateOk}
-        onClick={() =>
-          onClaim(role === "emon" ? "date_with_arin" : "date_with_emon")
-        }
+        onClick={() => setConfirmDate(true)}
         className={[
           "w-full overflow-hidden rounded-[1.35rem] border border-lavender-soft bg-card text-left shadow-card transition",
           dateOk ? "hover:ring-2 hover:ring-lavender" : "cursor-not-allowed opacity-85",
@@ -146,7 +185,10 @@ export function RewardPicker({
                     key={id}
                     type="button"
                     disabled={!ok}
-                    onClick={() => onClaim(id)}
+                    onClick={() => {
+                      setTreatNote("");
+                      setConfirmTreat(id);
+                    }}
                     className={[
                       "flex flex-col items-center gap-1 rounded-2xl px-2 py-3 text-center transition",
                       ok
@@ -189,6 +231,109 @@ export function RewardPicker({
           Finish your checklist to bank points toward a date with Arin.
         </p>
       )}
+
+      {confirmTreat ? (
+        <div
+          className="fixed inset-0 z-[70] flex items-end justify-center bg-black/45 p-4 sm:items-center"
+          role="dialog"
+          aria-modal
+          aria-label={`Confirm ${treatLabel}`}
+          onClick={closeTreatConfirm}
+        >
+          <div
+            className="w-full max-w-md overflow-hidden rounded-2xl bg-card shadow-soft"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="border-b border-lavender-soft px-5 py-4">
+              <p className="font-display text-lg text-ink">Confirm treat</p>
+              <p className="mt-1 text-sm text-ink-muted">
+                Spend <span className="font-semibold text-ink">{treatCost} pts</span>{" "}
+                on {treatLabel}? Balance after: {balance - treatCost}.
+              </p>
+            </div>
+            <div className="space-y-3 px-5 py-4">
+              <label className="block text-sm font-semibold text-ink">
+                {confirmTreat === "chocolate"
+                  ? "Which chocolate?"
+                  : confirmTreat === "makeup"
+                    ? "What makeup?"
+                    : confirmTreat === "outfit"
+                      ? "What outfit?"
+                      : "Details (optional)"}
+                <input
+                  type="text"
+                  value={treatNote}
+                  onChange={(e) => setTreatNote(e.target.value)}
+                  placeholder={
+                    confirmTreat === "chocolate"
+                      ? "e.g. Dairy Milk, KitKat…"
+                      : "Optional note for Emon"
+                  }
+                  className="mt-1 block w-full rounded-xl border border-lavender-mid/50 bg-white px-3 py-2.5 outline-none focus:border-lavender focus:ring-2 focus:ring-lavender-soft"
+                  autoFocus
+                />
+              </label>
+            </div>
+            <div className="flex gap-2 border-t border-lavender-soft px-5 py-3">
+              <Button
+                variant="ghost"
+                className="flex-1"
+                disabled={claiming}
+                onClick={closeTreatConfirm}
+              >
+                Cancel
+              </Button>
+              <Button
+                className="flex-1"
+                disabled={claiming || balance < treatCost}
+                onClick={submitTreat}
+              >
+                Confirm −{treatCost}
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {confirmDate ? (
+        <div
+          className="fixed inset-0 z-[70] flex items-end justify-center bg-black/45 p-4 sm:items-center"
+          role="dialog"
+          aria-modal
+          aria-label={`Confirm ${dateLabel}`}
+          onClick={() => !claiming && setConfirmDate(false)}
+        >
+          <div
+            className="w-full max-w-md overflow-hidden rounded-2xl bg-card shadow-soft"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="border-b border-lavender-soft px-5 py-4">
+              <p className="font-display text-lg text-ink">Confirm claim</p>
+              <p className="mt-1 text-sm text-ink-muted">
+                Spend {EXTRA_DATE_COST} pts for {dateLabel}? This is once per
+                month. Balance after: {balance - EXTRA_DATE_COST}.
+              </p>
+            </div>
+            <div className="flex gap-2 px-5 py-3">
+              <Button
+                variant="ghost"
+                className="flex-1"
+                disabled={claiming}
+                onClick={() => setConfirmDate(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                className="flex-1"
+                disabled={claiming || !dateOk}
+                onClick={submitDate}
+              >
+                Confirm −{EXTRA_DATE_COST}
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {cashOpen ? (
         <div
