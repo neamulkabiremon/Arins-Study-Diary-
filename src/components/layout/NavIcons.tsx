@@ -52,6 +52,26 @@ export function NavIconSvg({
       </svg>
     );
   }
+  if (name === "admin") {
+    return (
+      <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden>
+        <path
+          d="M4 19V5a1 1 0 0 1 1-1h6l2 2h6a1 1 0 0 1 1 1v3"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M14 18.5a3.5 3.5 0 1 0 3.15-4.95L20 11l1.5 1.5-2.4 2.55A3.5 3.5 0 0 0 14 18.5z"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    );
+  }
   return (
     <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden>
       <path

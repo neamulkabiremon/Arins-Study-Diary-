@@ -1,6 +1,6 @@
-import { redirect } from "next/navigation";
+import { EmonView } from "@/components/emon/EmonView";
 
-/** Legacy path — notes & claims live at /notes for both of you. */
+/** Emon-only admin portal — progress + withdrawals. */
 export default function EmonPage() {
-  redirect("/notes");
+  return <EmonView />;
 }

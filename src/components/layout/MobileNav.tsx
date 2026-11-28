@@ -2,36 +2,42 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { getSessionUser } from "@/lib/session";
 import { NAV_ITEMS } from "./nav";
 import { NavIconSvg } from "./NavIcons";
 
 export function MobileNav() {
   const pathname = usePathname();
-  // Soft press feedback via transition classes on links
+  const role = getSessionUser()?.role;
+  const items = NAV_ITEMS.filter(
+    (item) => !("emonOnly" in item && item.emonOnly) || role === "emon",
+  );
 
   return (
     <nav
       aria-label="Mobile"
       className="fixed inset-x-0 bottom-0 z-40 border-t border-lavender-soft/90 bg-ivory/95 shadow-[0_-8px_30px_rgba(92,61,130,0.06)] backdrop-blur-md lg:hidden"
     >
-      <ul className="mx-auto flex max-w-lg items-stretch justify-around px-2 pb-[env(safe-area-inset-bottom)]">
-        {NAV_ITEMS.map((item) => {
+      <ul className="mx-auto flex max-w-lg items-stretch justify-around px-1 pb-[env(safe-area-inset-bottom)] sm:px-2">
+        {items.map((item) => {
           const active =
             pathname === item.href || pathname.startsWith(`${item.href}/`);
           return (
             <li key={item.href} className="flex-1">
               <Link
                 href={item.href}
-                  className={[
-                    "flex flex-col items-center gap-1 px-2 py-3 text-[11px] font-semibold transition-all duration-200 active:scale-95",
-                    active ? "text-lavender" : "text-ink-muted",
-                  ].join(" ")}
+                className={[
+                  "flex flex-col items-center gap-1 px-1 py-3 text-[10px] font-semibold transition-all duration-200 active:scale-95 sm:px-2 sm:text-[11px]",
+                  active ? "text-lavender" : "text-ink-muted",
+                ].join(" ")}
                 aria-current={active ? "page" : undefined}
               >
                 <span
                   className={[
                     "flex h-9 w-9 items-center justify-center rounded-2xl transition-all duration-200",
-                    active ? "bg-lavender-soft text-lavender-deep scale-105" : "",
+                    active
+                      ? "scale-105 bg-lavender-soft text-lavender-deep"
+                      : "",
                   ].join(" ")}
                 >
                   <NavIconSvg name={item.icon} className="h-5 w-5" />

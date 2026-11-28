@@ -115,7 +115,9 @@ export function TodayView() {
         </div>
       </header>
 
-      <MoodCheckIn value={mood} onChange={(m) => void setMood(m)} />
+      {!mood ? (
+        <MoodCheckIn value={mood} onChange={(m) => void setMood(m)} />
+      ) : null}
 
       {partnerNote ? (
         <PartnerNoteCard note={partnerNote} myRole={role} compact />

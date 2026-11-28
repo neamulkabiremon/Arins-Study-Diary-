@@ -4,11 +4,16 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { BooksTea } from "@/components/illustrations/BooksTea";
 import { LavenderSprig } from "@/components/illustrations/Lavender";
+import { getSessionUser } from "@/lib/session";
 import { NAV_ITEMS } from "./nav";
 import { NavIconSvg } from "./NavIcons";
 
 export function Sidebar() {
   const pathname = usePathname();
+  const role = getSessionUser()?.role;
+  const items = NAV_ITEMS.filter(
+    (item) => !("emonOnly" in item && item.emonOnly) || role === "emon",
+  );
 
   return (
     <aside className="relative hidden w-[17rem] shrink-0 flex-col border-r border-lavender-soft/70 bg-sidebar/95 px-4 py-7 backdrop-blur-sm lg:flex">
@@ -25,7 +30,7 @@ export function Sidebar() {
       </div>
 
       <nav aria-label="Main" className="flex flex-1 flex-col gap-1.5">
-        {NAV_ITEMS.map((item) => {
+        {items.map((item) => {
           const active =
             pathname === item.href || pathname.startsWith(`${item.href}/`);
           return (

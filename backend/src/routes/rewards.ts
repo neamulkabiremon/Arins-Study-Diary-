@@ -112,43 +112,47 @@ export async function handleClaimReward(event: APIGatewayProxyEventV2) {
 
     const nextWallet = await getWallet(user.id);
 
-    if (choice === "cash") {
-      void import("../mail/smtp.js")
-        .then(async ({ emonEmail, sendMail }) => {
-          const { withdrawRequestEmail } = await import("../mail/templates.js");
-          const mail = withdrawRequestEmail({
-            amountTk: priced.tk ?? priced.points,
-            pointsSpent: priced.points,
-            note: note ?? null,
-            paymentMethod: paymentMethod ?? null,
-            paymentNumber: paymentNumber ?? null,
-            balanceAfter: nextWallet.balance,
-          });
-          const to = emonEmail();
-          if (!to) return;
-          await sendMail({ to, ...mail });
-        })
-        .catch((err) => console.error("[mail] withdraw notify failed", err));
-    }
-
-    if (isDateChoice(choice) && datePlan) {
-      void import("../mail/smtp.js")
-        .then(async ({ emonEmail, sendMail }) => {
-          const { datePlanEmail } = await import("../mail/templates.js");
-          const mail = datePlanEmail({
-            choice,
-            pointsSpent: priced.points,
-            activity: datePlan.activity,
-            whenText: datePlan.whenText,
-            place: datePlan.place ?? null,
-            note: note ?? null,
-          });
-          const to = emonEmail();
-          if (!to) return;
-          await sendMail({ to, ...mail });
-        })
-        .catch((err) => console.error("[mail] date plan notify failed", err));
-    }
+    // Always email Emon + Arin on any points spend
+    void import("../mail/smtp.js")
+      .then(async ({ arinEmail, emonEmail, sendMail }) => {
+        const {
+          claimConfirmArinEmail,
+          claimNotifyEmonEmail,
+        } = await import("../mail/templates.js");
+        const diaryUrl = process.env.DIARY_APP_URL;
+        const claimerName =
+          user.displayName || (user.role === "arin" ? "Arin" : "Emon");
+        const payload = {
+          claimerName,
+          claimerRole: user.role,
+          choice,
+          pointsSpent: priced.points,
+          balanceAfter: nextWallet.balance,
+          note: note ?? null,
+          tkAmount: priced.tk ?? null,
+          paymentMethod: paymentMethod ?? null,
+          paymentNumber: paymentNumber ?? null,
+          datePlan: datePlan
+            ? {
+                activity: datePlan.activity,
+                whenText: datePlan.whenText,
+                place: datePlan.place ?? null,
+              }
+            : null,
+          diaryUrl,
+        };
+        const toEmon = emonEmail();
+        const toArin = arinEmail();
+        if (toEmon) {
+          const mail = claimNotifyEmonEmail(payload);
+          await sendMail({ to: toEmon, ...mail });
+        }
+        if (toArin) {
+          const mail = claimConfirmArinEmail(payload);
+          await sendMail({ to: toArin, ...mail });
+        }
+      })
+      .catch((err) => console.error("[mail] claim notify failed", err));
 
     return json(
       200,

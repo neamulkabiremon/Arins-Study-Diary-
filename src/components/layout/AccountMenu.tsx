@@ -259,6 +259,15 @@ export function AccountMenu() {
           </div>
 
           <div className="flex flex-col gap-0.5 border-t border-white/10 px-2 py-2">
+            {user?.role === "emon" ? (
+              <Link
+                href="/emon"
+                onClick={() => setOpen(false)}
+                className="min-h-11 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-[#f8e9bc] transition hover:bg-white/10"
+              >
+                Admin portal
+              </Link>
+            ) : null}
             <button
               type="button"
               className="min-h-11 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-white/90 transition hover:bg-white/10"

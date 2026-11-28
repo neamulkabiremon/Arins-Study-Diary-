@@ -235,45 +235,126 @@ export async function handleGetPartnerToday(event: APIGatewayProxyEventV2) {
   );
 }
 
+/** Emon admin: both wallets, today plans, open + recent claims. */
 export async function handleGetEmonDashboard(event: APIGatewayProxyEventV2) {
-  await requireUser(event);
+  const user = await requireUser(event);
+  if (user.role !== "emon") {
+    return json(403, { error: "Admin portal is for Emon only." }, event);
+  }
+
+  const today = dhakaDateString();
+  const weekStart = weekStartMonday(today);
+  const monthStart = monthStartDay(today);
+  const userCol = await users();
   const claimCol = await claims();
+  const planCol = await plans();
+  const awardCol = await awards();
   const noteCol = await notes();
+
+  const allUsers = await userCol.find({}).toArray();
+  const people = await Promise.all(
+    allUsers.map(async (u) => {
+      const id = String(u._id);
+      const wallet = await getWallet(id);
+      const streak = await computeStreak(id, today);
+      const monthEarned = await getMonthEarned(id, monthStart, today);
+      const plan = await planCol.findOne({
+        ownerId: id,
+        planDate: today,
+        confirmed: true,
+      });
+      const award = await awardCol.findOne({ ownerId: id, awardDate: today });
+      const weekStars = await awardCol.countDocuments({
+        ownerId: id,
+        studyStar: true,
+        awardDate: { $gte: weekStart, $lte: today },
+      });
+      const done = plan?.tasks?.filter((t) => t.completed).length ?? 0;
+      const total = plan?.tasks?.length ?? 0;
+      return {
+        id,
+        role: u.role,
+        displayName:
+          u.displayName || (u.role === "arin" ? "Arin Mahi" : "Emon"),
+        email: u.email,
+        avatarDataUrl: u.avatarDataUrl ?? null,
+        lastActive: u.lastActive
+          ? u.lastActive instanceof Date
+            ? u.lastActive.toISOString()
+            : String(u.lastActive)
+          : null,
+        mood:
+          (award?.mood as string | null | undefined) ??
+          (u.moodDate === today ? u.moodToday : null) ??
+          null,
+        streak,
+        weekStars,
+        monthEarned,
+        wallet,
+        today: {
+          hasPlan: Boolean(plan),
+          done,
+          total,
+          score: award?.score ?? 0,
+          studyStar: Boolean(award?.studyStar),
+        },
+      };
+    }),
+  );
 
   const openClaims = await claimCol
     .find({ fulfilled: false, cancelled: { $ne: true } })
     .sort({ claimedAt: -1 })
-    .limit(20)
+    .limit(40)
+    .toArray();
+
+  const recentClaims = await claimCol
+    .find({ cancelled: { $ne: true } })
+    .sort({ claimedAt: -1 })
+    .limit(30)
     .toArray();
 
   const recentNotes = await noteCol
     .find({})
     .sort({ createdAt: -1 })
-    .limit(20)
+    .limit(15)
     .toArray();
+
+  const mapClaim = (c: (typeof openClaims)[0]) => ({
+    id: String(c._id),
+    ownerId: c.ownerId,
+    weekStart: c.weekStart,
+    choice: c.choice,
+    pointsSpent: c.pointsSpent ?? null,
+    tkAmount: c.tkAmount ?? null,
+    note: c.note ?? null,
+    paymentMethod: c.paymentMethod ?? null,
+    paymentNumber: c.paymentNumber ?? null,
+    datePlan: c.datePlan ?? null,
+    fulfillPhotoId: c.fulfillPhotoId ?? null,
+    claimedAt: c.claimedAt.toISOString(),
+    fulfilled: c.fulfilled,
+    fulfilledAt: c.fulfilledAt ? c.fulfilledAt.toISOString() : null,
+    isDate: isDateChoice(c.choice as "date_with_emon" | "date_with_arin"),
+  });
 
   return json(
     200,
     {
-      claims: openClaims.map((c) => ({
-        id: String(c._id),
-        weekStart: c.weekStart,
-        choice: c.choice,
-        pointsSpent: c.pointsSpent ?? null,
-        tkAmount: c.tkAmount ?? null,
-        note: c.note ?? null,
-        fulfillPhotoId: c.fulfillPhotoId ?? null,
-        claimedAt: c.claimedAt.toISOString(),
-        fulfilled: c.fulfilled,
-        fulfilledAt: c.fulfilledAt ? c.fulfilledAt.toISOString() : null,
-        isDate: isDateChoice(c.choice as "date_with_emon" | "date_with_arin"),
-      })),
+      planDate: today,
+      people,
+      openClaims: openClaims.map(mapClaim),
+      recentClaims: recentClaims.map(mapClaim),
       notes: recentNotes.map((n) => ({
         id: String(n._id),
         body: n.body,
         createdAt: n.createdAt.toISOString(),
         createdBy: n.authorId,
+        authorRole: n.authorRole ?? null,
+        authorName: n.authorName ?? null,
       })),
+      // Back-compat for older clients
+      claims: openClaims.map(mapClaim),
     },
     event,
   );

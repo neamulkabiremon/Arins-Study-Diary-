@@ -23,6 +23,15 @@ export const NAV_ITEMS = [
     short: "Rewards",
     icon: "gift" as const,
   },
+  {
+    href: "/emon",
+    label: "Admin",
+    short: "Admin",
+    icon: "admin" as const,
+    emonOnly: true as const,
+  },
 ] as const;
 
 export type NavIcon = (typeof NAV_ITEMS)[number]["icon"];
+
+export type NavItem = (typeof NAV_ITEMS)[number];

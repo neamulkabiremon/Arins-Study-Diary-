@@ -484,6 +484,66 @@ export async function apiGetPartnerToday() {
   };
 }
 
+export type EmonDashboardClaim = {
+  id: string;
+  ownerId: string;
+  weekStart: string;
+  choice: RewardChoice;
+  pointsSpent: number | null;
+  tkAmount: number | null;
+  note: string | null;
+  paymentMethod: string | null;
+  paymentNumber: string | null;
+  datePlan: {
+    activity: string;
+    whenText: string;
+    place?: string | null;
+  } | null;
+  fulfillPhotoId: string | null;
+  claimedAt: string;
+  fulfilled: boolean;
+  fulfilledAt: string | null;
+  isDate: boolean;
+};
+
+export type EmonDashboardPerson = {
+  id: string;
+  role: "arin" | "emon";
+  displayName: string;
+  email: string;
+  avatarDataUrl: string | null;
+  lastActive: string | null;
+  mood: import("@/lib/types").MoodKind | null;
+  streak: number;
+  weekStars: number;
+  monthEarned: number;
+  wallet: PointsWallet;
+  today: {
+    hasPlan: boolean;
+    done: number;
+    total: number;
+    score: number;
+    studyStar: boolean;
+  };
+};
+
+/** Emon-only admin dashboard: both progress + all withdrawals/claims. */
+export async function apiGetEmonDashboard() {
+  const res = await fetch(`${apiBase()}/emon/dashboard`, {
+    headers: { ...authHeader() },
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not load admin dashboard");
+  return data as {
+    planDate: string;
+    people: EmonDashboardPerson[];
+    openClaims: EmonDashboardClaim[];
+    recentClaims: EmonDashboardClaim[];
+    notes: EncouragementNote[];
+    claims: EmonDashboardClaim[];
+  };
+}
+
 export function hasApiBaseUrl(): boolean {
   return Boolean(process.env.NEXT_PUBLIC_API_BASE_URL);
 }

@@ -457,6 +457,146 @@ Open the diary when you want to cheer her on.
   return { subject, text, html };
 }
 
+const CLAIM_LABELS: Record<string, string> = {
+  date_with_emon: "Extra date with Emon",
+  date_with_arin: "Date with Arin",
+  chocolate: "Chocolate",
+  outfit: "Outfit",
+  cash: "Cash withdraw",
+  makeup: "Makeup",
+  personal_gift: "Personal gift",
+};
+
+/** Notify Emon when anyone spends points on a reward / withdraw. */
+export function claimNotifyEmonEmail(opts: {
+  claimerName?: string;
+  claimerRole?: string;
+  choice: string;
+  pointsSpent: number;
+  balanceAfter: number;
+  note?: string | null;
+  tkAmount?: number | null;
+  paymentMethod?: string | null;
+  paymentNumber?: string | null;
+  datePlan?: {
+    activity: string;
+    whenText: string;
+    place?: string | null;
+  } | null;
+  diaryUrl?: string | null;
+}) {
+  const label = CLAIM_LABELS[opts.choice] || opts.choice;
+  const who = opts.claimerName || "Arin";
+  const adminUrl = `${(opts.diaryUrl || process.env.DIARY_APP_URL || "https://arins-study-diary.vercel.app").replace(/\/+$/, "")}/emon`;
+  const subject =
+    opts.choice === "cash"
+      ? `Withdraw · ${opts.tkAmount ?? opts.pointsSpent} Tk from ${who}`
+      : `Claim · ${label} (−${opts.pointsSpent} pts) · ${who}`;
+
+  const text = `Hey Emon —
+
+${who} just claimed: ${label}
+Points spent: ${opts.pointsSpent}
+Balance after: ${opts.balanceAfter}
+${opts.tkAmount ? `Cash: ${opts.tkAmount} Tk via ${opts.paymentMethod || "—"} ${opts.paymentNumber || ""}\n` : ""}${opts.note ? `Note: ${opts.note}\n` : ""}${
+    opts.datePlan
+      ? `Date plan: ${opts.datePlan.activity} · ${opts.datePlan.whenText}${opts.datePlan.place ? ` · ${opts.datePlan.place}` : ""}\n`
+      : ""
+  }
+Open admin: ${adminUrl}
+
+— Arin's Study Diary`;
+
+  const html = wrap(`
+    <p style="margin:0 0 6px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:11px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:${BRAND.lavender};">
+      Reward claim · ${escapeHtml(who)}
+    </p>
+    <h1 style="margin:0 0 8px;font-size:26px;color:${BRAND.ink};">${escapeHtml(label)}</h1>
+    <p style="margin:0 0 18px;font-size:15px;color:${BRAND.muted};">
+      −${opts.pointsSpent} pts · balance ${opts.balanceAfter}
+    </p>
+    ${
+      opts.note
+        ? `<p style="margin:0 0 12px;font-size:14px;color:${BRAND.ink};"><strong>Note:</strong> ${escapeHtml(opts.note)}</p>`
+        : ""
+    }
+    ${
+      opts.tkAmount
+        ? `<p style="margin:0 0 12px;font-size:14px;color:${BRAND.ink};"><strong>Cash:</strong> ${opts.tkAmount} Tk · ${escapeHtml(
+            (opts.paymentMethod || "—").toUpperCase(),
+          )} ${escapeHtml(opts.paymentNumber || "")}</p>`
+        : ""
+    }
+    ${
+      opts.datePlan
+        ? `<p style="margin:0 0 12px;font-size:14px;color:${BRAND.ink};"><strong>Plan:</strong> ${escapeHtml(
+            opts.datePlan.activity,
+          )} · ${escapeHtml(opts.datePlan.whenText)}${
+            opts.datePlan.place
+              ? ` · ${escapeHtml(opts.datePlan.place)}`
+              : ""
+          }</p>`
+        : ""
+    }
+    <p style="margin:18px 0 0;text-align:center;">
+      <a href="${escapeHtml(adminUrl)}" style="display:inline-block;padding:14px 22px;border-radius:999px;background:${BRAND.lavender};font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:14px;font-weight:700;color:#ffffff;text-decoration:none;">
+        Open admin portal
+      </a>
+    </p>
+  `);
+
+  return { subject, text, html };
+}
+
+/** Confirm to the claimer (usually Arin) that the spend was recorded. */
+export function claimConfirmArinEmail(opts: {
+  claimerName?: string;
+  choice: string;
+  pointsSpent: number;
+  balanceAfter: number;
+  note?: string | null;
+  tkAmount?: number | null;
+  diaryUrl?: string | null;
+}) {
+  const label = CLAIM_LABELS[opts.choice] || opts.choice;
+  const who = opts.claimerName || "Arin";
+  const rewardsUrl = `${(opts.diaryUrl || process.env.DIARY_APP_URL || "https://arins-study-diary.vercel.app").replace(/\/+$/, "")}/rewards`;
+  const subject = `Claimed · ${label}`;
+  const text = `Hey ${who} —
+
+Your claim is in: ${label}
+Points spent: ${opts.pointsSpent}
+Balance left: ${opts.balanceAfter}
+${opts.note ? `Details: ${opts.note}\n` : ""}${opts.tkAmount ? `Cash request: ${opts.tkAmount} Tk\n` : ""}
+Emon got a note too — he'll take care of it.
+
+Open Rewards: ${rewardsUrl}
+
+— your Study Diary`;
+
+  const html = wrap(`
+    <p style="margin:0 0 6px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:11px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:${BRAND.lavender};">
+      Claim confirmed
+    </p>
+    <h1 style="margin:0 0 8px;font-size:26px;color:${BRAND.ink};">${escapeHtml(label)}</h1>
+    <p style="margin:0 0 18px;font-size:15px;color:${BRAND.muted};">
+      −${opts.pointsSpent} pts · you have ${opts.balanceAfter} left. Emon has been notified.
+    </p>
+    ${
+      opts.note
+        ? `<p style="margin:0 0 12px;font-size:14px;color:${BRAND.ink};">${escapeHtml(opts.note)}</p>`
+        : ""
+    }
+    <p style="margin:18px 0 0;text-align:center;">
+      <a href="${escapeHtml(rewardsUrl)}" style="display:inline-block;padding:14px 22px;border-radius:999px;background:${BRAND.lavender};font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:14px;font-weight:700;color:#ffffff;text-decoration:none;">
+        Open Rewards
+      </a>
+    </p>
+  `);
+
+  return { subject, text, html };
+}
+
 export function withdrawRequestEmail(opts: {
   amountTk: number;
   pointsSpent: number;
