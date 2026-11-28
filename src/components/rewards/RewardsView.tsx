@@ -92,14 +92,17 @@ export function RewardsView() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-5">
-      <header>
-        <h1 className="font-display text-[1.85rem] text-ink sm:text-4xl">
+      <header className="animate-rise">
+        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-lavender">
+          Study → spoils
+        </p>
+        <h1 className="mt-1 font-display text-[1.85rem] text-ink sm:text-4xl">
           Rewards
         </h1>
         <p className="mt-1.5 text-sm text-ink-muted">
           {role === "emon"
             ? "Bank points → earn a date with Arin."
-            : "Bank points → treats, cash, or an extra date."}
+            : "Bank points → chocolate, makeup, outfits, gifts, cash, or an extra date."}
         </p>
         {score.hasPlan ? (
           <p className="mt-2 text-xs font-medium text-lavender-deep">

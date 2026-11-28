@@ -13,7 +13,7 @@ export function WeeklyProgress({
   return (
     <section
       aria-labelledby="weekly-heading"
-      className="rounded-[1.35rem] border border-lavender-soft bg-card p-5 shadow-card"
+      className="animate-rise-delay rounded-[1.35rem] border border-lavender-soft bg-card p-5 shadow-card"
     >
       <h2 id="weekly-heading" className="font-display text-lg text-ink">
         This week&apos;s Study Stars

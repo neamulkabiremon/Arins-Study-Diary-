@@ -88,6 +88,43 @@
   .animate-menu-pop {
     animation: menu-pop 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
   }
+
+  .treat-float {
+    animation: treat-float 3.2s ease-in-out infinite;
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+
+  .treat-sway {
+    animation: treat-sway 3.6s ease-in-out infinite;
+    transform-box: fill-box;
+    transform-origin: top center;
+  }
+
+  .treat-sparkle {
+    animation: treat-sparkle 2.4s ease-in-out infinite;
+  }
+
+  .treat-bow {
+    animation: treat-bow 2.8s ease-in-out infinite;
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+
+  .treat-tile {
+    transition:
+      transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 0.28s ease,
+      opacity 0.2s ease;
+  }
+
+  .treat-tile:not(:disabled):hover {
+    transform: translateY(-3px) scale(1.02);
+  }
+
+  .treat-tile:not(:disabled):active {
+    transform: translateY(0) scale(0.98);
+  }
 }
 
 @keyframes rise-in {
@@ -123,13 +160,62 @@
   }
 }
 
+@keyframes treat-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
+@keyframes treat-sway {
+  0%,
+  100% {
+    transform: rotate(-2.5deg);
+  }
+  50% {
+    transform: rotate(2.5deg);
+  }
+}
+
+@keyframes treat-sparkle {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes treat-bow {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.06);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-rise,
   .animate-rise-delay,
   .animate-rise-delay-2,
   .animate-page-enter,
-  .animate-menu-pop {
+  .animate-menu-pop,
+  .treat-float,
+  .treat-sway,
+  .treat-sparkle,
+  .treat-bow {
     animation: none !important;
+  }
+
+  .treat-tile:not(:disabled):hover,
+  .treat-tile:not(:disabled):active {
+    transform: none;
   }
 }
 

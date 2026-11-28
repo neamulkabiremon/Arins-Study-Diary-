@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { CoffeeDate } from "@/components/illustrations/CoffeeDate";
+import { TreatArt } from "@/components/illustrations/TreatArt";
 import { Button } from "@/components/ui/Button";
 import {
   ARIN_TREAT_COST,
@@ -16,55 +17,18 @@ const ARIN_TREATS: Array<
   Exclude<RewardChoice, "cash" | "date_with_emon" | "date_with_arin">
 > = ["chocolate", "makeup", "outfit", "personal_gift"];
 
+const TREAT_BLURB: Record<(typeof ARIN_TREATS)[number], string> = {
+  chocolate: "Sweet study fuel",
+  makeup: "Feel pretty after Frog",
+  outfit: "Something new to wear",
+  personal_gift: "A little surprise",
+};
+
 export type CashClaimExtras = {
   note?: string;
   paymentMethod?: "bkash" | "rocket" | "nagad" | "other";
   paymentNumber?: string;
 };
-
-function AltIcon({ id }: { id: RewardChoice }) {
-  const common = "h-6 w-6 text-lavender";
-  if (id === "chocolate") {
-    return (
-      <svg className={common} viewBox="0 0 24 24" fill="none" aria-hidden>
-        <rect x="4" y="6" width="16" height="12" rx="2" stroke="currentColor" strokeWidth="1.8" />
-        <path d="M4 12h16M12 6v12" stroke="currentColor" strokeWidth="1.8" />
-      </svg>
-    );
-  }
-  if (id === "outfit") {
-    return (
-      <svg className={common} viewBox="0 0 24 24" fill="none" aria-hidden>
-        <path
-          d="M9 4h6l2 4 3 2-2 2v8H6v-8L4 10l3-2 2-4z"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinejoin="round"
-        />
-      </svg>
-    );
-  }
-  if (id === "makeup") {
-    return (
-      <svg className={common} viewBox="0 0 24 24" fill="none" aria-hidden>
-        <path d="M8 3v8M16 3v8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-        <rect x="6" y="11" width="4" height="10" rx="1" stroke="currentColor" strokeWidth="1.8" />
-        <rect x="14" y="11" width="4" height="10" rx="1" stroke="currentColor" strokeWidth="1.8" />
-      </svg>
-    );
-  }
-  return (
-    <svg className={common} viewBox="0 0 24 24" fill="none" aria-hidden>
-      <path
-        d="M12 4v3M7 7h10l1.5 3H5.5L7 7zM6 10v8a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-8"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
 
 export function RewardPicker({
   balance,
@@ -172,14 +136,16 @@ export function RewardPicker({
 
       {role === "arin" ? (
         <>
-          <div>
-            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink-muted">
+          <div className="animate-rise-delay">
+            <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-ink-muted">
               Treats
             </p>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3">
               {ARIN_TREATS.map((id) => {
                 const cost = ARIN_TREAT_COST[id];
                 const ok = balance >= cost;
+                const need = Math.max(0, cost - balance);
+                const pct = Math.min(100, Math.round((balance / cost) * 100));
                 return (
                   <button
                     key={id}
@@ -190,19 +156,34 @@ export function RewardPicker({
                       setConfirmTreat(id);
                     }}
                     className={[
-                      "flex flex-col items-center gap-1 rounded-2xl px-2 py-3 text-center transition",
+                      "treat-tile overflow-hidden rounded-[1.25rem] text-left shadow-card",
                       ok
-                        ? "bg-white ring-1 ring-lavender-mid/40 hover:bg-lavender-soft/50"
-                        : "cursor-not-allowed bg-ivory-deep/40 opacity-55",
+                        ? "bg-card ring-1 ring-lavender-soft"
+                        : "cursor-not-allowed bg-card/70 opacity-70 ring-1 ring-lavender-soft/60",
                     ].join(" ")}
                   >
-                    <AltIcon id={id} />
-                    <span className="text-xs font-bold text-ink">
-                      {REWARD_LABELS[id]}
-                    </span>
-                    <span className="text-[10px] font-medium text-ink-muted">
-                      {cost}
-                    </span>
+                    <TreatArt id={id} className="h-[5.5rem] w-full sm:h-28" animate={ok} />
+                    <div className="space-y-1 px-3 pb-3 pt-2">
+                      <div className="flex items-baseline justify-between gap-1">
+                        <span className="font-display text-base text-lavender-deep">
+                          {REWARD_LABELS[id]}
+                        </span>
+                        <span className="text-xs font-bold text-lavender">
+                          {cost}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-ink-muted">
+                        {ok ? TREAT_BLURB[id] : `Need ${need} more pts`}
+                      </p>
+                      {!ok ? (
+                        <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-ivory-deep">
+                          <div
+                            className="h-full rounded-full bg-lavender-mid"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      ) : null}
+                    </div>
                   </button>
                 );
               })}
@@ -213,7 +194,7 @@ export function RewardPicker({
             type="button"
             onClick={() => setCashOpen(true)}
             disabled={balance < CASH_MIN_WITHDRAW}
-            className="flex w-full items-center justify-between rounded-2xl bg-lavender-soft/50 px-4 py-3.5 text-left transition hover:bg-lavender-soft disabled:opacity-50"
+            className="treat-tile flex w-full items-center justify-between rounded-2xl bg-lavender-soft/55 px-4 py-3.5 text-left disabled:cursor-not-allowed disabled:opacity-50"
           >
             <div>
               <p className="text-sm font-bold text-lavender-deep">
@@ -241,14 +222,18 @@ export function RewardPicker({
           onClick={closeTreatConfirm}
         >
           <div
-            className="w-full max-w-md overflow-hidden rounded-2xl bg-card shadow-soft"
+            className="animate-menu-pop w-full max-w-md overflow-hidden rounded-2xl bg-card shadow-soft"
             onClick={(e) => e.stopPropagation()}
           >
+            <TreatArt id={confirmTreat} className="h-36 w-full sm:h-40" />
             <div className="border-b border-lavender-soft px-5 py-4">
-              <p className="font-display text-lg text-ink">Confirm treat</p>
+              <p className="font-display text-lg text-ink">
+                Claim {treatLabel}?
+              </p>
               <p className="mt-1 text-sm text-ink-muted">
-                Spend <span className="font-semibold text-ink">{treatCost} pts</span>{" "}
-                on {treatLabel}? Balance after: {balance - treatCost}.
+                Spend{" "}
+                <span className="font-semibold text-ink">{treatCost} pts</span>.
+                Balance after: {balance - treatCost}.
               </p>
             </div>
             <div className="space-y-3 px-5 py-4">
