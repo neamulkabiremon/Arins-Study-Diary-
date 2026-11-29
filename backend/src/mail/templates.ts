@@ -1,3 +1,4 @@
+import type { PersonalizedCopy } from "./personalize.js";
 import type { DayQuote } from "./quotes.js";
 import { formatClock } from "./parse-task-time.js";
 
@@ -165,12 +166,20 @@ export function taskReminderEmail(opts: {
   diaryUrl?: string | null;
   isFrog?: boolean;
   mood?: string | null;
+  firstName?: string;
+  personalized?: PersonalizedCopy | null;
 }) {
   const { subjectLine, headline } = displayTitle(opts.taskTitle);
   const short =
     subjectLine.length > 40 ? subjectLine.slice(0, 37) + "…" : subjectLine;
   const tone = subjectHint(opts.taskTitle);
-  const subject = tone.subject(short);
+  const who = opts.firstName || "Arin";
+  const copy = opts.personalized;
+  const subject = copy?.subject || tone.subject(short);
+  const greeting = copy?.greeting || tone.greeting;
+  const hook = copy?.hook || tone.hook;
+  const cta = copy?.cta || tone.cta;
+  const bangla = copy?.banglaLine;
   const clock = formatClock(opts.startMinutes);
   const diaryUrl =
     opts.diaryUrl ||
@@ -197,34 +206,39 @@ export function taskReminderEmail(opts: {
     ? `\nToday’s quote:\n“${opts.quote.text}”\n— ${opts.quote.source}\n${opts.quote.action}\n`
     : "";
 
-  const text = `${tone.greeting}
+  const text = `${greeting}
 
-${tone.hook}
-
+${hook}
+${bangla ? `\n${bangla}\n` : ""}
 In about 15 minutes: ${opts.taskTitle}
 Starts ~ ${clock}
 ${tags.length ? tags.map((t) => "#" + t).join(" ") + "\n" : ""}${
     opts.firstFive ? `\nTiny first step: ${opts.firstFive}\n` : ""
   }${quoteText}
 ${opts.isFrog ? "This is today's Frog.\n" : ""}${moodLine ? moodLine + "\n" : ""}
-${tone.cta}
+${cta}
 
 Open Today: ${todayUrl}
 
-— your Study Diary (and Emon, quietly rooting)`;
+— your Study Diary`;
 
   const html = wrap(
     `
     <p style="margin:0 0 6px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:11px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:${BRAND.lavender};">
       Soft reminder · 15 min${opts.isFrog ? " · Frog" : ""}
     </p>
-    <p style="margin:0 0 10px;font-size:16px;color:${BRAND.muted};">${escapeHtml(tone.greeting)}</p>
+    <p style="margin:0 0 10px;font-size:16px;color:${BRAND.muted};">${escapeHtml(greeting)}</p>
     <h1 style="margin:0 0 14px;font-size:28px;line-height:1.2;font-weight:700;color:${BRAND.ink};">
       ${escapeHtml(subjectLine)}
     </h1>
-    <p style="margin:0 0 18px;font-size:16px;line-height:1.55;color:${BRAND.muted};">
-      ${escapeHtml(tone.hook)}
+    <p style="margin:0 0 10px;font-size:16px;line-height:1.55;color:${BRAND.muted};">
+      ${escapeHtml(hook)}
     </p>
+    ${
+      bangla
+        ? `<p style="margin:0 0 18px;font-size:17px;line-height:1.5;color:${BRAND.lavenderDeep};font-weight:600;">${escapeHtml(bangla)}</p>`
+        : ""
+    }
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${BRAND.cream};border-radius:20px;border:1px solid ${BRAND.border};">
       <tr>
         <td style="padding:18px 18px 14px;">
@@ -236,7 +250,7 @@ Open Today: ${todayUrl}
           </p>
           <p style="margin:0 0 12px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:14px;color:${BRAND.muted};">
             Starts around <strong style="color:${BRAND.lavenderDeep};">${clock}</strong>
-            &nbsp;·&nbsp; reminder for <strong>Arin</strong>
+            &nbsp;·&nbsp; for <strong>${escapeHtml(who)}</strong>
           </p>
           ${tagHtml ? `<div style="margin-top:4px;">${tagHtml}</div>` : ""}
         </td>
@@ -257,18 +271,231 @@ Open Today: ${todayUrl}
         : ""
     }
     <p style="margin:20px 0 0;font-size:16px;line-height:1.55;color:${BRAND.ink};">
-      ${escapeHtml(tone.cta)}
+      ${escapeHtml(cta)}
     </p>
     <p style="margin:18px 0 0;text-align:center;">
       <a href="${escapeHtml(todayUrl)}" style="display:inline-block;padding:14px 22px;border-radius:999px;background:${BRAND.lavender};font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:14px;font-weight:700;color:#ffffff;text-decoration:none;">
         Open Today
       </a>
     </p>
-    <p style="margin:22px 0 0;padding:14px 16px;border-radius:16px;background:${BRAND.blush};font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:13px;color:${BRAND.lavenderDeep};font-weight:600;">
-      You've got this. Emon believes it too.
+  `,
+    "Arin's Study Diary · personal nudges, Duolingo soft",
+  );
+
+  return { subject, text, html };
+}
+
+/** 11pm BD evening wrap — Frog + task list + AI copy. */
+export function nightlyDigestEmail(opts: {
+  planDate: string;
+  firstName: string;
+  tasks: Array<{
+    title: string;
+    completed: boolean;
+    isFrog: boolean;
+    tags?: string[];
+  }>;
+  streak?: number;
+  personalized?: PersonalizedCopy | null;
+  diaryUrl?: string | null;
+}) {
+  const who = opts.firstName;
+  const copy = opts.personalized;
+  const done = opts.tasks.filter((t) => t.completed).length;
+  const total = opts.tasks.length;
+  const frog = opts.tasks.find((t) => t.isFrog);
+  const subject =
+    copy?.subject ||
+    (done === total && total > 0
+      ? `${who}, full clear tonight ✨`
+      : `Tonight's wrap · ${done}/${total} done`);
+  const greeting = copy?.greeting || `Hey ${who},`;
+  const hook =
+    copy?.hook ||
+    "Eleven o'clock soft check-in. Here's how today's list looks before you sleep.";
+  const cta =
+    copy?.cta ||
+    "If something slipped, tomorrow can carry it. I'm still rooting for you.";
+  const bangla = copy?.banglaLine;
+  const diaryUrl = (
+    opts.diaryUrl ||
+    process.env.DIARY_APP_URL ||
+    "https://arins-study-diary.vercel.app"
+  ).replace(/\/+$/, "");
+  const todayUrl = `${diaryUrl}/today`;
+  const tomorrowUrl = `${diaryUrl}/tomorrow`;
+
+  const listText = opts.tasks
+    .map(
+      (t) =>
+        `${t.completed ? "✓" : "○"} ${t.isFrog ? "🐸 " : ""}${t.title}`,
+    )
+    .join("\n");
+
+  const text = `${greeting}
+
+${hook}
+${bangla ? `\n${bangla}\n` : ""}
+${opts.planDate} · ${done}/${total} done${
+    opts.streak ? ` · streak ${opts.streak}` : ""
+  }
+Frog: ${frog?.title ?? "(none marked)"} ${
+    frog ? (frog.completed ? "✓" : "○") : ""
+  }
+
+${listText || "(no plan locked today)"}
+
+${cta}
+
+Today: ${todayUrl}
+Plan tomorrow: ${tomorrowUrl}
+
+— your Study Diary`;
+
+  const rows = opts.tasks.length
+    ? opts.tasks
+        .map((t) => {
+          const mark = t.completed ? "✓" : "○";
+          const bg = t.isFrog ? BRAND.blush : BRAND.cream;
+          return `<tr><td style="padding:0 0 8px;">
+            <table width="100%" style="background:${bg};border-radius:14px;border:1px solid ${BRAND.border};"><tr>
+              <td style="padding:12px 14px;width:28px;font-size:16px;color:${t.completed ? "#6a8f5a" : BRAND.soft};">${mark}</td>
+              <td style="padding:12px 14px 12px 0;">
+                ${
+                  t.isFrog
+                    ? `<span style="display:inline-block;margin-bottom:4px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:10px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:${BRAND.lavender};">Frog</span><br/>`
+                    : ""
+                }
+                <span style="font-size:15px;font-weight:700;color:${BRAND.ink};">${escapeHtml(t.title)}</span>
+              </td>
+            </tr></table>
+          </td></tr>`;
+        })
+        .join("")
+    : `<tr><td style="padding:12px;font-size:14px;color:${BRAND.muted};">No plan was locked for this day.</td></tr>`;
+
+  const html = wrap(
+    `
+    <p style="margin:0 0 6px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:11px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:${BRAND.lavender};">
+      Evening wrap · 11:00 PM
+    </p>
+    <p style="margin:0 0 8px;font-size:16px;color:${BRAND.muted};">${escapeHtml(greeting)}</p>
+    <h1 style="margin:0 0 10px;font-size:26px;line-height:1.25;color:${BRAND.ink};">
+      ${escapeHtml(done === total && total > 0 ? "Full list cleared" : "How did today go?")}
+    </h1>
+    <p style="margin:0 0 10px;font-size:16px;line-height:1.55;color:${BRAND.muted};">${escapeHtml(hook)}</p>
+    ${
+      bangla
+        ? `<p style="margin:0 0 16px;font-size:17px;line-height:1.5;color:${BRAND.lavenderDeep};font-weight:600;">${escapeHtml(bangla)}</p>`
+        : ""
+    }
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 16px;background:linear-gradient(135deg,#f3eaf8,#fff8f2);border-radius:18px;border:1px solid ${BRAND.border};">
+      <tr><td style="padding:14px 16px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">
+        <span style="font-size:13px;color:${BRAND.muted};">${escapeHtml(opts.planDate)}</span>
+        <span style="float:right;font-size:15px;font-weight:800;color:${BRAND.lavenderDeep};">${done}/${total}</span>
+        ${
+          opts.streak
+            ? `<p style="margin:8px 0 0;font-size:13px;font-weight:700;color:${BRAND.ink};">🔥 Streak · ${opts.streak} day${opts.streak === 1 ? "" : "s"}</p>`
+            : ""
+        }
+      </td></tr>
+    </table>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows}</table>
+    <p style="margin:18px 0 0;font-size:16px;line-height:1.55;color:${BRAND.ink};">${escapeHtml(cta)}</p>
+    <p style="margin:20px 0 0;text-align:center;">
+      <a href="${escapeHtml(tomorrowUrl)}" style="display:inline-block;padding:14px 22px;border-radius:999px;background:${BRAND.lavender};font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:14px;font-weight:700;color:#ffffff;text-decoration:none;">
+        Plan tomorrow
+      </a>
     </p>
   `,
-    "Arin's Study Diary · Duolingo energy, study edition",
+    "Arin's Study Diary · evening wrap, made for you",
+  );
+
+  return { subject, text, html };
+}
+
+/** Fired when every task on the day plan is done. */
+export function dayCompleteEmail(opts: {
+  planDate: string;
+  firstName: string;
+  pointsEarned: number;
+  frogTitle?: string | null;
+  taskTitles: string[];
+  personalized?: PersonalizedCopy | null;
+  diaryUrl?: string | null;
+}) {
+  const who = opts.firstName;
+  const copy = opts.personalized;
+  const subject =
+    copy?.subject || `${who}, you cleared the whole list ✨`;
+  const greeting = copy?.greeting || `Hey ${who},`;
+  const hook =
+    copy?.hook ||
+    "Every box ticked. Frog included. That's a Study Star day.";
+  const cta =
+    copy?.cta ||
+    "Stretch once, drink water, and peek at tomorrow while the win still feels warm.";
+  const bangla = copy?.banglaLine;
+  const diaryUrl = (
+    opts.diaryUrl ||
+    process.env.DIARY_APP_URL ||
+    "https://arins-study-diary.vercel.app"
+  ).replace(/\/+$/, "");
+  const rewardsUrl = `${diaryUrl}/rewards`;
+  const list = opts.taskTitles.map((t) => `✓ ${t}`).join("\n");
+
+  const text = `${greeting}
+
+${hook}
+${bangla ? `\n${bangla}\n` : ""}
+${opts.planDate} · Study Star
+${opts.frogTitle ? `Frog: ${opts.frogTitle}\n` : ""}${opts.pointsEarned ? `Points today: ${opts.pointsEarned}\n` : ""}
+${list}
+
+${cta}
+
+Rewards: ${rewardsUrl}
+
+— your Study Diary`;
+
+  const html = wrap(
+    `
+    <p style="margin:0 0 6px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:11px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:${BRAND.lavender};">
+      Study Star · full plan
+    </p>
+    <p style="margin:0 0 8px;font-size:16px;color:${BRAND.muted};">${escapeHtml(greeting)}</p>
+    <h1 style="margin:0 0 12px;font-size:28px;line-height:1.2;color:${BRAND.ink};">
+      Congrats, ${escapeHtml(who)}
+    </h1>
+    <p style="margin:0 0 10px;font-size:16px;line-height:1.55;color:${BRAND.muted};">${escapeHtml(hook)}</p>
+    ${
+      bangla
+        ? `<p style="margin:0 0 16px;font-size:17px;line-height:1.5;color:${BRAND.lavenderDeep};font-weight:600;">${escapeHtml(bangla)}</p>`
+        : ""
+    }
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:linear-gradient(135deg,#f3eaf8,#fff8f2);border-radius:18px;border:1px solid ${BRAND.border};">
+      <tr><td style="padding:16px;">
+        <p style="margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:12px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:${BRAND.lavender};">${escapeHtml(opts.planDate)}</p>
+        ${
+          opts.frogTitle
+            ? `<p style="margin:10px 0 0;font-size:15px;color:${BRAND.ink};"><strong>Frog</strong> · ${escapeHtml(opts.frogTitle)}</p>`
+            : ""
+        }
+        ${
+          opts.pointsEarned
+            ? `<p style="margin:8px 0 0;font-size:22px;font-weight:800;color:${BRAND.lavenderDeep};">+${opts.pointsEarned} pts</p>`
+            : ""
+        }
+      </td></tr>
+    </table>
+    <p style="margin:18px 0 0;font-size:16px;line-height:1.55;color:${BRAND.ink};">${escapeHtml(cta)}</p>
+    <p style="margin:20px 0 0;text-align:center;">
+      <a href="${escapeHtml(rewardsUrl)}" style="display:inline-block;padding:14px 22px;border-radius:999px;background:${BRAND.lavender};font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:14px;font-weight:700;color:#ffffff;text-decoration:none;">
+        Open Rewards
+      </a>
+    </p>
+  `,
+    "Arin's Study Diary · congratulations, made personal",
   );
 
   return { subject, text, html };

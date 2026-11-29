@@ -70,6 +70,24 @@ export async function handleToggleTask(
   const { getWallet } = await import("../wallet.js");
   const wallet = await getWallet(user.id);
 
+  // Personalized congratulations when the full day list is cleared
+  if (parsed.completed && score.fullPlan) {
+    const frog = tasks.find((t) => t.isFrog);
+    void import("../mail/reminders.js")
+      .then(({ sendDayCompleteMail }) =>
+        sendDayCompleteMail({
+          ownerId: user.id,
+          planDate: plan.planDate,
+          pointsEarned: dayScore,
+          frogTitle: frog?.title ?? null,
+          taskTitles: tasks.map((t) => t.title),
+        }),
+      )
+      .catch((err) =>
+        console.error("[mail] day-complete send failed", err),
+      );
+  }
+
   return json(
     200,
     {

@@ -71,6 +71,11 @@ export function TodayView() {
   }, [allDone, todayDate, todayPlan?.tasks]);
 
   const msg = dayCompleteMessage(todayDate);
+  const congratsTitle = firstName
+    ? msg.title.includes(firstName)
+      ? msg.title
+      : `${msg.title}, ${firstName}`
+    : msg.title;
 
   function closeCelebrate() {
     markDayCompleteSeen(todayDate);
@@ -170,7 +175,7 @@ export function TodayView() {
 
       <DayCompleteModal
         open={celebrate}
-        title={msg.title}
+        title={congratsTitle}
         body={msg.body}
         tomorrowTasks={confirmedTomorrow?.tasks ?? null}
         onClose={closeCelebrate}

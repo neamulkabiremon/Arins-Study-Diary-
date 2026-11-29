@@ -1,9 +1,10 @@
 import { messageDayIndex } from "./dates";
 
+/** Soft Duolingo-style congrats — personalized further in email via AI. */
 export const DAY_COMPLETE_MESSAGES = [
   {
-    title: "You did it, Arin",
-    body: "Every box checked. Tomorrow-you is already smiling.",
+    title: "You did it",
+    body: "Every box checked. Tomorrow-you is already smiling. আজ পুরো প্ল্যান শেষ — অসাধারণ।",
   },
   {
     title: "Full plan. Full heart.",
@@ -11,7 +12,7 @@ export const DAY_COMPLETE_MESSAGES = [
   },
   {
     title: "Study star energy",
-    body: "HSC, medical, engineering — you held the whole day with grace.",
+    body: "You held the whole day with grace. Soft flex unlocked.",
   },
   {
     title: "Quiet excellence",
@@ -27,11 +28,11 @@ export const DAY_COMPLETE_MESSAGES = [
   },
   {
     title: "Checklist cleared",
-    body: "Math to biology — you walked the whole path. Rest a little.",
+    body: "You walked the whole path. Rest a little — you earned it.",
   },
   {
     title: "Proud of you",
-    body: "Emon would clap softly. We’re clapping loudly in here.",
+    body: "We’re clapping loudly in here. Emon would too.",
   },
   {
     title: "Consistency looks this good",
@@ -43,7 +44,7 @@ export const DAY_COMPLETE_MESSAGES = [
   },
   {
     title: "All tasks done",
-    body: "Your future patients / peers just got a tiny bit luckier.",
+    body: "Your future self just got a tiny bit luckier.",
   },
   {
     title: "Soft landing unlocked",
@@ -66,12 +67,12 @@ export const DAY_COMPLETE_MESSAGES = [
     body: "The diary asked. You answered with every checkmark.",
   },
   {
-    title: "Stars for Arin",
+    title: "Stars for you",
     body: "Full plan days feel rare until they become your normal.",
   },
   {
     title: "You kept the streak of courage",
-    body: "Starting was hard. Finishing was yours.",
+    body: "Starting was hard. Finishing was yours. দয়া করে এই হার্টটা সহি রাখো।",
   },
   {
     title: "Closed the loop",
@@ -91,11 +92,11 @@ export const DAY_COMPLETE_MESSAGES = [
   },
   {
     title: "Victory, quietly",
-    body: "No fireworks needed — just five honest checkmarks.",
+    body: "No fireworks needed — just honest checkmarks.",
   },
   {
-    title: "Exam-season legend mode",
-    body: "Today’s effort is tomorrow’s calm in the hall.",
+    title: "Legend mode",
+    body: "Today’s effort is tomorrow’s calm.",
   },
   {
     title: "You were so good today",
@@ -119,7 +120,7 @@ export const DAY_COMPLETE_MESSAGES = [
   },
   {
     title: "You did a great job",
-    body: "Different day, same truth: Arin finishes what she starts.",
+    body: "Different day, same truth: you finish what you start.",
   },
 ] as const;
 

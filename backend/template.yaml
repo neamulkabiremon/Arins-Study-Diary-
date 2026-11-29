@@ -129,12 +129,12 @@ Resources:
             ApiId: !Ref DiaryApi
             Path: /
             Method: ANY
-        # Every minute: 15-min-before task reminder emails (Dhaka times)
+        # Every minute: 15-min task nudges + 11pm BD evening wrap
         ReminderTick:
           Type: Schedule
           Properties:
             Schedule: rate(1 minute)
-            Description: Tick study reminder emails
+            Description: Tick study reminder + nightly digest emails (Asia/Dhaka)
             Enabled: true
 
 Outputs:
