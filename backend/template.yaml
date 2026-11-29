@@ -142,6 +142,7 @@ Resources:
             Method: ANY
 
   # Separate from API so long extract/money calls don't contend with the 1-min tick.
+  # (Reserved concurrency omitted until account ConcurrentExecutions quota > 10.)
   DiaryTickFunction:
     Type: AWS::Serverless::Function
     Properties:
@@ -149,7 +150,6 @@ Resources:
       Handler: tick.handler
       Description: Reminder / digest tick (Asia/Dhaka)
       MemorySize: 512
-      ReservedConcurrentExecutions: 1
       Policies:
         - Statement:
             - Effect: Allow
