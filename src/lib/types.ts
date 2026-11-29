@@ -36,6 +36,8 @@ export const ALL_TASK_TAGS: TaskTag[] = [
 
 export type RewardChoice =
   | "date_with_emon"
+  | "date_tour_arin"
+  | "date_room_arin"
   | "date_with_arin"
   | "chocolate"
   | "outfit"
@@ -57,7 +59,14 @@ export interface FocusStatus {
 
 export interface WishlistItem {
   id: string;
-  choice: Exclude<RewardChoice, "cash" | "date_with_emon" | "date_with_arin">;
+  choice: Exclude<
+    RewardChoice,
+    | "cash"
+    | "date_with_emon"
+    | "date_tour_arin"
+    | "date_room_arin"
+    | "date_with_arin"
+  >;
   label: string;
   url?: string | null;
   createdAt: string;
@@ -146,6 +155,8 @@ export interface WeeklyRewardProgress {
   fulfilled: boolean;
   fullPlanDaysThisMonth: number;
   dateClaimedThisMonth: boolean;
+  /** Date-tier choices already claimed this calendar month. */
+  claimedChoicesThisMonth?: RewardChoice[];
   dateEligible: boolean;
   dateMinFullPlans: number;
   wallet: PointsWallet;

@@ -1,5 +1,7 @@
 export type RewardChoice =
   | "date_with_emon"
+  | "date_tour_arin"
+  | "date_room_arin"
   | "date_with_arin"
   | "chocolate"
   | "outfit"
@@ -11,7 +13,7 @@ export type UserRole = "arin" | "emon";
 
 /**
  * Points bank: each day max 100 pts.
- * Extra study-date = one full strong month (~30 × 100) = 3000 pts.
+ * Emon date ladder: travel 1000 · room 1500 · full intimate 3000.
  * Cash: 1 point = 1 Tk.
  */
 export const POINTS_PER_PERFECT_DAY = 100;
@@ -28,23 +30,36 @@ export const ARIN_TREAT_COST: Partial<Record<RewardChoice, number>> = {
   date_with_emon: EXTRA_DATE_COST,
 };
 
-/** Emon earns a date with Arin. */
+/** Emon's date ladder with Arin. */
 export const EMON_TREAT_COST: Partial<Record<RewardChoice, number>> = {
+  date_tour_arin: 1000,
+  date_room_arin: 1500,
   date_with_arin: EXTRA_DATE_COST,
 };
 
 export const TREAT_COST = ARIN_TREAT_COST;
+
+export const EMON_DATE_CHOICES: RewardChoice[] = [
+  "date_tour_arin",
+  "date_room_arin",
+  "date_with_arin",
+];
 
 export function monthKeyFromDate(dateStr: string): string {
   return dateStr.slice(0, 7);
 }
 
 export function isDateChoice(choice: RewardChoice): boolean {
-  return choice === "date_with_emon" || choice === "date_with_arin";
+  return (
+    choice === "date_with_emon" ||
+    choice === "date_with_arin" ||
+    choice === "date_tour_arin" ||
+    choice === "date_room_arin"
+  );
 }
 
 export function allowedChoicesForRole(role: UserRole): RewardChoice[] {
-  if (role === "emon") return ["date_with_arin"];
+  if (role === "emon") return [...EMON_DATE_CHOICES];
   return [
     "date_with_emon",
     "chocolate",

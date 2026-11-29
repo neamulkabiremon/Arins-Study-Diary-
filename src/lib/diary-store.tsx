@@ -103,6 +103,7 @@ function weekFromApi(weekRes: {
   fulfilled: boolean;
   fullPlanDaysThisMonth?: number;
   dateClaimedThisMonth?: boolean;
+  claimedChoicesThisMonth?: RewardChoice[];
   dateEligible?: boolean;
   dateMinFullPlans?: number;
   wallet?: { earned: number; spent: number; balance: number };
@@ -132,6 +133,7 @@ function weekFromApi(weekRes: {
     fulfilled: weekRes.fulfilled,
     fullPlanDaysThisMonth: weekRes.fullPlanDaysThisMonth ?? 0,
     dateClaimedThisMonth: weekRes.dateClaimedThisMonth ?? false,
+    claimedChoicesThisMonth: weekRes.claimedChoicesThisMonth ?? [],
     dateEligible: weekRes.dateEligible ?? false,
     dateMinFullPlans: weekRes.dateMinFullPlans ?? 0,
     wallet: weekRes.wallet ?? empty,
@@ -832,23 +834,38 @@ export function DiaryProvider({
             ? amount ?? 0
             : choice === "date_with_emon" || choice === "date_with_arin"
               ? w.extraDateCost
-              : choice === "chocolate"
-                ? 150
-                : choice === "makeup"
-                  ? 1000
-                  : choice === "outfit"
-                    ? 2000
-                    : 1000;
+              : choice === "date_tour_arin"
+                ? 1000
+                : choice === "date_room_arin"
+                  ? 1500
+                  : choice === "chocolate"
+                    ? 150
+                    : choice === "makeup"
+                      ? 1000
+                      : choice === "outfit"
+                        ? 2000
+                        : 1000;
         const balance = Math.max(0, w.wallet.balance - spend);
         const isDate =
-          choice === "date_with_emon" || choice === "date_with_arin";
+          choice === "date_with_emon" ||
+          choice === "date_with_arin" ||
+          choice === "date_tour_arin" ||
+          choice === "date_room_arin";
+        const claimedChoices = isDate
+          ? [...(w.claimedChoicesThisMonth ?? []), choice]
+          : (w.claimedChoicesThisMonth ?? []);
         return {
           ...w,
           claimedChoice: choice,
-          dateClaimedThisMonth: isDate ? true : w.dateClaimedThisMonth,
-          dateEligible: isDate
-            ? false
-            : !w.dateClaimedThisMonth && balance >= w.extraDateCost,
+          dateClaimedThisMonth:
+            choice === "date_with_emon" || choice === "date_with_arin"
+              ? true
+              : w.dateClaimedThisMonth,
+          claimedChoicesThisMonth: claimedChoices,
+          dateEligible:
+            choice === "date_with_emon" || choice === "date_with_arin"
+              ? false
+              : !w.dateClaimedThisMonth && balance >= w.extraDateCost,
           wallet: {
             earned: w.wallet.earned,
             spent: w.wallet.spent + spend,

@@ -14,6 +14,8 @@ export type TaskTag =
 
 export type RewardChoice =
   | "date_with_emon"
+  | "date_tour_arin"
+  | "date_room_arin"
   | "date_with_arin"
   | "chocolate"
   | "outfit"
@@ -117,7 +119,11 @@ export interface WishlistItemDoc {
   ownerId: string;
   choice: Exclude<
     RewardChoice,
-    "cash" | "date_with_emon" | "date_with_arin"
+    | "cash"
+    | "date_with_emon"
+    | "date_tour_arin"
+    | "date_room_arin"
+    | "date_with_arin"
   >;
   label: string;
   url?: string | null;

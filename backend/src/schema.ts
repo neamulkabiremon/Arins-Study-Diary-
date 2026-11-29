@@ -95,6 +95,8 @@ export const toggleTaskSchema = z.object({
 export const claimSchema = z.object({
   choice: z.enum([
     "date_with_emon",
+    "date_tour_arin",
+    "date_room_arin",
     "date_with_arin",
     "chocolate",
     "outfit",

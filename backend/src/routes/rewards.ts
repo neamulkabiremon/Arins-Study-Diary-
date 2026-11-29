@@ -75,7 +75,7 @@ export async function handleClaimReward(event: APIGatewayProxyEventV2) {
         403,
         {
           error:
-            "Extra study date is once per month — already claimed. Keep studying for next month!",
+            "That date reward is once per month — already claimed. Keep studying for next month!",
         },
         event,
       );

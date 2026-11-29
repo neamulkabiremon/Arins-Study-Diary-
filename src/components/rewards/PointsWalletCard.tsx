@@ -1,6 +1,10 @@
 "use client";
 
-import { EXTRA_DATE_COST } from "@/lib/reward-rules";
+import {
+  EXTRA_DATE_COST,
+  nextEmonDateTier,
+} from "@/lib/reward-rules";
+import type { UserRole } from "@/lib/types";
 
 export function PointsWalletCard({
   balance,
@@ -9,6 +13,7 @@ export function PointsWalletCard({
   monthEarned,
   extraDateCost = EXTRA_DATE_COST,
   monthProgressPct,
+  role = "arin",
 }: {
   balance: number;
   earned: number;
@@ -16,8 +21,16 @@ export function PointsWalletCard({
   monthEarned: number;
   extraDateCost?: number;
   monthProgressPct: number;
+  role?: UserRole;
 }) {
-  const bankPct = Math.min(100, Math.round((balance / Math.max(extraDateCost, 1)) * 100));
+  const next =
+    role === "emon"
+      ? nextEmonDateTier(balance)
+      : { title: "extra date", cost: extraDateCost };
+  const bankPct = Math.min(
+    100,
+    Math.round((balance / Math.max(next.cost, 1)) * 100),
+  );
 
   return (
     <section className="animate-rise relative overflow-hidden rounded-[1.35rem] bg-lavender-soft/55 px-5 py-5">
@@ -52,9 +65,13 @@ export function PointsWalletCard({
 
       <div className="relative mt-5">
         <div className="mb-1.5 flex items-center justify-between text-xs font-semibold">
-          <span className="text-ink-muted">Bank → extra date</span>
-          <span className="text-lavender-deep">
-            {balance} / {extraDateCost}
+          <span className="text-ink-muted">
+            {role === "emon"
+              ? `Bank → ${next.title}`
+              : "Bank → extra date"}
+          </span>
+          <span className="tabular-nums text-lavender-deep">
+            {balance} / {next.cost}
           </span>
         </div>
         <div className="h-2.5 overflow-hidden rounded-full bg-white/85">
@@ -65,6 +82,9 @@ export function PointsWalletCard({
         </div>
         <p className="mt-1.5 text-[11px] text-ink-muted">
           This month earned {monthEarned} pts
+          {role === "emon" && monthProgressPct > 0
+            ? ` · ${Math.min(100, Math.round((balance / EXTRA_DATE_COST) * 100))}% to top tier`
+            : null}
         </p>
       </div>
     </section>

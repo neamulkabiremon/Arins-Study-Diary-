@@ -721,7 +721,9 @@ Open the diary when you want to cheer her on.
 
 const CLAIM_LABELS: Record<string, string> = {
   date_with_emon: "Extra date with Emon",
-  date_with_arin: "Date with Arin",
+  date_tour_arin: "Travel date with Arin",
+  date_room_arin: "Room date with Arin",
+  date_with_arin: "Full intimate date with Arin",
   chocolate: "Chocolate",
   outfit: "Outfit",
   cash: "Cash withdraw",

@@ -45,15 +45,25 @@ export async function handleGetWeekProgress(event: APIGatewayProxyEventV2) {
   const wallet = await getWallet(user.id);
   const monthEarned = await getMonthEarned(user.id, monthStart, today);
 
-  const dateChoice =
-    user.role === "emon" ? "date_with_arin" : "date_with_emon";
-  const dateClaim = await claimCol.findOne({
-    ownerId: user.id,
-    choice: dateChoice,
-    monthKey,
-    cancelled: { $ne: true },
-  });
-  const dateClaimedThisMonth = Boolean(dateClaim);
+  const dateChoicesThisMonth =
+    user.role === "emon"
+      ? (["date_tour_arin", "date_room_arin", "date_with_arin"] as const)
+      : (["date_with_emon"] as const);
+  const monthDateClaims = await claimCol
+    .find({
+      ownerId: user.id,
+      monthKey,
+      cancelled: { $ne: true },
+      choice: { $in: [...dateChoicesThisMonth] },
+    })
+    .project({ choice: 1 })
+    .toArray();
+  const claimedChoicesThisMonth = monthDateClaims
+    .map((c) => c.choice as string)
+    .filter(Boolean);
+  const dateClaimedThisMonth = claimedChoicesThisMonth.includes(
+    user.role === "emon" ? "date_with_arin" : "date_with_emon",
+  );
   const dateEligible =
     !dateClaimedThisMonth && wallet.balance >= EXTRA_DATE_COST;
 
@@ -78,6 +88,7 @@ export async function handleGetWeekProgress(event: APIGatewayProxyEventV2) {
       fulfilled: claim?.fulfilled ?? false,
       fullPlanDaysThisMonth: 0,
       dateClaimedThisMonth,
+      claimedChoicesThisMonth,
       dateEligible,
       dateMinFullPlans: 0,
       wallet,
@@ -335,7 +346,7 @@ export async function handleGetEmonDashboard(event: APIGatewayProxyEventV2) {
     claimedAt: c.claimedAt.toISOString(),
     fulfilled: c.fulfilled,
     fulfilledAt: c.fulfilledAt ? c.fulfilledAt.toISOString() : null,
-    isDate: isDateChoice(c.choice as "date_with_emon" | "date_with_arin"),
+    isDate: isDateChoice(c.choice),
   });
 
   return json(

@@ -101,7 +101,7 @@ export function RewardsView() {
         </h1>
         <p className="mt-1.5 text-sm text-ink-muted">
           {role === "emon"
-            ? "Bank points → earn a date with Arin."
+            ? "Bank points → travel date, room date, or full intimate date with Arin."
             : "Bank points → chocolate, makeup, outfits, gifts, cash, or an extra date."}
         </p>
         {score.hasPlan ? (
@@ -124,6 +124,7 @@ export function RewardsView() {
         monthEarned={weekly.monthEarned}
         extraDateCost={weekly.extraDateCost}
         monthProgressPct={weekly.monthProgressPct}
+        role={role}
       />
 
       <WeeklyProgress
@@ -135,6 +136,7 @@ export function RewardsView() {
       <RewardPicker
         balance={weekly.wallet.balance}
         dateClaimedThisMonth={weekly.dateClaimedThisMonth}
+        claimedChoicesThisMonth={weekly.claimedChoicesThisMonth}
         role={role}
         onClaim={(choice, amount, extras) =>
           void onClaim(choice, amount, extras)
