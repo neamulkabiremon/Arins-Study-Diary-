@@ -4,7 +4,7 @@ import { DHAKA_TZ, dhakaDateString } from "../dates.js";
 import { getDb, plans, users } from "../mongo.js";
 import { computeStreak } from "../streak.js";
 import type { UserRole } from "../types.js";
-import { personalizeMail } from "./personalize.js";
+import { personalizeMail, type DayTaskFact } from "./personalize.js";
 import { quoteForDate } from "./quotes.js";
 import {
   dhakaDateTime,
@@ -22,6 +22,7 @@ async function ownerProfile(ownerId: string): Promise<{
   email: string;
   firstName: string;
   role: UserRole;
+  mood?: string | null;
 } | null> {
   try {
     const col = await users();
@@ -29,27 +30,42 @@ async function ownerProfile(ownerId: string): Promise<{
     if (!doc?.email) return null;
     const display =
       doc.displayName || (doc.role === "arin" ? "Arin" : "Emon");
+    const today = dhakaDateString();
     return {
       email: String(doc.email).toLowerCase(),
       firstName: display.split(/\s+/)[0] || display,
       role: doc.role,
+      mood: doc.moodDate === today ? doc.moodToday : null,
     };
   } catch {
     return null;
   }
 }
 
-/** Every minute: 15-min task nudges + 11pm BD evening wrap. */
+function asDayTasks(
+  tasks: Array<{ title: string; completed?: boolean; isFrog?: boolean }>,
+): DayTaskFact[] {
+  return (tasks ?? []).map((t) => ({
+    title: t.title,
+    completed: Boolean(t.completed),
+    isFrog: Boolean(t.isFrog),
+  }));
+}
+
+/** Every minute: timed nudges + midday check-in + 11pm wrap — for EVERY user with a plan. */
 export async function tickTaskReminders(now = new Date()): Promise<{
   checked: number;
   sent: number;
+  middaySent: number;
   nightlySent: number;
 }> {
   const reminders = await sendTimedReminders(now);
+  const midday = await sendMiddayCheckIns(now);
   const nightly = await sendNightlyDigests(now);
   return {
     checked: reminders.checked,
     sent: reminders.sent,
+    middaySent: midday.sent,
     nightlySent: nightly.sent,
   };
 }
@@ -72,6 +88,7 @@ async function sendTimedReminders(now: Date): Promise<{
   for (const plan of dayPlans) {
     const profile = await ownerProfile(plan.ownerId);
     if (!profile) continue;
+    const dayTasks = asDayTasks(plan.tasks ?? []);
 
     for (const task of plan.tasks ?? []) {
       checked += 1;
@@ -91,8 +108,15 @@ async function sendTimedReminders(now: Date): Promise<{
         kind: "reminder",
         firstName: profile.firstName,
         role: profile.role,
+        planDate,
         taskTitle: task.title,
         isFrog: Boolean(task.isFrog),
+        mood: profile.mood,
+        dayTasks,
+        done: dayTasks.filter((t) => t.completed).length,
+        total: dayTasks.length,
+        frogTitle: dayTasks.find((t) => t.isFrog)?.title ?? null,
+        missedTitles: dayTasks.filter((t) => !t.completed).map((t) => t.title),
       });
 
       const mail = taskReminderEmail({
@@ -103,7 +127,9 @@ async function sendTimedReminders(now: Date): Promise<{
         quote,
         isFrog: Boolean(task.isFrog),
         firstName: profile.firstName,
+        mood: profile.mood,
         personalized,
+        dayTasks,
         diaryUrl: process.env.DIARY_APP_URL,
       });
 
@@ -114,6 +140,7 @@ async function sendTimedReminders(now: Date): Promise<{
         planDate,
         taskId: task.id,
         ownerId: plan.ownerId,
+        role: profile.role,
         to: profile.email,
         subject: mail.subject,
         ok: result.ok,
@@ -129,9 +156,81 @@ async function sendTimedReminders(now: Date): Promise<{
 }
 
 /**
- * 11:00–11:02 PM Asia/Dhaka: email each user their day wrap
- * (Frog + task list with done/missed). Idempotent via mail_log.
+ * ~4:00–4:02 PM Asia/Dhaka — Duo-style question check-in for Arin AND Emon
+ * if they still have open tasks.
  */
+async function sendMiddayCheckIns(now: Date): Promise<{ sent: number }> {
+  const hour = Number(formatInTimeZone(now, DHAKA_TZ, "H"));
+  const minute = Number(formatInTimeZone(now, DHAKA_TZ, "m"));
+  if (hour !== 16 || minute > 2) return { sent: 0 };
+
+  const planDate = dhakaDateString(now);
+  const col = await plans();
+  const dayPlans = await col.find({ planDate, confirmed: true }).toArray();
+  if (!dayPlans.length) return { sent: 0 };
+
+  const db = await getDb();
+  const log = db.collection("mail_log");
+  let sent = 0;
+
+  for (const plan of dayPlans) {
+    const profile = await ownerProfile(plan.ownerId);
+    if (!profile) continue;
+    const dayTasks = asDayTasks(plan.tasks ?? []);
+    const open = dayTasks.filter((t) => !t.completed);
+    if (!open.length) continue;
+
+    const key = `midday:${planDate}:${plan.ownerId}`;
+    if (await log.findOne({ key })) continue;
+
+    const streak = await computeStreak(plan.ownerId, planDate);
+    const frog = dayTasks.find((t) => t.isFrog);
+    const personalized = await personalizeMail({
+      kind: "midday",
+      firstName: profile.firstName,
+      role: profile.role,
+      planDate,
+      strategy: "question",
+      done: dayTasks.length - open.length,
+      total: dayTasks.length,
+      frogTitle: frog?.title ?? null,
+      streak,
+      missedTitles: open.map((t) => t.title),
+      dayTasks,
+      mood: profile.mood,
+    });
+
+    const mail = nightlyDigestEmail({
+      planDate,
+      firstName: profile.firstName,
+      tasks: dayTasks,
+      streak,
+      personalized,
+      variant: "midday",
+      diaryUrl: process.env.DIARY_APP_URL,
+    });
+
+    const result = await sendMail({ to: profile.email, ...mail });
+    await log.insertOne({
+      key,
+      type: "midday_checkin",
+      planDate,
+      ownerId: plan.ownerId,
+      role: profile.role,
+      to: profile.email,
+      subject: mail.subject,
+      ok: result.ok,
+      skipped: result.skipped ?? false,
+      error: result.error ?? null,
+      createdAt: new Date(),
+    });
+    if (result.ok) sent += 1;
+  }
+
+  return { sent };
+}
+
+/** 11:00–11:02 PM Asia/Dhaka — evening wrap for each user with a plan. */
 async function sendNightlyDigests(now: Date): Promise<{ sent: number }> {
   const hour = Number(formatInTimeZone(now, DHAKA_TZ, "H"));
   const minute = Number(formatInTimeZone(now, DHAKA_TZ, "m"));
@@ -151,35 +250,32 @@ async function sendNightlyDigests(now: Date): Promise<{ sent: number }> {
     if (!profile) continue;
 
     const key = `nightly:${planDate}:${plan.ownerId}`;
-    const existing = await log.findOne({ key });
-    if (existing) continue;
+    if (await log.findOne({ key })) continue;
 
-    const tasks = (plan.tasks ?? []).map((t) => ({
-      title: t.title,
-      completed: Boolean(t.completed),
-      isFrog: Boolean(t.isFrog),
-      tags: t.tags,
-    }));
-    const done = tasks.filter((t) => t.completed).length;
-    const frog = tasks.find((t) => t.isFrog);
-    const missed = tasks.filter((t) => !t.completed).map((t) => t.title);
+    const dayTasks = asDayTasks(plan.tasks ?? []);
+    const done = dayTasks.filter((t) => t.completed).length;
+    const frog = dayTasks.find((t) => t.isFrog);
+    const missed = dayTasks.filter((t) => !t.completed).map((t) => t.title);
     const streak = await computeStreak(plan.ownerId, planDate);
 
     const personalized = await personalizeMail({
       kind: "nightly",
       firstName: profile.firstName,
       role: profile.role,
+      planDate,
       done,
-      total: tasks.length,
+      total: dayTasks.length,
       frogTitle: frog?.title ?? null,
       streak,
       missedTitles: missed,
+      dayTasks,
+      mood: profile.mood,
     });
 
     const mail = nightlyDigestEmail({
       planDate,
       firstName: profile.firstName,
-      tasks,
+      tasks: dayTasks,
       streak,
       personalized,
       diaryUrl: process.env.DIARY_APP_URL,
@@ -191,6 +287,7 @@ async function sendNightlyDigests(now: Date): Promise<{ sent: number }> {
       type: "nightly_digest",
       planDate,
       ownerId: plan.ownerId,
+      role: profile.role,
       to: profile.email,
       subject: mail.subject,
       ok: result.ok,
@@ -218,17 +315,24 @@ export async function sendDayCompleteMail(opts: {
   const db = await getDb();
   const log = db.collection("mail_log");
   const key = `congrats:${opts.planDate}:${opts.ownerId}`;
-  const existing = await log.findOne({ key });
-  if (existing) return;
+  if (await log.findOne({ key })) return;
+
+  const dayTasks = opts.taskTitles.map((title) => ({
+    title,
+    completed: true,
+    isFrog: title === opts.frogTitle,
+  }));
 
   const personalized = await personalizeMail({
     kind: "congrats",
     firstName: profile.firstName,
     role: profile.role,
+    planDate: opts.planDate,
     frogTitle: opts.frogTitle,
     pointsEarned: opts.pointsEarned,
     done: opts.taskTitles.length,
     total: opts.taskTitles.length,
+    dayTasks,
   });
 
   const mail = dayCompleteEmail({
@@ -247,6 +351,7 @@ export async function sendDayCompleteMail(opts: {
     type: "day_complete",
     planDate: opts.planDate,
     ownerId: opts.ownerId,
+    role: profile.role,
     to: profile.email,
     subject: mail.subject,
     ok: result.ok,

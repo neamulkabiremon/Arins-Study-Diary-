@@ -199,6 +199,7 @@ export function taskReminderEmail(opts: {
   mood?: string | null;
   firstName?: string;
   personalized?: PersonalizedCopy | null;
+  dayTasks?: Array<{ title: string; completed: boolean; isFrog: boolean }>;
 }) {
   const { subjectLine, headline } = displayTitle(opts.taskTitle);
   const short =
@@ -212,7 +213,9 @@ export function taskReminderEmail(opts: {
   const cta = copy?.cta || tone.cta;
   const bangla = copy?.banglaLine;
   const buttonLabel = copy?.buttonLabel || "আজকের পেজ খুলুন";
+  const question = copy?.question;
   const clock = formatClock(opts.startMinutes);
+  const openTasks = (opts.dayTasks || []).filter((t) => !t.completed);
   const diaryUrl =
     opts.diaryUrl ||
     process.env.DIARY_APP_URL ||
@@ -297,6 +300,21 @@ Open Today: ${todayUrl}
         ? `<p style="margin:14px 0 0;font-size:14px;color:${BRAND.lavenderDeep};">${escapeHtml(moodLine)}</p>`
         : ""
     }
+    ${
+      openTasks.length > 1
+        ? `<p style="margin:16px 0 0;text-align:left;font-size:13px;color:${BRAND.muted};">আজকের বাকি: ${escapeHtml(
+            openTasks
+              .slice(0, 4)
+              .map((t) => t.title)
+              .join(" · "),
+          )}</p>`
+        : ""
+    }
+    ${
+      question
+        ? `<p style="margin:16px 0 0;padding:14px 16px;background:${BRAND.blush};border-radius:16px;font-size:16px;line-height:1.45;color:${BRAND.lavenderDeep};font-weight:700;text-align:center;">${escapeHtml(question)}</p>`
+        : ""
+    }
     <p style="margin:18px 0 0;font-size:15px;line-height:1.5;color:${BRAND.ink};text-align:center;">
       ${escapeHtml(cta)}
     </p>
@@ -308,7 +326,7 @@ Open Today: ${todayUrl}
   return { subject, text, html };
 }
 
-/** 11pm BD evening wrap — Frog + task list + AI copy. */
+/** 11pm BD evening wrap / midday check-in — Frog + task list + AI copy. */
 export function nightlyDigestEmail(opts: {
   planDate: string;
   firstName: string;
@@ -321,6 +339,7 @@ export function nightlyDigestEmail(opts: {
   streak?: number;
   personalized?: PersonalizedCopy | null;
   diaryUrl?: string | null;
+  variant?: "nightly" | "midday";
 }) {
   const who = opts.firstName;
   const copy = opts.personalized;
@@ -340,13 +359,20 @@ export function nightlyDigestEmail(opts: {
     copy?.cta ||
     "If something slipped, tomorrow can carry it. I'm still rooting for you.";
   const bangla = copy?.banglaLine;
-  const buttonLabel = copy?.buttonLabel || "কালকের প্ল্যান";
+  const buttonLabel =
+    copy?.buttonLabel ||
+    (opts.variant === "midday" ? "আজকের পেজ" : "কালকের প্ল্যান");
+  const question = copy?.question;
   const diaryUrl = (
     opts.diaryUrl ||
     process.env.DIARY_APP_URL ||
     "https://arins-study-diary.vercel.app"
   ).replace(/\/+$/, "");
+  const todayUrl = `${diaryUrl}/today`;
   const tomorrowUrl = `${diaryUrl}/tomorrow`;
+  const primaryUrl = opts.variant === "midday" ? todayUrl : tomorrowUrl;
+  const eyebrow =
+    opts.variant === "midday" ? "Midday check-in · 4:00 PM" : "Evening wrap · 11:00 PM";
 
   const listText = opts.tasks
     .map(
@@ -370,7 +396,8 @@ ${listText || "(no plan locked today)"}
 
 ${cta}
 
-${buttonLabel}: ${tomorrowUrl}
+${question ? `\n${question}\n` : ""}
+${buttonLabel}: ${primaryUrl}
 
 — Frog · Study Diary`;
 
@@ -398,8 +425,9 @@ ${buttonLabel}: ${tomorrowUrl}
 
   const html = wrap(
     `
-    ${ctaButtonHtml(tomorrowUrl, buttonLabel)}
-    <p style="margin:20px 0 6px;font-size:48px;line-height:1;text-align:center;">🐸</p>
+    ${ctaButtonHtml(primaryUrl, buttonLabel)}
+    <p style="margin:16px 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:11px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:${BRAND.lavender};text-align:center;">${escapeHtml(eyebrow)}</p>
+    <p style="margin:12px 0 6px;font-size:48px;line-height:1;text-align:center;">🐸</p>
     <p style="margin:0 0 8px;font-size:15px;color:${BRAND.muted};text-align:center;">${escapeHtml(greeting)}</p>
     <h1 style="margin:0 0 10px;font-size:26px;line-height:1.25;color:${BRAND.ink};text-align:center;">
       ${escapeHtml(bangla || (done === total && total > 0 ? "আজ পুরো লিস্ট শেষ!" : "আজকের লিস্ট কেমন গেল?"))}
@@ -410,10 +438,15 @@ ${buttonLabel}: ${tomorrowUrl}
       ${escapeHtml(opts.planDate)} · <strong style="color:${BRAND.lavenderDeep};">${done}/${total}</strong>
     </p>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows}</table>
+    ${
+      question
+        ? `<p style="margin:16px 0 0;padding:14px 16px;background:${BRAND.blush};border-radius:16px;font-size:16px;line-height:1.45;color:${BRAND.lavenderDeep};font-weight:700;text-align:center;">${escapeHtml(question)}</p>`
+        : ""
+    }
     <p style="margin:16px 0 0;font-size:15px;line-height:1.5;color:${BRAND.ink};text-align:center;">${escapeHtml(cta)}</p>
-    ${ctaButtonHtml(tomorrowUrl, buttonLabel)}
+    ${ctaButtonHtml(primaryUrl, buttonLabel)}
   `,
-    "Study Diary · evening wrap like Duo, but Frog",
+    "Study Diary · Duo strategy, Frog edition",
   );
 
   return { subject, text, html };
@@ -442,6 +475,7 @@ export function dayCompleteEmail(opts: {
     "Stretch once, drink water, and peek at tomorrow while the win still feels warm.";
   const bangla = copy?.banglaLine;
   const buttonLabel = copy?.buttonLabel || "রিওয়ার্ডস দেখুন";
+  const question = copy?.question;
   const diaryUrl = (
     opts.diaryUrl ||
     process.env.DIARY_APP_URL ||
@@ -457,7 +491,7 @@ ${bangla ? `\n${hook}\n` : ""}
 ${opts.planDate} · Study Star
 ${opts.frogTitle ? `Frog: ${opts.frogTitle}\n` : ""}${opts.pointsEarned ? `Points today: ${opts.pointsEarned}\n` : ""}
 ${list}
-
+${question ? `\n${question}\n` : ""}
 ${cta}
 
 ${buttonLabel}: ${rewardsUrl}
@@ -473,6 +507,11 @@ ${buttonLabel}: ${rewardsUrl}
       ${escapeHtml(bangla || `Congrats, ${who}`)}
     </h1>
     <p style="margin:0 0 14px;font-size:16px;line-height:1.5;color:${BRAND.muted};text-align:center;">${escapeHtml(hook)}</p>
+    ${
+      question
+        ? `<p style="margin:0 0 14px;padding:14px 16px;background:${BRAND.blush};border-radius:16px;font-size:16px;line-height:1.45;color:${BRAND.lavenderDeep};font-weight:700;text-align:center;">${escapeHtml(question)}</p>`
+        : ""
+    }
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:linear-gradient(135deg,#f3eaf8,#fff8f2);border-radius:18px;border:1px solid ${BRAND.border};">
       <tr><td style="padding:16px;text-align:center;">
         <p style="margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:12px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:${BRAND.lavender};">${escapeHtml(opts.planDate)}</p>

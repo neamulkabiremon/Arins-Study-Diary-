@@ -59,8 +59,12 @@ function LoginForm() {
             Study Diary
           </h1>
         </div>
-        <p className="mt-3 text-sm leading-relaxed text-ink-muted">
-          Private for Arin &amp; Emon — invite-only sign-in.
+        <p className="mt-1 text-2xl" aria-hidden>
+          🐸
+        </p>
+        <p className="mt-2 text-sm leading-relaxed text-ink-muted">
+          Private for Arin &amp; Emon — soft nudges, Study Stars, and a Frog that
+          roots for you.
         </p>
 
         {demo ? (

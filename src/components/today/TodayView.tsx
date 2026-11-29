@@ -7,7 +7,9 @@ import { FrogCard } from "@/components/today/FrogCard";
 import { HandwrittenPlanCard } from "@/components/today/HandwrittenPlanCard";
 import { MoodCheckIn } from "@/components/today/MoodCheckIn";
 import { MotivationalBanner } from "@/components/today/MotivationalBanner";
+import { NextUpCard } from "@/components/today/NextUpCard";
 import { PlanProgress } from "@/components/today/PlanProgress";
+import { StreakWeek } from "@/components/today/StreakWeek";
 import { StudyChecklist } from "@/components/today/StudyChecklist";
 import { PartnerNoteCard } from "@/components/notes/PartnerNoteCard";
 import {
@@ -124,18 +126,26 @@ export function TodayView() {
         <MoodCheckIn value={mood} onChange={(m) => void setMood(m)} />
       ) : null}
 
+      <StreakWeek streak={streak} />
+
       {partnerNote ? (
         <PartnerNoteCard note={partnerNote} myRole={role} compact />
       ) : null}
 
       {!todayPlan ? (
-        <div className="rounded-2xl bg-lavender-soft/40 px-5 py-8 text-center">
-          <p className="font-display text-xl text-lavender-deep">
+        <div className="rounded-[1.5rem] bg-gradient-to-br from-lavender-soft/50 via-card to-[#fff8f1] px-5 py-9 text-center shadow-card">
+          <p className="text-4xl" aria-hidden>
+            🐸
+          </p>
+          <p className="mt-3 font-display text-xl text-lavender-deep">
             No plan for today yet
           </p>
-          <p className="mx-auto mt-2 max-w-sm text-sm text-ink-muted">
-            Plan tomorrow ({formatDhakaLong(tomorrowDate)}) — after you confirm,
-            your Frog and checklist show up here.
+          <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-ink-muted">
+            Lock tomorrow ({formatDhakaLong(tomorrowDate)}) — Frog first, then
+            the rest. Tiny plan beats no plan.
+          </p>
+          <p className="mt-3 text-sm font-semibold text-lavender-deep">
+            কালকের Frog কোনটা হবে, {firstName}?
           </p>
           <Link
             href="/tomorrow"
@@ -147,6 +157,10 @@ export function TodayView() {
       ) : (
         <div className="grid gap-5 lg:grid-cols-[1.15fr_0.85fr] lg:items-start lg:gap-7">
           <div className="space-y-4">
+            <NextUpCard
+              tasks={todayPlan.tasks}
+              firstName={firstName}
+            />
             <FrogCard
               task={frog}
               onSetCompleted={setTaskCompleted}
