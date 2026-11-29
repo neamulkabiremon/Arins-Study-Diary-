@@ -163,15 +163,13 @@ export function TodayView() {
         <MoodCheckIn value={mood} onChange={(m) => void setMood(m)} />
       ) : null}
 
-      <QuickAddTask />
-
       {!hydrated && !todayPlan ? (
         <div className="rounded-[1.5rem] border border-lavender-soft/80 bg-card px-5 py-10 text-center shadow-card">
           <p className="font-display text-lg text-lavender-deep">
             Loading today…
           </p>
           <p className="mx-auto mt-2 max-w-sm text-sm text-ink-muted">
-            Pulling your plan from the diary — one moment.
+            Pulling your plan — one moment.
           </p>
         </div>
       ) : !todayPlan ? (
@@ -183,51 +181,36 @@ export function TodayView() {
             No plan for today yet
           </p>
           <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-ink-muted">
-            Quick-add a task above, or lock tomorrow (
-            {formatDhakaLong(tomorrowDate)}) with one Frog first. Tiny plan
-            beats no plan.
+            Plan tomorrow with one Frog first — or add a task at the bottom of
+            this page. Tiny plan beats no plan.
           </p>
           <p className="mt-3 text-sm font-semibold text-lavender-deep">
             What&apos;s tomorrow&apos;s Frog, {firstName}?
           </p>
-          <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
-            <Link
-              href="/tomorrow"
-              className="inline-flex rounded-2xl bg-lavender px-5 py-3 text-sm font-bold text-white shadow-soft transition hover:bg-lavender-deep"
-            >
-              Plan tomorrow
-            </Link>
-            <Link
-              href="/life"
-              className="inline-flex rounded-2xl bg-white px-4 py-3 text-sm font-bold text-lavender-deep ring-1 ring-lavender-mid/40"
-            >
-              Habits
-            </Link>
-            <Link
-              href="/review"
-              className="inline-flex rounded-2xl bg-white px-4 py-3 text-sm font-bold text-lavender-deep ring-1 ring-lavender-mid/40"
-            >
-              Weekly review
-            </Link>
-          </div>
+          <Link
+            href="/tomorrow"
+            className="mt-5 inline-flex rounded-2xl bg-lavender px-5 py-3 text-sm font-bold text-white shadow-soft transition hover:bg-lavender-deep"
+          >
+            Plan tomorrow
+          </Link>
         </div>
       ) : (
         <div className="grid gap-4 lg:grid-cols-[1.15fr_0.85fr] lg:items-start lg:gap-6">
           <div className="space-y-3.5">
-            {/* Hero actions stay visible under sticky app header on mobile */}
-            <div className="sticky top-[3.35rem] z-20 -mx-1 space-y-3 rounded-[1.25rem] bg-ivory/92 px-1 py-2 backdrop-blur-md lg:static lg:z-auto lg:mx-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
+            {/* Only NextUp sticks — full Frog was covering Quick Add on scroll */}
+            <div className="sticky top-[3.35rem] z-20 -mx-1 rounded-[1.25rem] bg-ivory/92 px-1 py-2 backdrop-blur-md lg:static lg:z-auto lg:mx-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
               <NextUpCard
                 tasks={todayPlan.tasks}
                 firstName={firstName}
                 role={role}
                 onSetCompleted={setTaskCompleted}
               />
-              <FrogCard
-                task={frog}
-                onSetCompleted={setTaskCompleted}
-                moodHint={frogEmptyHint}
-              />
             </div>
+            <FrogCard
+              task={frog}
+              onSetCompleted={setTaskCompleted}
+              moodHint={frogEmptyHint}
+            />
 
             <div className="grid gap-2.5 sm:grid-cols-2 sm:items-start">
               <StreakWeek
@@ -245,6 +228,7 @@ export function TodayView() {
             </div>
 
             <StudyChecklist tasks={others} onSetCompleted={setTaskCompleted} />
+            <QuickAddTask />
           </div>
 
           <div className="space-y-3.5">
@@ -259,29 +243,8 @@ export function TodayView() {
         </div>
       )}
 
-      <nav
-        aria-label="More tools"
-        className="flex flex-wrap gap-2 pt-1 text-xs font-bold text-lavender-deep"
-      >
-        <Link
-          href="/review"
-          className="rounded-full bg-lavender-soft/70 px-3 py-1.5 transition hover:bg-lavender/15"
-        >
-          Weekly review
-        </Link>
-        <Link
-          href="/life"
-          className="rounded-full bg-lavender-soft/70 px-3 py-1.5 transition hover:bg-lavender/15"
-        >
-          Habits & goals
-        </Link>
-        <Link
-          href="/money"
-          className="rounded-full bg-lavender-soft/70 px-3 py-1.5 transition hover:bg-lavender/15"
-        >
-          Money
-        </Link>
-      </nav>
+      {/* Empty day: still allow capture without crowding the hero */}
+      {hydrated && !todayPlan ? <QuickAddTask /> : null}
 
       <div className="pt-1 opacity-80 max-lg:pt-3">
         <MotivationalBanner dateStr={todayDate} />
