@@ -104,18 +104,25 @@ async function fileFromPreviewOrPath(opts: {
   return null;
 }
 
+type PlanTarget = "today" | "tomorrow";
+
 export function TomorrowView() {
   const {
+    todayDate,
     tomorrowDate,
+    todayPlan,
     tomorrowDraft,
     setDraftTasks,
     setDraftPhoto,
     setExtracting,
     setExtractError,
     mergeExtractedTasks,
-    confirmTomorrowPlan,
+    confirmPlanForDate,
+    beginNotebookEdit,
+    endNotebookEdit,
     demoMode,
   } = useDiary();
+  const [planTarget, setPlanTarget] = useState<PlanTarget>("tomorrow");
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const fileRef = useRef<File | null>(null);
@@ -128,6 +135,7 @@ export function TomorrowView() {
   );
   const [status, setStatus] = useState<string | null>(null);
   const [signedIn, setSignedIn] = useState(false);
+  const targetDate = planTarget === "today" ? todayDate : tomorrowDate;
 
   useEffect(() => {
     setSignedIn(isLoggedIn());
@@ -236,12 +244,16 @@ export function TomorrowView() {
   }
 
   async function onFile(f: File, _preview: string) {
+    beginNotebookEdit();
     setJustConfirmed(false);
     setUploadProgress(8);
     setStatus("Preparing photo…");
     setExtractError(null);
     setDraftTasks([]);
     setPhotoPath(null);
+    // Show the picker preview immediately so iPhone never flashes blank
+    // while HEIC convert / crop / upload run (and while focus refresh fires).
+    setDraftPhoto(_preview);
 
     let working = f;
     let previewUrl = _preview;
@@ -251,15 +263,21 @@ export function TomorrowView() {
       working = await normalizeImageForAi(f);
       uncropped = working;
       if (working !== f) {
-        URL.revokeObjectURL(_preview);
-        previewUrl = URL.createObjectURL(working);
+        const next = URL.createObjectURL(working);
+        if (_preview.startsWith("blob:")) URL.revokeObjectURL(_preview);
+        previewUrl = next;
+        setDraftPhoto(previewUrl);
       }
       setUploadProgress(12);
       setStatus("Finding notebook page…");
       try {
         const cropped = await cropNotebookFocus(working);
         working = cropped.file;
+        if (previewUrl.startsWith("blob:") && previewUrl !== _preview) {
+          URL.revokeObjectURL(previewUrl);
+        }
         previewUrl = cropped.previewUrl;
+        setDraftPhoto(previewUrl);
       } catch {
         // Keep normalized JPEG if crop fails
       }
@@ -271,6 +289,7 @@ export function TomorrowView() {
       setExtractError(msg);
       setUploadProgress(null);
       setStatus(null);
+      endNotebookEdit();
       return;
     }
 
@@ -292,14 +311,9 @@ export function TomorrowView() {
     try {
       if (useLiveApi) {
         try {
-          const uploaded = await apiUpload(working, tomorrowDate);
+          const uploaded = await apiUpload(working, targetDate);
           setPhotoPath(uploaded.path);
-          try {
-            const photo = await apiGetPhoto(uploaded.path);
-            setDraftPhoto(photo.dataUrl);
-          } catch {
-            /* keep cropped preview */
-          }
+          // Keep local blob/data preview — refetching often blanks the UI on mobile
         } catch (err) {
           const msg =
             err instanceof Error ? err.message : "Photo upload failed";
@@ -312,6 +326,7 @@ export function TomorrowView() {
     } finally {
       window.clearInterval(id);
       setUploadProgress(null);
+      endNotebookEdit();
     }
   }
 
@@ -339,14 +354,13 @@ export function TomorrowView() {
       }));
 
       if (useLiveApi) {
-        // Confirm tomorrow only — never overwrite today's live plan.
         await apiConfirmPlan({
-          planDate: tomorrowDate,
+          planDate: targetDate,
           photoPath: photoPath ?? undefined,
           tasks: taskPayload,
         });
       }
-      confirmTomorrowPlan(photoPath);
+      confirmPlanForDate(targetDate, photoPath);
       setJustConfirmed(true);
       setStatus(null);
     } catch (err) {
@@ -357,17 +371,52 @@ export function TomorrowView() {
     }
   }
 
-  const showSuccess = justConfirmed && Boolean(tomorrowDraft.confirmedPlan);
+  const savedForTarget =
+    planTarget === "today"
+      ? Boolean(todayPlan?.confirmed)
+      : Boolean(tomorrowDraft.confirmedPlan);
+  const showSuccess = justConfirmed && savedForTarget;
+  const targetLabel =
+    planTarget === "today" ? "today" : "tomorrow";
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
       <header className="animate-rise">
         <h1 className="font-display text-[2rem] text-ink sm:text-4xl">
-          Plan tomorrow
+          Plan {targetLabel}
         </h1>
         <p className="mt-1.5 text-sm text-ink-muted" suppressHydrationWarning>
-          {formatDhakaLong(tomorrowDate)}
+          {formatDhakaLong(targetDate)}
         </p>
+        <div
+          className="mt-4 flex gap-1 rounded-full bg-lavender-soft/70 p-1"
+          role="group"
+          aria-label="Plan for which day"
+        >
+          {(
+            [
+              { id: "today" as const, label: "Update today" },
+              { id: "tomorrow" as const, label: "Plan tomorrow" },
+            ] as const
+          ).map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => {
+                setPlanTarget(opt.id);
+                setJustConfirmed(false);
+              }}
+              className={[
+                "flex-1 rounded-full px-3 py-2.5 text-xs font-bold transition sm:text-sm",
+                planTarget === opt.id
+                  ? "bg-white text-lavender-deep shadow-card"
+                  : "text-ink-muted hover:text-ink",
+              ].join(" ")}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
       </header>
 
       {apiReady && !signedIn ? (
@@ -393,13 +442,14 @@ export function TomorrowView() {
               (getSessionUser()?.role === "emon" ? "Emon" : "Arin")}
           </p>
           <p className="mt-2 text-sm leading-relaxed text-ink">
-            Your tomorrow plan is confirmed for{" "}
+            Your plan is confirmed for{" "}
             <span className="font-semibold">
-              {formatDhakaLong(tomorrowDate)}
+              {formatDhakaLong(targetDate)}
             </span>
-            . You&apos;ll get a soft email <strong>15 minutes before</strong> each
-            timed task — check your inbox for the schedule. It opens on{" "}
-            <strong>Today</strong> when that Dhaka day starts.
+            .
+            {planTarget === "tomorrow"
+              ? " Soft emails go out 15 minutes before each timed task. It opens on Today when that Dhaka day starts."
+              : " Today’s checklist, Frog, and notebook photo are updated now."}
           </p>
           <div className="mt-5 flex flex-col gap-2 sm:flex-row">
             <Button onClick={onClear}>Upload again</Button>
@@ -418,6 +468,9 @@ export function TomorrowView() {
         extracting={tomorrowDraft.extracting}
         progress={uploadProgress}
         confirmed={showSuccess}
+        savedLabel={
+          planTarget === "today" ? "Saved for today" : "Saved for tomorrow"
+        }
         onFile={(f, preview) => void onFile(f, preview)}
         onClear={onClear}
         onRetryExtract={() => void runExtract(fileRef.current ?? file, false)}
@@ -456,7 +509,11 @@ export function TomorrowView() {
             }
             onClick={() => void onConfirm()}
           >
-            {confirming ? "Saving…" : "Confirm plan"}
+            {confirming
+              ? "Saving…"
+              : planTarget === "today"
+                ? "Save as today’s plan"
+                : "Confirm tomorrow’s plan"}
           </Button>
         </>
       ) : null}

@@ -209,6 +209,14 @@ interface DiaryContextValue {
   setExtractError: (msg: string | null) => void;
   mergeExtractedTasks: (incoming: ExtractedTaskDraft[]) => void;
   confirmTomorrowPlan: (photoPath?: string | null) => void;
+  /** Confirm draft onto a specific Dhaka day (today or tomorrow). */
+  confirmPlanForDate: (
+    planDate: string,
+    photoPath?: string | null,
+  ) => void;
+  /** While true, hydrate/refresh must not clobber the Plan photo preview. */
+  beginNotebookEdit: () => void;
+  endNotebookEdit: () => void;
   claimReward: (choice: RewardChoice, amount?: number) => void;
   refreshRewards: () => Promise<void>;
   addNote: (
@@ -297,12 +305,29 @@ export function DiaryProvider({
   );
   const [notesReady, setNotesReady] = useState(demoMode);
   const [syncError, setSyncError] = useState<string | null>(null);
+  const notebookEditLockRef = useRef(0);
 
   // Recompute when `tick` bumps (midnight rollover while the app stays open)
   const todayDate = dhakaDateString();
   const tomorrowDate = dhakaTomorrowString();
 
   const clearSyncError = useCallback(() => setSyncError(null), []);
+  const beginNotebookEdit = useCallback(() => {
+    notebookEditLockRef.current += 1;
+  }, []);
+  const endNotebookEdit = useCallback(() => {
+    notebookEditLockRef.current = Math.max(0, notebookEditLockRef.current - 1);
+  }, []);
+  const applyHydratedPhotos = useCallback(
+    (today: DailyPlan | null, tomorrow: DailyPlan | null) => {
+      // iPhone photo picker blurs the app → refreshLive used to overwrite the
+      // new preview with the old server photo (or blank). Lock during edit.
+      if (notebookEditLockRef.current > 0) return;
+      if (tomorrow?.photoUrl) setPhotoPreviewUrl(tomorrow.photoUrl);
+      else if (today?.photoUrl) setPhotoPreviewUrl(today.photoUrl);
+    },
+    [],
+  );
 
   // Midnight / calendar rollover: recompute Dhaka dates every minute
   useEffect(() => {
@@ -372,9 +397,11 @@ export function DiaryProvider({
           settled[2].status === "fulfilled" ? settled[2].value : null;
 
         const tomorrowBare = tomorrowRes?.plan ?? null;
-        if (tomorrowBare?.confirmed) setConfirmedTomorrow(tomorrowBare);
-        if (tomorrowBare && tomorrowBare.tasks.length > 0) {
-          setDraftTasks(planTasksToDrafts(tomorrowBare));
+        if (notebookEditLockRef.current === 0) {
+          if (tomorrowBare?.confirmed) setConfirmedTomorrow(tomorrowBare);
+          if (tomorrowBare && tomorrowBare.tasks.length > 0) {
+            setDraftTasks(planTasksToDrafts(tomorrowBare));
+          }
         }
         if (weekRes) {
           const nextWeek = weekFromApi(weekRes);
@@ -408,9 +435,10 @@ export function DiaryProvider({
         );
         if (cancelled) return;
         if (today) setTodayPlan(today);
-        if (tomorrow?.confirmed) setConfirmedTomorrow(tomorrow);
-        if (tomorrow?.photoUrl) setPhotoPreviewUrl(tomorrow.photoUrl);
-        else if (today?.photoUrl) setPhotoPreviewUrl(today.photoUrl);
+        if (notebookEditLockRef.current === 0 && tomorrow?.confirmed) {
+          setConfirmedTomorrow(tomorrow);
+        }
+        applyHydratedPhotos(today, tomorrow);
       } catch (err) {
         const msg =
           err instanceof Error ? err.message : "Could not load your diary";
@@ -580,10 +608,12 @@ export function DiaryProvider({
         settled[1].status === "fulfilled" ? settled[1].value : null;
 
       const tomorrowBare = tomorrowRes?.plan ?? null;
-      if (tomorrowBare?.confirmed) setConfirmedTomorrow(tomorrowBare);
-      else if (tomorrowRes) setConfirmedTomorrow(null);
-      if (tomorrowBare && tomorrowBare.tasks.length > 0) {
-        setDraftTasks(planTasksToDrafts(tomorrowBare));
+      if (notebookEditLockRef.current === 0) {
+        if (tomorrowBare?.confirmed) setConfirmedTomorrow(tomorrowBare);
+        else if (tomorrowRes) setConfirmedTomorrow(null);
+        if (tomorrowBare && tomorrowBare.tasks.length > 0) {
+          setDraftTasks(planTasksToDrafts(tomorrowBare));
+        }
       }
       if (weekRes) {
         const nextWeek = weekFromApi(weekRes);
@@ -609,16 +639,17 @@ export function DiaryProvider({
         tomorrow,
       );
       if (today) setTodayPlan(today);
-      if (tomorrow?.confirmed) setConfirmedTomorrow(tomorrow);
-      if (tomorrow?.photoUrl) setPhotoPreviewUrl(tomorrow.photoUrl);
-      else if (today?.photoUrl) setPhotoPreviewUrl(today.photoUrl);
+      if (notebookEditLockRef.current === 0) {
+        if (tomorrow?.confirmed) setConfirmedTomorrow(tomorrow);
+      }
+      applyHydratedPhotos(today, tomorrow);
     } catch (err) {
       const msg =
         err instanceof Error ? err.message : "Could not refresh diary";
       console.warn("[diary] refresh failed:", msg);
       setSyncError(msg);
     }
-  }, [demoMode]);
+  }, [demoMode, applyHydratedPhotos]);
 
   // Live mode: when Dhaka calendar day changes, reload Today from Mongo
   const prevTodayRef = useRef(todayDate);
@@ -746,10 +777,10 @@ export function DiaryProvider({
     });
   }, []);
 
-  const confirmTomorrowPlan = useCallback(
-    (photoPath?: string | null) => {
+  const confirmPlanForDate = useCallback(
+    (planDate: string, photoPath?: string | null) => {
       const tasks: StudyTask[] = draftTasks.map((t, i) => ({
-        id: `tomorrow-${t.clientId}`,
+        id: `plan-${planDate}-${t.clientId}`,
         title: t.title,
         tags: t.tags,
         isFrog: t.isFrog,
@@ -759,13 +790,12 @@ export function DiaryProvider({
         uncertain: t.uncertain,
         sortOrder: i,
       }));
-      // Ensure exactly one frog if any tasks
       if (tasks.length > 0 && !tasks.some((t) => t.isFrog)) {
         tasks[0]!.isFrog = true;
       }
       const plan: DailyPlan = {
-        id: `plan-${tomorrowDate}`,
-        planDate: tomorrowDate,
+        id: `plan-${planDate}`,
+        planDate,
         photoPath: photoPath ?? null,
         photoUrl: photoPreviewUrl,
         confirmed: true,
@@ -773,25 +803,15 @@ export function DiaryProvider({
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       };
-      setConfirmedTomorrow(plan);
-      // Also mirror onto Today so dashboard (Frog / checklist / photo) is testable now
-      setTodayPlan({
-        ...plan,
-        id: `plan-${todayDate}`,
-        planDate: todayDate,
-      });
+
+      if (planDate === todayDate) {
+        setTodayPlan(plan);
+      } else {
+        setConfirmedTomorrow(plan);
+      }
       if (photoPreviewUrl) setPhotoPreviewUrl(photoPreviewUrl);
-      // Refresh from API so task IDs match Mongo (needed for toggleTask)
+
       if (!demoMode && hasApiBaseUrl() && isLoggedIn()) {
-        void apiGetTomorrowPlan()
-          .then((r) => withPhotoUrl(r.plan))
-          .then((p) => {
-            if (p?.confirmed) {
-              setConfirmedTomorrow(p);
-              if (p.photoUrl) setPhotoPreviewUrl(p.photoUrl);
-            }
-          })
-          .catch(() => undefined);
         void Promise.all([apiGetTodayPlan(), apiGetTomorrowPlan()])
           .then(async ([todayRes, tomorrowRes]) => {
             const tomorrow = await withPhotoUrl(tomorrowRes.plan);
@@ -801,13 +821,26 @@ export function DiaryProvider({
             );
             if (today) setTodayPlan(today);
             if (tomorrow?.confirmed) setConfirmedTomorrow(tomorrow);
-            if (tomorrow?.photoUrl) setPhotoPreviewUrl(tomorrow.photoUrl);
-            else if (today?.photoUrl) setPhotoPreviewUrl(today.photoUrl);
+            else if (tomorrowRes) setConfirmedTomorrow(null);
+            applyHydratedPhotos(today, tomorrow);
           })
           .catch(() => undefined);
       }
     },
-    [draftTasks, photoPreviewUrl, tomorrowDate, todayDate, demoMode],
+    [
+      draftTasks,
+      photoPreviewUrl,
+      todayDate,
+      demoMode,
+      applyHydratedPhotos,
+    ],
+  );
+
+  const confirmTomorrowPlan = useCallback(
+    (photoPath?: string | null) => {
+      confirmPlanForDate(tomorrowDate, photoPath);
+    },
+    [confirmPlanForDate, tomorrowDate],
   );
 
   const refreshRewards = useCallback(async () => {
@@ -1061,6 +1094,9 @@ export function DiaryProvider({
     setExtractError,
     mergeExtractedTasks,
     confirmTomorrowPlan,
+    confirmPlanForDate,
+    beginNotebookEdit,
+    endNotebookEdit,
     claimReward,
     refreshRewards,
     addNote,

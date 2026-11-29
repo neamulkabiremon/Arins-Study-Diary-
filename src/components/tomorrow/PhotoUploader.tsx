@@ -14,6 +14,7 @@ export function PhotoUploader({
   onClear,
   onRetryExtract,
   confirmed = false,
+  savedLabel = "Saved for tomorrow",
 }: {
   previewUrl: string | null;
   extracting: boolean;
@@ -23,6 +24,8 @@ export function PhotoUploader({
   onRetryExtract: () => void;
   /** After Confirm plan — quieter chrome, still allows Replace */
   confirmed?: boolean;
+  /** Badge when a plan is already confirmed for the selected day */
+  savedLabel?: string;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
@@ -63,7 +66,7 @@ export function PhotoUploader({
       </p>
 
       {previewUrl ? (
-        <div className="relative mt-4">
+        <div className="relative mt-4 max-w-full overflow-hidden">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={previewUrl}
@@ -71,9 +74,7 @@ export function PhotoUploader({
             className="mx-auto h-auto max-h-[28rem] w-full max-w-md rounded-xl bg-ivory object-contain shadow-soft"
           />
           <span className="absolute left-3 top-3 rounded-full bg-white/90 px-3 py-1 text-xs font-semibold text-lavender-deep shadow-card">
-            {confirmed
-              ? "Saved for tomorrow"
-              : "✨ AI draft · Review before saving"}
+            {confirmed ? savedLabel : "✨ AI draft · Review before saving"}
           </span>
         </div>
       ) : (
