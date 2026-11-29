@@ -19,6 +19,7 @@ import {
   hasApiBaseUrl,
 } from "@/lib/api";
 import { dhakaDateString } from "@/lib/dates";
+import { budgetMonthKey, monthKeyLabel } from "@/lib/money-month";
 import { getSessionUser } from "@/lib/session";
 import type {
   MoneyExpenseCategory,
@@ -180,15 +181,32 @@ export function MoneyView() {
         date,
         receiptFileId,
       };
+      const ledgerMonth = budgetMonthKey({
+        date: body.date,
+        kind: body.kind,
+        category: body.category,
+      });
       if (editId) {
         await apiMoneyUpdateTransaction(editId, body);
-        setOk("Transaction updated.");
+        setOk(
+          ledgerMonth !== body.date.slice(0, 7)
+            ? `Updated — salary counts in ${monthKeyLabel(ledgerMonth)}.`
+            : "Transaction updated.",
+        );
       } else {
         await apiMoneyCreateTransaction(body);
-        setOk("Transaction added.");
+        setOk(
+          ledgerMonth !== body.date.slice(0, 7)
+            ? `Added — salary counts in ${monthKeyLabel(ledgerMonth)}.`
+            : "Transaction added.",
+        );
       }
       resetForm();
-      await load();
+      if (ledgerMonth !== month) {
+        setMonth(ledgerMonth); // useEffect reloads for the salary budget month
+      } else {
+        await load();
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save transaction");
     } finally {
@@ -299,6 +317,15 @@ export function MoneyView() {
 
   const hasTx = Boolean(summary?.recent?.length);
   const hasBudgets = Boolean(summary?.budgets?.length);
+  const salaryBudgetMonth = budgetMonthKey({
+    date,
+    kind,
+    category,
+  });
+  const salaryRollsNext =
+    kind === "income" &&
+    category.toLowerCase() === "salary" &&
+    salaryBudgetMonth !== date.slice(0, 7);
 
   if (!isAllowed) {
     return (
@@ -578,6 +605,14 @@ export function MoneyView() {
                 {sourceType ? ` · detected as ${sourceType}` : ""}
               </p>
             ) : null}
+            {salaryRollsNext ? (
+              <p className="mt-2 rounded-xl bg-lavender-soft/60 px-3 py-2 text-xs font-medium text-lavender-deep">
+                Salary on day 25–31 counts toward{" "}
+                <span className="font-bold">{monthKeyLabel(salaryBudgetMonth)}</span>{" "}
+                (credit date stays {date}). Expenses from this pay run against that
+                month.
+              </p>
+            ) : null}
             <div className="mt-3 flex flex-wrap gap-2">
               <Button
                 disabled={busy || !moneyEnabled}
@@ -674,6 +709,9 @@ export function MoneyView() {
                       </p>
                       <p className="truncate text-xs text-ink-muted">
                         {tx.date}
+                        {tx.monthKey && tx.monthKey !== tx.date.slice(0, 7)
+                          ? ` · budget ${tx.monthKey}`
+                          : ""}
                         {tx.note ? ` · ${tx.note}` : ""}
                       </p>
                     </div>

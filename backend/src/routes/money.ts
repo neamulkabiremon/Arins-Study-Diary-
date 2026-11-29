@@ -16,6 +16,7 @@ import {
 } from "../schema.js";
 import { json, parseJsonBody } from "../http.js";
 import { requireRole } from "../auth.js";
+import { budgetMonthKey } from "../money-month.js";
 import type {
   MoneyCategory,
   MoneyExpenseCategory,
@@ -66,10 +67,6 @@ function getQuery(event: APIGatewayProxyEventV2): Record<string, string> {
   return out;
 }
 
-function monthKey(date: string): string {
-  return date.slice(0, 7);
-}
-
 function mapTx(tx: {
   _id?: ObjectId;
   person: string;
@@ -100,12 +97,37 @@ function mapTx(tx: {
   };
 }
 
+/** One-shot style remap: late-month salary → next monthKey (idempotent). */
+async function remapLateSalaryMonthKeys() {
+  const col = await moneyTransactions();
+  const rows = await col
+    .find({ kind: "income", category: "Salary" })
+    .project({ date: 1, category: 1, monthKey: 1 })
+    .toArray();
+  for (const tx of rows) {
+    const correct = budgetMonthKey({
+      date: tx.date,
+      kind: "income",
+      category: tx.category,
+    });
+    if (tx.monthKey !== correct) {
+      await col.updateOne(
+        { _id: tx._id },
+        { $set: { monthKey: correct, updatedAt: new Date() } },
+      );
+    }
+  }
+}
+
 export async function handleMoneySummary(event: APIGatewayProxyEventV2) {
   await requireRole(event, "emon");
   const query = moneySummaryQuerySchema.parse(getQuery(event));
   await assertMoneyEnabled(query.person);
   const txCol = await moneyTransactions();
   const budgetCol = await moneyBudgets();
+
+  // Keep historical salary in the spending month (25–31 → next month).
+  await remapLateSalaryMonthKeys();
 
   const txs = await txCol
     .find({ person: query.person, monthKey: query.month })
@@ -188,7 +210,11 @@ export async function handleMoneyCreate(event: APIGatewayProxyEventV2) {
     ...body,
     amountTk: Math.round(body.amountTk),
     note: body.note?.trim() || null,
-    monthKey: monthKey(body.date),
+    monthKey: budgetMonthKey({
+      date: body.date,
+      kind: body.kind,
+      category: body.category,
+    }),
     createdBy: user.id,
     createdAt: now,
     updatedAt: now,
@@ -213,6 +239,10 @@ export async function handleMoneyUpdate(
   if (body.person) {
     await assertMoneyEnabled(body.person);
   }
+  const col = await moneyTransactions();
+  const existing = await col.findOne({ _id });
+  if (!existing) return json(404, { error: "Transaction not found." }, event);
+
   const set: Record<string, unknown> = {
     updatedAt: new Date(),
   };
@@ -221,15 +251,20 @@ export async function handleMoneyUpdate(
   if (body.amountTk != null) set.amountTk = Math.round(body.amountTk);
   if (body.category) set.category = body.category;
   if (body.note !== undefined) set.note = body.note?.trim() || null;
-  if (body.date) {
-    set.date = body.date;
-    set.monthKey = monthKey(body.date);
-  }
   if (body.receiptFileId !== undefined) {
     set.receiptFileId = body.receiptFileId || null;
   }
 
-  const col = await moneyTransactions();
+  const nextDate = body.date ?? existing.date;
+  const nextKind = (body.kind ?? existing.kind) as "income" | "expense";
+  const nextCategory = String(body.category ?? existing.category);
+  if (body.date) set.date = body.date;
+  set.monthKey = budgetMonthKey({
+    date: nextDate,
+    kind: nextKind,
+    category: nextCategory,
+  });
+
   await col.updateOne({ _id }, { $set: set });
   const updated = await col.findOne({ _id });
   if (!updated) return json(404, { error: "Transaction not found." }, event);
@@ -321,6 +356,7 @@ export async function handleMoneyExtract(event: APIGatewayProxyEventV2) {
     "You are a Bangladesh (BDT/Tk) personal finance extractor.",
     "Input may be: shop receipt photo, bank/bKash/Nagad/Rocket SMS screenshot, transaction screenshot, salary slip, OR pasted SMS/message text.",
     "Decide if this is income (salary, received money, gift) or expense (purchase, transfer out, bill).",
+    "For salary: set category to Salary and date to the bank credit day (YYYY-MM-DD). Budget month is decided by the app (day 25–31 salary counts toward next month).",
     "Return ONLY strict JSON (no markdown):",
     "{",
     '  "amountTk": number,',
