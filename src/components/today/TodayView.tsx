@@ -9,6 +9,7 @@ import { MoodCheckIn } from "@/components/today/MoodCheckIn";
 import { MotivationalBanner } from "@/components/today/MotivationalBanner";
 import { NextUpCard } from "@/components/today/NextUpCard";
 import { PlanProgress } from "@/components/today/PlanProgress";
+import { QuickAddTask } from "@/components/today/QuickAddTask";
 import { StreakWeek } from "@/components/today/StreakWeek";
 import { StudyChecklist } from "@/components/today/StudyChecklist";
 import { PartnerNoteCard } from "@/components/notes/PartnerNoteCard";
@@ -106,7 +107,7 @@ export function TodayView() {
       <header className="flex items-end justify-between gap-3">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.14em] text-lavender lg:hidden">
-            Study Diary
+            Today
           </p>
           <h1 className="mt-1 font-display text-[1.7rem] leading-tight text-ink sm:text-[2.1rem]">
             {greeting}, {firstName}
@@ -162,6 +163,8 @@ export function TodayView() {
         <MoodCheckIn value={mood} onChange={(m) => void setMood(m)} />
       ) : null}
 
+      <QuickAddTask />
+
       {!hydrated && !todayPlan ? (
         <div className="rounded-[1.5rem] border border-lavender-soft/80 bg-card px-5 py-10 text-center shadow-card">
           <p className="font-display text-lg text-lavender-deep">
@@ -180,20 +183,33 @@ export function TodayView() {
             No plan for today yet
           </p>
           <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-ink-muted">
-            Lock tomorrow ({formatDhakaLong(tomorrowDate)}) — Frog first, then
-            the rest. Tiny plan beats no plan.
+            Quick-add a task above, or lock tomorrow (
+            {formatDhakaLong(tomorrowDate)}) with one Frog first. Tiny plan
+            beats no plan.
           </p>
           <p className="mt-3 text-sm font-semibold text-lavender-deep">
-            {role === "arin"
-              ? `কালকের Frog কোনটা হবে, ${firstName}?`
-              : `What's tomorrow's Frog, ${firstName}?`}
+            What&apos;s tomorrow&apos;s Frog, {firstName}?
           </p>
-          <Link
-            href="/tomorrow"
-            className="mt-5 inline-flex rounded-2xl bg-lavender px-5 py-3 text-sm font-bold text-white shadow-soft transition hover:bg-lavender-deep"
-          >
-            Plan tomorrow
-          </Link>
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+            <Link
+              href="/tomorrow"
+              className="inline-flex rounded-2xl bg-lavender px-5 py-3 text-sm font-bold text-white shadow-soft transition hover:bg-lavender-deep"
+            >
+              Plan tomorrow
+            </Link>
+            <Link
+              href="/life"
+              className="inline-flex rounded-2xl bg-white px-4 py-3 text-sm font-bold text-lavender-deep ring-1 ring-lavender-mid/40"
+            >
+              Habits
+            </Link>
+            <Link
+              href="/review"
+              className="inline-flex rounded-2xl bg-white px-4 py-3 text-sm font-bold text-lavender-deep ring-1 ring-lavender-mid/40"
+            >
+              Weekly review
+            </Link>
+          </div>
         </div>
       ) : (
         <div className="grid gap-4 lg:grid-cols-[1.15fr_0.85fr] lg:items-start lg:gap-6">
@@ -242,6 +258,30 @@ export function TodayView() {
           </div>
         </div>
       )}
+
+      <nav
+        aria-label="More tools"
+        className="flex flex-wrap gap-2 pt-1 text-xs font-bold text-lavender-deep"
+      >
+        <Link
+          href="/review"
+          className="rounded-full bg-lavender-soft/70 px-3 py-1.5 transition hover:bg-lavender/15"
+        >
+          Weekly review
+        </Link>
+        <Link
+          href="/life"
+          className="rounded-full bg-lavender-soft/70 px-3 py-1.5 transition hover:bg-lavender/15"
+        >
+          Habits & goals
+        </Link>
+        <Link
+          href="/money"
+          className="rounded-full bg-lavender-soft/70 px-3 py-1.5 transition hover:bg-lavender/15"
+        >
+          Money
+        </Link>
+      </nav>
 
       <div className="pt-1 opacity-80 max-lg:pt-3">
         <MotivationalBanner dateStr={todayDate} />

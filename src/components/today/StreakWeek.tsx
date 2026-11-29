@@ -1,8 +1,11 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import { apiStreakRepair, hasApiBaseUrl } from "@/lib/api";
+import { isLoggedIn } from "@/lib/session";
 
 const DAY_BN = ["রবি", "সোম", "মঙ্গ", "বুধ", "বৃহঃ", "শুক্র", "শনি"];
+const COMEBACK_KEY = "arin-comeback-day";
 
 function shiftIsoDate(iso: string, delta: number): string {
   const [y, m, d] = iso.split("-").map(Number);
@@ -31,6 +34,9 @@ export function StreakWeek({
   todayHasProgress?: boolean;
   compact?: boolean;
 }) {
+  const [comebackMsg, setComebackMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
   const days = useMemo(() => {
     const starred = new Set(starDays);
     return Array.from({ length: 7 }, (_, i) => {
@@ -46,6 +52,34 @@ export function StreakWeek({
       };
     });
   }, [todayDate, starDays, todayHasProgress, streak]);
+
+  async function claimComeback() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      if (hasApiBaseUrl() && isLoggedIn()) {
+        const res = await apiStreakRepair();
+        setComebackMsg(res.message);
+      } else {
+        setComebackMsg(
+          "Comeback day unlocked. Pick a tiny Frog — showing up counts.",
+        );
+      }
+      try {
+        localStorage.setItem(COMEBACK_KEY, todayDate);
+      } catch {
+        /* ignore */
+      }
+    } catch (err) {
+      setComebackMsg(
+        err instanceof Error ? err.message : "Could not start comeback",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const showRepair = streak === 0 && !todayHasProgress;
 
   return (
     <section
@@ -87,6 +121,23 @@ export function StreakWeek({
           </li>
         ))}
       </ul>
+      {showRepair ? (
+        <div className="mt-2">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void claimComeback()}
+            className="text-[11px] font-bold text-lavender-deep underline-offset-2 hover:underline"
+          >
+            Missed a day? Start a comeback — no shame
+          </button>
+          {comebackMsg ? (
+            <p className="mt-1 text-[11px] leading-relaxed text-ink-muted">
+              {comebackMsg}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
     </section>
   );
 }

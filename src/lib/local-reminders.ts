@@ -20,9 +20,14 @@ export function disableNotificationOptIn() {
   localStorage.setItem(PERM_KEY, "0");
 }
 
-/** Fire browser notification ~15m before task start (Dhaka clock in title). */
+/** Soft browser nudges — never guilt. Timed tasks + morning Frog + evening plan. */
 export function maybeNotifyUpcomingTasks(
-  tasks: Array<{ id: string; title: string; completed: boolean }>,
+  tasks: Array<{
+    id: string;
+    title: string;
+    completed: boolean;
+    isFrog?: boolean;
+  }>,
   parseStart: (title: string) => number | null,
   dhakaNowMinutes: number,
 ) {
@@ -40,6 +45,41 @@ export function maybeNotifyUpcomingTasks(
     fired = {};
   }
 
+  const day = new Date().toISOString().slice(0, 10);
+
+  // Morning Frog (8:00–8:20 Dhaka)
+  const frog = tasks.find((t) => t.isFrog && !t.completed);
+  if (frog && dhakaNowMinutes >= 8 * 60 && dhakaNowMinutes < 8 * 60 + 20) {
+    const key = `${day}:morning-frog`;
+    if (!fired[key]) {
+      try {
+        new Notification("Your Frog is waiting", {
+          body: `${frog.title} — start with two quiet minutes. Pip believes in you.`,
+          tag: key,
+        });
+        fired[key] = true;
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+
+  // Evening plan nudge (20:30–20:50)
+  if (dhakaNowMinutes >= 20 * 60 + 30 && dhakaNowMinutes < 20 * 60 + 50) {
+    const key = `${day}:evening-plan`;
+    if (!fired[key]) {
+      try {
+        new Notification("Plan tomorrow tonight?", {
+          body: "Two minutes to pick tomorrow’s Frog. Soft close to the day.",
+          tag: key,
+        });
+        fired[key] = true;
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+
   for (const task of tasks) {
     if (task.completed) continue;
     const start = parseStart(task.title);
@@ -47,10 +87,10 @@ export function maybeNotifyUpcomingTasks(
     const remindAt = start - 15;
     // Within the 15-min window before start
     if (dhakaNowMinutes < remindAt || dhakaNowMinutes >= start) continue;
-    const key = `${new Date().toISOString().slice(0, 10)}:${task.id}`;
+    const key = `${day}:${task.id}`;
     if (fired[key]) continue;
     try {
-      new Notification("Study reminder · 15 min", {
+      new Notification("Coming up in ~15 min", {
         body: task.title,
         tag: key,
       });

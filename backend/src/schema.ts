@@ -136,7 +136,60 @@ export const focusSchema = z.object({
   action: z.enum(["start", "clear"]),
   taskId: z.string().min(1).optional(),
   taskTitle: z.string().max(300).optional().nullable(),
-  minutes: z.union([z.literal(25), z.literal(50)]).optional(),
+  minutes: z.union([z.literal(2), z.literal(25), z.literal(50)]).optional(),
+});
+
+export const addTaskSchema = z.object({
+  title: z.string().min(1).max(200),
+  planDate: z
+    .union([
+      z.literal("today"),
+      z.literal("tomorrow"),
+      z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    ])
+    .optional(),
+  tags: z.array(taskTagSchema).max(5).optional(),
+  isFrog: z.boolean().optional(),
+  firstFiveMinutes: z.string().max(200).nullable().optional(),
+  /** Optional "9:00" / "09:00–10:00" prefix for time blocks */
+  startTime: z.string().max(32).optional().nullable(),
+});
+
+export const brainDumpSchema = z.object({
+  text: z.string().min(3).max(8000),
+});
+
+export const routineUpsertSchema = z.object({
+  id: z.string().min(1).optional(),
+  name: z.string().min(1).max(80),
+  tasks: z
+    .array(
+      z.object({
+        title: z.string().min(1).max(200),
+        tags: z.array(taskTagSchema).default(["Personal"]),
+        firstFiveMinutes: z.string().max(200).nullable().optional(),
+        isFrog: z.boolean().optional(),
+      }),
+    )
+    .min(1)
+    .max(20),
+});
+
+export const habitUpsertSchema = z.object({
+  id: z.string().min(1).optional(),
+  title: z.string().min(1).max(120),
+});
+
+export const habitCheckSchema = z.object({
+  habitId: z.string().min(1),
+  checked: z.boolean(),
+});
+
+export const goalUpsertSchema = z.object({
+  id: z.string().min(1).optional(),
+  title: z.string().min(1).max(200),
+  targetNote: z.string().max(300).nullable().optional(),
+  done: z.boolean().optional(),
 });
 
 export const wishlistCreateSchema = z.object({

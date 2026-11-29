@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Frog } from "@/components/illustrations/Frog";
 import { Button } from "@/components/ui/Button";
 import { Tag } from "@/components/ui/Tag";
@@ -58,6 +58,8 @@ export function FrogCard({
   const [focusEndsAt, setFocusEndsAt] = useState<number | null>(null);
   const [leftSec, setLeftSec] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [dnd, setDnd] = useState(false);
+  const wakeLockRef = useRef<{ release: () => Promise<void> } | null>(null);
 
   useEffect(() => {
     if (!task) {
@@ -75,6 +77,9 @@ export function FrogCard({
       if (left <= 0) {
         setFocusEndsAt(null);
         writeStoredFocus(task?.id ?? "", null);
+        setDnd(false);
+        void wakeLockRef.current?.release().catch(() => undefined);
+        wakeLockRef.current = null;
       }
     };
     tick();
@@ -82,12 +87,29 @@ export function FrogCard({
     return () => window.clearInterval(id);
   }, [focusEndsAt, task?.id]);
 
-  async function startFocus(minutes: 25 | 50) {
+  async function requestWakeLock() {
+    try {
+      const nav = navigator as Navigator & {
+        wakeLock?: { request: (type: "screen") => Promise<{ release: () => Promise<void> }> };
+      };
+      if (nav.wakeLock) {
+        wakeLockRef.current = await nav.wakeLock.request("screen");
+      }
+    } catch {
+      /* unsupported / denied */
+    }
+  }
+
+  async function startFocus(minutes: 2 | 25 | 50, lockIn = false) {
     if (!task || busy) return;
     setBusy(true);
     const ends = Date.now() + minutes * 60 * 1000;
     setFocusEndsAt(ends);
     writeStoredFocus(task.id, ends);
+    if (lockIn || minutes === 2) {
+      setDnd(true);
+      await requestWakeLock();
+    }
     try {
       if (hasApiBaseUrl() && isLoggedIn()) {
         await apiFocus({
@@ -107,7 +129,10 @@ export function FrogCard({
   async function clearFocus() {
     setFocusEndsAt(null);
     setLeftSec(0);
+    setDnd(false);
     writeStoredFocus(task?.id ?? "", null);
+    void wakeLockRef.current?.release().catch(() => undefined);
+    wakeLockRef.current = null;
     try {
       if (hasApiBaseUrl() && isLoggedIn()) {
         await apiFocus({ action: "clear" });
@@ -142,104 +167,148 @@ export function FrogCard({
 
   const mm = String(Math.floor(leftSec / 60)).padStart(2, "0");
   const ss = String(leftSec % 60).padStart(2, "0");
+  const startHint =
+    task.firstFiveMinutes ||
+    "Open it and do anything for two minutes — Pip is with you.";
 
   return (
-    <section
-      aria-labelledby="frog-heading"
-      className="rounded-[1.5rem] border border-lavender-mid/30 bg-gradient-to-br from-[#efe6f8] via-lavender-soft to-[#e2d4f0] p-5 shadow-soft sm:p-7"
-    >
-      <div className="mb-4 flex items-center gap-2.5">
-        <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/70 shadow-card">
-          <Frog className="h-9 w-9" />
-        </span>
-        <h2
-          id="frog-heading"
-          className="font-display text-lg text-lavender-deep"
-        >
-          Today&apos;s Frog
-        </h2>
-      </div>
-      <p
-        className={[
-          "font-display text-2xl leading-snug text-ink sm:text-[1.7rem]",
-          task.completed ? "line-through opacity-65" : "",
-        ].join(" ")}
+    <>
+      <section
+        aria-labelledby="frog-heading"
+        className="rounded-[1.5rem] border border-lavender-mid/30 bg-gradient-to-br from-[#efe6f8] via-lavender-soft to-[#e2d4f0] p-5 shadow-soft sm:p-7"
       >
-        {task.title}
-      </p>
-      {task.tags.length > 0 ? (
-        <div className="mt-3 flex flex-wrap gap-1.5">
-          {task.tags.map((tag) => (
-            <Tag key={tag} tag={tag} />
-          ))}
-        </div>
-      ) : null}
-      {task.firstFiveMinutes ? (
-        <p className="mt-4 rounded-2xl border border-white/70 bg-white/75 px-3.5 py-2.5 text-sm leading-relaxed text-ink-muted backdrop-blur-sm">
-          <span className="font-semibold text-lavender-deep">
-            First 5 minutes:{" "}
+        <div className="mb-4 flex items-center gap-2.5">
+          <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/70 shadow-card">
+            <Frog className="h-9 w-9" />
           </span>
-          {task.firstFiveMinutes}
+          <h2
+            id="frog-heading"
+            className="font-display text-lg text-lavender-deep"
+          >
+            Today&apos;s Frog
+          </h2>
+        </div>
+        <p
+          className={[
+            "font-display text-2xl leading-snug text-ink sm:text-[1.7rem]",
+            task.completed ? "line-through opacity-65" : "",
+          ].join(" ")}
+        >
+          {task.title}
         </p>
-      ) : null}
-
-      {!task.completed ? (
-        <div className="mt-4 rounded-2xl bg-white/60 px-3 py-3">
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-lavender-deep">
-            Focus room
+        {task.tags.length > 0 ? (
+          <div className="mt-3 flex flex-wrap gap-1.5">
+            {task.tags.map((tag) => (
+              <Tag key={tag} tag={tag} />
+            ))}
+          </div>
+        ) : null}
+        {!task.completed ? (
+          <p className="mt-4 rounded-2xl border border-white/70 bg-white/75 px-3.5 py-2.5 text-sm leading-relaxed text-ink-muted backdrop-blur-sm">
+            <span className="font-semibold text-lavender-deep">
+              Start in 2 minutes:{" "}
+            </span>
+            {startHint}
           </p>
-          {focusEndsAt && leftSec > 0 ? (
-            <div className="mt-2 flex items-center justify-between gap-2">
-              <p className="font-display text-2xl tabular-nums text-ink">
-                {mm}:{ss}
-              </p>
-              <Button variant="ghost" className="!py-2 !px-3" onClick={() => void clearFocus()}>
-                End
-              </Button>
-            </div>
+        ) : null}
+
+        {!task.completed ? (
+          <div className="mt-4 rounded-2xl bg-white/60 px-3 py-3">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-lavender-deep">
+              Focus room
+            </p>
+            {focusEndsAt && leftSec > 0 ? (
+              <div className="mt-2 flex items-center justify-between gap-2">
+                <p className="font-display text-2xl tabular-nums text-ink">
+                  {mm}:{ss}
+                </p>
+                <Button
+                  variant="ghost"
+                  className="!px-3 !py-2"
+                  onClick={() => void clearFocus()}
+                >
+                  End
+                </Button>
+              </div>
+            ) : (
+              <div className="mt-2 flex flex-wrap gap-2">
+                <Button
+                  variant="primary"
+                  className="flex-1 !py-2"
+                  disabled={busy}
+                  onClick={() => void startFocus(2, true)}
+                >
+                  Start 2 min
+                </Button>
+                <Button
+                  variant="secondary"
+                  className="flex-1 !py-2"
+                  disabled={busy}
+                  onClick={() => void startFocus(25, true)}
+                >
+                  25 min
+                </Button>
+                <Button
+                  variant="secondary"
+                  className="flex-1 !py-2"
+                  disabled={busy}
+                  onClick={() => void startFocus(50, true)}
+                >
+                  50 min
+                </Button>
+              </div>
+            )}
+            <p className="mt-2 text-[11px] text-ink-muted">
+              Focus keeps the screen awake when your phone allows it — no guilt,
+              just a quiet room with Pip.
+            </p>
+          </div>
+        ) : null}
+
+        <Button
+          className="mt-5 min-h-12 touch-manipulation"
+          fullWidth
+          variant={task.completed ? "secondary" : "primary"}
+          onClick={() => {
+            if (!task.completed) void clearFocus();
+            onSetCompleted(task.id, !task.completed);
+          }}
+          aria-pressed={task.completed}
+        >
+          {task.completed ? (
+            <>Undo complete</>
           ) : (
-            <div className="mt-2 flex gap-2">
-              <Button
-                variant="secondary"
-                className="flex-1 !py-2"
-                disabled={busy}
-                onClick={() => void startFocus(25)}
-              >
-                25 min
-              </Button>
-              <Button
-                variant="secondary"
-                className="flex-1 !py-2"
-                disabled={busy}
-                onClick={() => void startFocus(50)}
-              >
-                50 min
-              </Button>
-            </div>
+            <>
+              <CheckIcon />
+              Mark complete
+            </>
           )}
+        </Button>
+      </section>
+
+      {dnd && focusEndsAt && leftSec > 0 ? (
+        <div className="fixed inset-0 z-[80] flex flex-col items-center justify-center bg-[#1a1424]/92 px-6 text-center text-white backdrop-blur-sm">
+          <Frog className="h-16 w-16" />
+          <p className="mt-4 text-xs font-semibold uppercase tracking-[0.16em] text-lavender-soft">
+            Focus · Pip is watching the clock
+          </p>
+          <p className="mt-3 max-w-md font-display text-2xl leading-snug sm:text-3xl">
+            {task.title}
+          </p>
+          <p className="mt-6 font-display text-5xl tabular-nums tracking-tight">
+            {mm}:{ss}
+          </p>
+          <p className="mt-4 max-w-sm text-sm text-white/70">{startHint}</p>
+          <Button
+            variant="secondary"
+            className="mt-8"
+            onClick={() => void clearFocus()}
+          >
+            Leave focus room
+          </Button>
         </div>
       ) : null}
-
-      <Button
-        className="mt-5 min-h-12 touch-manipulation"
-        fullWidth
-        variant={task.completed ? "secondary" : "primary"}
-        onClick={() => {
-          if (!task.completed) void clearFocus();
-          onSetCompleted(task.id, !task.completed);
-        }}
-        aria-pressed={task.completed}
-      >
-        {task.completed ? (
-          <>Undo complete</>
-        ) : (
-          <>
-            <CheckIcon />
-            Mark complete
-          </>
-        )}
-      </Button>
-    </section>
+    </>
   );
 }
 

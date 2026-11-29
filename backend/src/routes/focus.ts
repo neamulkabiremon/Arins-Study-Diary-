@@ -21,7 +21,7 @@ export async function handleFocus(event: APIGatewayProxyEventV2) {
   if (!body.taskId || !body.minutes) {
     return json(
       400,
-      { error: "Start focus needs taskId and minutes (25 or 50)." },
+      { error: "Start focus needs taskId and minutes (2, 25, or 50)." },
       event,
     );
   }

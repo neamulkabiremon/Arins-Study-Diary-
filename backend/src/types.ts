@@ -78,6 +78,33 @@ export interface UserDoc {
   moodDate?: string | null;
   focusStatus?: FocusStatus | null;
   featureFlags?: Partial<UserFeatureFlags> | null;
+  /** Routines, habits, goals, streak comebacks — per user. */
+  productivity?: {
+    routines: Array<{
+      id: string;
+      name: string;
+      tasks: Array<{
+        title: string;
+        tags: TaskTag[];
+        firstFiveMinutes?: string | null;
+        isFrog?: boolean;
+      }>;
+      updatedAt: string;
+    }>;
+    habits: Array<{
+      id: string;
+      title: string;
+      checks: Record<string, boolean>;
+    }>;
+    goals: Array<{
+      id: string;
+      title: string;
+      targetNote?: string | null;
+      done: boolean;
+      createdAt: string;
+    }>;
+    comebackDates: string[];
+  } | null;
 }
 
 export interface StudyTaskDoc {

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { PlanBoosters } from "@/components/tomorrow/PlanBoosters";
 import { PhotoUploader } from "@/components/tomorrow/PhotoUploader";
 import { TaskDraftEditor } from "@/components/tomorrow/TaskDraftEditor";
 import {
@@ -433,6 +434,8 @@ export function TomorrowView() {
 
       {!showSuccess ? (
         <>
+          <PlanBoosters />
+
           <TaskDraftEditor
             tasks={tomorrowDraft.tasks}
             onChange={setDraftTasks}

@@ -30,11 +30,26 @@ export const NAV_ITEMS = [
     feature: "rewards" as const satisfies NavFeature,
   },
   {
+    href: "/review",
+    label: "Review",
+    short: "Review",
+    icon: "review" as const,
+    moreOnly: true as const,
+    feature: "diary" as const satisfies NavFeature,
+  },
+  {
+    href: "/life",
+    label: "Habits",
+    short: "Habits",
+    icon: "life" as const,
+    moreOnly: true as const,
+    feature: "diary" as const satisfies NavFeature,
+  },
+  {
     href: "/money",
     label: "Money",
     short: "Money",
     icon: "money" as const,
-    emonOnly: true as const,
     /** Hide from bottom tabs — live under Account → More on mobile. */
     moreOnly: true as const,
     feature: "money" as const satisfies NavFeature,

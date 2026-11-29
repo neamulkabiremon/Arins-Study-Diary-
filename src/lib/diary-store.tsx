@@ -21,6 +21,7 @@ import {
   DEMO_NOTEBOOK_SVG,
 } from "@/lib/demo-data";
 import {
+  apiAddTask,
   apiGetPhoto,
   apiGetTodayPlan,
   apiGetTomorrowPlan,
@@ -222,6 +223,12 @@ interface DiaryContextValue {
   fulfillClaim: (id: string) => void;
   carryForwardUnfinished: () => void;
   resetDemo: () => void;
+  /** Add a task to today (API or demo). */
+  addQuickTask: (opts: {
+    title: string;
+    startTime?: string;
+    asFrog?: boolean;
+  }) => Promise<void>;
 }
 
 const DiaryContext = createContext<DiaryContextValue | null>(null);
@@ -952,6 +959,72 @@ export function DiaryProvider({
     setExtracting(false);
   }, []);
 
+  const addQuickTask = useCallback(
+    async (opts: { title: string; startTime?: string; asFrog?: boolean }) => {
+      const trimmed = opts.title.trim();
+      if (!trimmed) return;
+
+      if (!demoMode && hasApiBaseUrl() && isLoggedIn()) {
+        await apiAddTask({
+          title: trimmed,
+          planDate: "today",
+          isFrog: Boolean(opts.asFrog),
+          startTime: opts.startTime?.trim() || null,
+          firstFiveMinutes: opts.asFrog
+            ? "Start with two quiet minutes — open it and begin"
+            : null,
+          tags: ["Personal"],
+        });
+        await refreshLive();
+        return;
+      }
+
+      setTodayPlan((plan) => {
+        const full =
+          opts.startTime &&
+          !trimmed.toLowerCase().startsWith(opts.startTime.toLowerCase())
+            ? `${opts.startTime} ${trimmed}`
+            : trimmed;
+        const task: StudyTask = {
+          id: `quick-${Date.now()}`,
+          title: full,
+          tags: ["Personal"],
+          isFrog: Boolean(opts.asFrog),
+          firstFiveMinutes: opts.asFrog
+            ? "Start with two quiet minutes — open it and begin"
+            : null,
+          completed: false,
+          completedAt: null,
+          uncertain: false,
+          sortOrder: plan?.tasks.length ?? 0,
+        };
+        if (!plan) {
+          return {
+            id: `plan-${todayDate}`,
+            planDate: todayDate,
+            photoPath: null,
+            photoUrl: null,
+            confirmed: true,
+            tasks: [{ ...task, isFrog: true }],
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+          };
+        }
+        let tasks = [...plan.tasks];
+        if (task.isFrog) tasks = tasks.map((t) => ({ ...t, isFrog: false }));
+        else if (!tasks.some((t) => t.isFrog)) task.isFrog = true;
+        tasks.push(task);
+        return {
+          ...plan,
+          confirmed: true,
+          tasks: tasks.map((t, i) => ({ ...t, sortOrder: i })),
+          updatedAt: new Date().toISOString(),
+        };
+      });
+    },
+    [demoMode, refreshLive, todayDate],
+  );
+
   const value: DiaryContextValue = {
     demoMode,
     demoBanner: demoMode ? DEMO_BANNER : null,
@@ -993,6 +1066,7 @@ export function DiaryProvider({
     fulfillClaim,
     carryForwardUnfinished,
     resetDemo,
+    addQuickTask,
   };
 
   return (

@@ -50,6 +50,25 @@ import {
   handleDeleteWishlistItem,
   handleListWishlist,
 } from "./routes/wishlist.js";
+import {
+  handleAddTask,
+  handleApplyRoutine,
+  handleBrainDump,
+  handleCheckHabit,
+  handleDeleteGoal,
+  handleDeleteHabit,
+  handleDeleteRoutine,
+  handleExport,
+  handleListGoals,
+  handleListHabits,
+  handleListRoutines,
+  handlePatchTaskMeta,
+  handleStreakRepair,
+  handleUpsertGoal,
+  handleUpsertHabit,
+  handleUpsertRoutine,
+  handleWeeklyReview,
+} from "./routes/productivity.js";
 
 async function route(event: APIGatewayProxyEventV2) {
   const method = getMethod(event);
@@ -96,8 +115,60 @@ async function route(event: APIGatewayProxyEventV2) {
   if (method === "GET" && path === "/plans/tomorrow") {
     return handleGetTomorrow(event);
   }
+  if (method === "POST" && path === "/tasks/add") {
+    return handleAddTask(event);
+  }
+  if (method === "PATCH" && path.startsWith("/tasks/") && path.endsWith("/meta")) {
+    const id = path.slice("/tasks/".length, -"/meta".length);
+    return handlePatchTaskMeta(event, id);
+  }
   if (method === "PATCH" && path.startsWith("/tasks/")) {
     return handleToggleTask(event, path.slice("/tasks/".length));
+  }
+  if (method === "POST" && path === "/extract/text") {
+    return handleBrainDump(event);
+  }
+  if (method === "GET" && path === "/routines") {
+    return handleListRoutines(event);
+  }
+  if (method === "POST" && path === "/routines") {
+    return handleUpsertRoutine(event);
+  }
+  if (method === "POST" && path === "/routines/apply") {
+    return handleApplyRoutine(event);
+  }
+  if (method === "DELETE" && path.startsWith("/routines/")) {
+    return handleDeleteRoutine(event, path.slice("/routines/".length));
+  }
+  if (method === "GET" && path === "/review/week") {
+    return handleWeeklyReview(event);
+  }
+  if (method === "POST" && path === "/streak/repair") {
+    return handleStreakRepair(event);
+  }
+  if (method === "GET" && path === "/habits") {
+    return handleListHabits(event);
+  }
+  if (method === "POST" && path === "/habits") {
+    return handleUpsertHabit(event);
+  }
+  if (method === "POST" && path === "/habits/check") {
+    return handleCheckHabit(event);
+  }
+  if (method === "DELETE" && path.startsWith("/habits/")) {
+    return handleDeleteHabit(event, path.slice("/habits/".length));
+  }
+  if (method === "GET" && path === "/goals") {
+    return handleListGoals(event);
+  }
+  if (method === "POST" && path === "/goals") {
+    return handleUpsertGoal(event);
+  }
+  if (method === "DELETE" && path.startsWith("/goals/")) {
+    return handleDeleteGoal(event, path.slice("/goals/".length));
+  }
+  if (method === "GET" && path === "/export") {
+    return handleExport(event);
   }
   if (method === "POST" && path === "/rewards/claim") {
     return handleClaimReward(event);

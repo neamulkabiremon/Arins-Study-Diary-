@@ -121,6 +121,10 @@ Resources:
       CodeUri: dist/
       Handler: handler.handler
       Description: Arin's Study Diary API router
+      # Keep 1 warm instance so photo extract / Today hydrate stay snappy.
+      AutoPublishAlias: live
+      ProvisionedConcurrencyConfig:
+        ProvisionedConcurrentExecutions: 1
       Policies:
         - Statement:
             - Effect: Allow
@@ -142,7 +146,6 @@ Resources:
             Method: ANY
 
   # Separate from API so long extract/money calls don't contend with the 1-min tick.
-  # (Reserved concurrency omitted until account ConcurrentExecutions quota > 10.)
   DiaryTickFunction:
     Type: AWS::Serverless::Function
     Properties:
@@ -150,6 +153,8 @@ Resources:
       Handler: tick.handler
       Description: Reminder / digest tick (Asia/Dhaka)
       MemorySize: 512
+      # Cap tick so it cannot starve the API under the account concurrency pool.
+      ReservedConcurrentExecutions: 2
       Policies:
         - Statement:
             - Effect: Allow

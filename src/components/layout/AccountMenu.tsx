@@ -265,28 +265,40 @@ export function AccountMenu() {
           </div>
 
           <div className="flex flex-col gap-0.5 border-t border-white/10 px-2 py-2">
+            <p className="px-3 pt-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-white/40">
+              More
+            </p>
+            <Link
+              href="/review"
+              onClick={() => setOpen(false)}
+              className="min-h-11 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-white/90 transition hover:bg-white/10"
+            >
+              Weekly review
+            </Link>
+            <Link
+              href="/life"
+              onClick={() => setOpen(false)}
+              className="min-h-11 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-white/90 transition hover:bg-white/10"
+            >
+              Habits & goals
+            </Link>
+            {(user?.features?.money ?? true) ? (
+              <Link
+                href="/money"
+                onClick={() => setOpen(false)}
+                className="min-h-11 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-gold-soft transition hover:bg-white/10"
+              >
+                Money tracker
+              </Link>
+            ) : null}
             {user?.role === "emon" ? (
-              <>
-                <p className="px-3 pt-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-white/40">
-                  More
-                </p>
-                {(user.features?.money ?? true) ? (
-                  <Link
-                    href="/money"
-                    onClick={() => setOpen(false)}
-                    className="min-h-11 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-gold-soft transition hover:bg-white/10"
-                  >
-                    Money tracker
-                  </Link>
-                ) : null}
-                <Link
-                  href="/emon"
-                  onClick={() => setOpen(false)}
-                  className="min-h-11 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-gold-soft transition hover:bg-white/10"
-                >
-                  Admin portal
-                </Link>
-              </>
+              <Link
+                href="/emon"
+                onClick={() => setOpen(false)}
+                className="min-h-11 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-gold-soft transition hover:bg-white/10"
+              >
+                Admin portal
+              </Link>
             ) : null}
             <button
               type="button"

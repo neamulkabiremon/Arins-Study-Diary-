@@ -1,12 +1,13 @@
 {
-  "name": "Study Diary · Arin & Emon",
-  "short_name": "Study Diary",
-  "description": "Private study diary for Arin and Emon — plans, points, notes, and rewards.",
+  "name": "Study Diary",
+  "short_name": "Diary",
+  "description": "Everyday planner — Frog first, habits, weekly review, and BDT money.",
   "start_url": "/today",
   "display": "standalone",
   "background_color": "#faf7f3",
   "theme_color": "#faf7f3",
   "orientation": "portrait-primary",
+  "categories": ["productivity", "lifestyle"],
   "icons": [
     {
       "src": "/icon",

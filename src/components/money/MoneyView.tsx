@@ -7,7 +7,7 @@ import { Card } from "@/components/ui/Card";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { StickyToast } from "@/components/ui/StickyToast";
 import {
-  apiGetEmonDashboard,
+  apiExport,
   apiMoneyAdvice,
   apiMoneyCreateTransaction,
   apiMoneyDeleteTransaction,
@@ -19,6 +19,7 @@ import {
   hasApiBaseUrl,
 } from "@/lib/api";
 import { dhakaDateString } from "@/lib/dates";
+import { downloadTextFile } from "@/lib/download";
 import { budgetMonthKey, monthKeyLabel } from "@/lib/money-month";
 import { getSessionUser } from "@/lib/session";
 import type {
@@ -60,9 +61,12 @@ function money(n: number) {
 export function MoneyView() {
   const router = useRouter();
   const session = getSessionUser();
-  const isAllowed = session?.role === "emon";
+  const moneyFlag = session?.features?.money ?? true;
+  const isAllowed = Boolean(session) && moneyFlag;
 
-  const [person, setPerson] = useState<MoneyPerson>("emon");
+  const [person, setPerson] = useState<MoneyPerson>(
+    () => (session?.role === "arin" ? "arin" : "emon"),
+  );
   const [month, setMonth] = useState(thisMonth());
   const [summary, setSummary] = useState<MoneySummary | null>(null);
   const [loading, setLoading] = useState(true);
@@ -117,13 +121,7 @@ export function MoneyView() {
     setLoading(true);
     setError(null);
     try {
-      try {
-        const dash = await apiGetEmonDashboard();
-        const flags = dash.people.find((p) => p.role === person)?.features;
-        setMoneyEnabled(flags?.money ?? true);
-      } catch {
-        setMoneyEnabled(true);
-      }
+      setMoneyEnabled(session?.features?.money ?? true);
       const data = await apiMoneySummary(person, month);
       setSummary(data);
       const next: Record<MoneyExpenseCategory, number> = Object.fromEntries(
@@ -136,7 +134,7 @@ export function MoneyView() {
     } finally {
       setLoading(false);
     }
-  }, [isAllowed, month, person]);
+  }, [isAllowed, month, person, session?.features?.money]);
 
   useEffect(() => {
     if (!isAllowed) return;
@@ -330,9 +328,10 @@ export function MoneyView() {
   if (!isAllowed) {
     return (
       <Card className="mx-auto max-w-xl text-center" padding="lg">
-        <h1 className="font-display text-2xl text-ink">Money is Emon-only</h1>
+        <h1 className="font-display text-2xl text-ink">Money is off</h1>
         <p className="mt-2 text-sm text-ink-muted">
-          This section is private for Emon to manage financial tracking.
+          Sign in with Money enabled in Admin, or turn the Money feature flag
+          back on for your account.
         </p>
         <Button className="mt-4" onClick={() => router.push("/today")}>
           Go back
@@ -340,6 +339,8 @@ export function MoneyView() {
       </Card>
     );
   }
+
+  const canSwitchPerson = session?.role === "emon";
 
   return (
     <div className="mx-auto max-w-3xl space-y-5">
@@ -351,7 +352,8 @@ export function MoneyView() {
           Income & Expense
         </h1>
         <p className="mt-1.5 text-sm text-ink-muted">
-          Separate Arin and Emon ledgers. Manual add + AI receipt + accountant insight.
+          Quick BDT entry, categories, monthly total — kept off Today so your
+          Frog stays clear.
         </p>
       </header>
 
@@ -362,10 +364,19 @@ export function MoneyView() {
             <select
               value={person}
               onChange={(e) => setPerson(e.target.value as MoneyPerson)}
-              className="mt-1 block w-full rounded-xl border border-lavender-soft bg-white px-3 py-2.5"
+              disabled={!canSwitchPerson}
+              className="mt-1 block w-full rounded-xl border border-lavender-soft bg-white px-3 py-2.5 disabled:opacity-70"
             >
-              <option value="emon">Emon</option>
-              <option value="arin">Arin</option>
+              {canSwitchPerson ? (
+                <>
+                  <option value="emon">Emon</option>
+                  <option value="arin">Arin</option>
+                </>
+              ) : (
+                <option value={person}>
+                  {person === "arin" ? "Arin" : "Emon"}
+                </option>
+              )}
             </select>
           </label>
           <label className="text-sm font-semibold text-ink">
@@ -392,6 +403,20 @@ export function MoneyView() {
         </div>
       ) : (
         <>
+          <div className="flex justify-end">
+            <Button
+              variant="secondary"
+              className="!py-2"
+              onClick={() => {
+                void apiExport("money", month, person).then((res) =>
+                  downloadTextFile(res.filename, res.csv, "text/csv"),
+                );
+              }}
+            >
+              Export CSV
+            </Button>
+          </div>
+
           <section className="animate-rise-delay grid gap-3 sm:grid-cols-3">
             <MetricCard label="Income" value={money(summary?.totals.incomeTk ?? 0)} />
             <MetricCard label="Expense" value={money(summary?.totals.expenseTk ?? 0)} />

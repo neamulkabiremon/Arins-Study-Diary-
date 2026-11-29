@@ -488,7 +488,7 @@ export async function apiFocus(body: {
   action: "start" | "clear";
   taskId?: string;
   taskTitle?: string | null;
-  minutes?: 25 | 50;
+  minutes?: 2 | 25 | 50;
 }) {
   const res = await fetch(`${apiBase()}/focus`, {
     method: "POST",
@@ -734,6 +734,280 @@ export async function apiGetEmonDashboard() {
     notes: EncouragementNote[];
     claims: EmonDashboardClaim[];
   };
+}
+
+export async function apiAddTask(body: {
+  title: string;
+  planDate?: "today" | "tomorrow" | string;
+  tags?: string[];
+  isFrog?: boolean;
+  firstFiveMinutes?: string | null;
+  startTime?: string | null;
+}) {
+  const res = await fetch(`${apiBase()}/tasks/add`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...authHeader(),
+    },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not add task");
+  return data as { ok: boolean; plan: DailyPlan | null; task: StudyTaskLike };
+}
+
+type StudyTaskLike = {
+  id: string;
+  title: string;
+  tags: string[];
+  isFrog: boolean;
+  firstFiveMinutes?: string | null;
+  completed: boolean;
+  sortOrder: number;
+};
+
+export async function apiBrainDump(text: string) {
+  const res = await fetch(`${apiBase()}/extract/text`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...authHeader(),
+    },
+    body: JSON.stringify({ text }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not sort brain dump");
+  return data as {
+    tasks: ExtractedTaskDraft[];
+    notes?: string;
+    provider: string;
+  };
+}
+
+export async function apiListRoutines() {
+  const res = await fetch(`${apiBase()}/routines`, {
+    headers: { ...authHeader() },
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not load routines");
+  return data as {
+    routines: Array<{
+      id: string;
+      name: string;
+      tasks: Array<{
+        title: string;
+        tags: string[];
+        firstFiveMinutes?: string | null;
+        isFrog?: boolean;
+      }>;
+      updatedAt: string;
+    }>;
+  };
+}
+
+export async function apiUpsertRoutine(body: {
+  id?: string;
+  name: string;
+  tasks: Array<{
+    title: string;
+    tags: string[];
+    firstFiveMinutes?: string | null;
+    isFrog?: boolean;
+  }>;
+}) {
+  const res = await fetch(`${apiBase()}/routines`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...authHeader(),
+    },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not save routine");
+  return data;
+}
+
+export async function apiApplyRoutine(body: {
+  routineId: string;
+  planDate?: string;
+  merge?: boolean;
+}) {
+  const res = await fetch(`${apiBase()}/routines/apply`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...authHeader(),
+    },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not apply routine");
+  return data as { ok: boolean; drafts: ExtractedTaskDraft[] };
+}
+
+export async function apiDeleteRoutine(id: string) {
+  const res = await fetch(`${apiBase()}/routines/${id}`, {
+    method: "DELETE",
+    headers: { ...authHeader() },
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not delete routine");
+  return data;
+}
+
+export async function apiWeeklyReview(weekStart?: string) {
+  const q = weekStart ? `?weekStart=${encodeURIComponent(weekStart)}` : "";
+  const res = await fetch(`${apiBase()}/review/week${q}`, {
+    headers: { ...authHeader() },
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not load weekly review");
+  return data as {
+    weekStart: string;
+    days: Array<{
+      date: string;
+      taskCount: number;
+      doneCount: number;
+      frogTitle: string | null;
+      frogDone: boolean;
+      studyStar: boolean;
+      unfinished: string[];
+    }>;
+    totals: {
+      completed: number;
+      total: number;
+      frogDone: number;
+      frogTotal: number;
+    };
+    topAvoided: Array<{ title: string; count: number }>;
+    pattern: string;
+    wins: string[];
+  };
+}
+
+export async function apiStreakRepair() {
+  const res = await fetch(`${apiBase()}/streak/repair`, {
+    method: "POST",
+    headers: { ...authHeader() },
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not start comeback");
+  return data as { ok: boolean; message: string; comebackDate: string };
+}
+
+export async function apiListHabits() {
+  const res = await fetch(`${apiBase()}/habits`, {
+    headers: { ...authHeader() },
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not load habits");
+  return data as {
+    habits: Array<{
+      id: string;
+      title: string;
+      checks: Record<string, boolean>;
+      checkedToday?: boolean;
+    }>;
+    today: string;
+  };
+}
+
+export async function apiUpsertHabit(body: { id?: string; title: string }) {
+  const res = await fetch(`${apiBase()}/habits`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...authHeader(),
+    },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not save habit");
+  return data;
+}
+
+export async function apiCheckHabit(habitId: string, checked: boolean) {
+  const res = await fetch(`${apiBase()}/habits/check`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...authHeader(),
+    },
+    body: JSON.stringify({ habitId, checked }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not update habit");
+  return data;
+}
+
+export async function apiDeleteHabit(id: string) {
+  const res = await fetch(`${apiBase()}/habits/${id}`, {
+    method: "DELETE",
+    headers: { ...authHeader() },
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not delete habit");
+  return data;
+}
+
+export async function apiListGoals() {
+  const res = await fetch(`${apiBase()}/goals`, {
+    headers: { ...authHeader() },
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not load goals");
+  return data as {
+    goals: Array<{
+      id: string;
+      title: string;
+      targetNote?: string | null;
+      done: boolean;
+      createdAt: string;
+    }>;
+  };
+}
+
+export async function apiUpsertGoal(body: {
+  id?: string;
+  title: string;
+  targetNote?: string | null;
+  done?: boolean;
+}) {
+  const res = await fetch(`${apiBase()}/goals`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...authHeader(),
+    },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not save goal");
+  return data;
+}
+
+export async function apiDeleteGoal(id: string) {
+  const res = await fetch(`${apiBase()}/goals/${id}`, {
+    method: "DELETE",
+    headers: { ...authHeader() },
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not delete goal");
+  return data;
+}
+
+export async function apiExport(kind: "tasks" | "money", month?: string, person?: string) {
+  const q = new URLSearchParams({ kind });
+  if (month) q.set("month", month);
+  if (person) q.set("person", person);
+  const res = await fetch(`${apiBase()}/export?${q.toString()}`, {
+    headers: { ...authHeader() },
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not export");
+  return data as { csv: string; filename: string; kind: string };
 }
 
 export function hasApiBaseUrl(): boolean {
