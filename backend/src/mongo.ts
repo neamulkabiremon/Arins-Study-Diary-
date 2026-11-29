@@ -59,6 +59,29 @@ async function ensureIndexes(database: Db) {
   await database.collection<RewardClaimDoc>("reward_claims").createIndexes([
     { key: { ownerId: 1, claimedAt: -1 } },
     { key: { ownerId: 1, monthKey: 1, choice: 1 } },
+    // Once-per-month date tiers: only one active claim per choice/month
+    {
+      key: { ownerId: 1, monthKey: 1, choice: 1 },
+      unique: true,
+      name: "owner_month_choice_active_date_unique",
+      partialFilterExpression: {
+        cancelled: { $ne: true },
+        choice: {
+          $in: [
+            "date_with_emon",
+            "date_with_arin",
+            "date_tour_arin",
+            "date_room_arin",
+          ],
+        },
+      },
+    },
+  ]);
+  await database.collection("daily_plans").createIndexes([
+    { key: { planDate: 1, confirmed: 1 } },
+  ]);
+  await database.collection("reward_claims").createIndexes([
+    { key: { fulfilled: 1, cancelled: 1, claimedAt: -1 } },
   ]);
   await database.collection("daily_awards").createIndexes([
     { key: { ownerId: 1, awardDate: 1 }, unique: true },

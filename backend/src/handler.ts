@@ -177,10 +177,11 @@ async function route(event: APIGatewayProxyEventV2) {
     return handleDeleteWishlistItem(event, path.slice("/wishlist/".length));
   }
   if (method === "POST" && path === "/internal/tick-reminders") {
-    const secret = process.env.REMINDER_CRON_SECRET;
+    const secret = (process.env.REMINDER_CRON_SECRET || "").trim();
     const provided =
       event.headers["x-cron-secret"] || event.headers["X-Cron-Secret"];
-    if (secret && provided !== secret) {
+    // Fail closed: HTTP cron must have a configured secret.
+    if (!secret || provided !== secret) {
       return json(401, { error: "Unauthorized" }, event);
     }
     const { tickTaskReminders } = await import("./mail/reminders.js");

@@ -15,6 +15,7 @@ import {
   apiUpload,
   hasApiBaseUrl,
 } from "@/lib/api";
+import { dhakaDateString } from "@/lib/dates";
 import { getSessionUser } from "@/lib/session";
 import type {
   MoneyExpenseCategory,
@@ -41,11 +42,11 @@ const EXPENSE_CATEGORIES: MoneyExpenseCategory[] = [
 const INCOME_CATEGORIES = ["Salary", "Freelance", "Family", "Gift", "Other"] as const;
 
 function todayDate() {
-  return new Date().toISOString().slice(0, 10);
+  return dhakaDateString();
 }
 
 function thisMonth() {
-  return new Date().toISOString().slice(0, 7);
+  return dhakaDateString().slice(0, 7);
 }
 
 function money(n: number) {
@@ -192,6 +193,9 @@ export function MoneyView() {
   }
 
   async function onDelete(id: string) {
+    if (!window.confirm("Delete this transaction? This cannot be undone.")) {
+      return;
+    }
     setBusy(true);
     setError(null);
     setOk(null);

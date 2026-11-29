@@ -121,7 +121,30 @@ export async function handleClaimReward(event: APIGatewayProxyEventV2) {
       cancelledBy: null,
     });
 
+    // Race guard: getWallet clamps at 0, so detect overspend via spent > earned.
     const nextWallet = await getWallet(user.id);
+    if (nextWallet.spent > nextWallet.earned) {
+      await claimCol.updateOne(
+        { _id: result.insertedId },
+        {
+          $set: {
+            cancelled: true,
+            cancelledAt: new Date(),
+            cancelledBy: "system-overspend",
+          },
+        },
+      );
+      const fixed = await getWallet(user.id);
+      return json(
+        403,
+        {
+          error: `Not enough points. Need ${priced.points}, you have ${fixed.balance}.`,
+          balance: fixed.balance,
+          needed: priced.points,
+        },
+        event,
+      );
+    }
 
     // Always email Emon + Arin on any points spend
     void import("../mail/smtp.js")
@@ -188,7 +211,14 @@ export async function handleClaimReward(event: APIGatewayProxyEventV2) {
       "code" in err &&
       (err as { code: number }).code === 11000
     ) {
-      return json(409, { error: "Could not record that claim." }, event);
+      return json(
+        409,
+        {
+          error:
+            "That date reward is once per month — already claimed. Keep studying for next month!",
+        },
+        event,
+      );
     }
     throw err;
   }
@@ -196,6 +226,9 @@ export async function handleClaimReward(event: APIGatewayProxyEventV2) {
 
 export async function handleFulfillReward(event: APIGatewayProxyEventV2) {
   const user = await requireUser(event);
+  if (user.role !== "emon") {
+    return json(403, { error: "Only Emon can mark rewards as done." }, event);
+  }
   const { claimId, photoFileId } = fulfillSchema.parse(parseJsonBody(event));
   const claimCol = await claims();
 
@@ -206,8 +239,13 @@ export async function handleFulfillReward(event: APIGatewayProxyEventV2) {
     return json(400, { error: "Invalid claim id" }, event);
   }
 
+  const existing = await claimCol.findOne({ _id });
+  if (!existing || existing.cancelled) {
+    return json(404, { error: "Claim not found" }, event);
+  }
+
   const result = await claimCol.findOneAndUpdate(
-    { _id, cancelled: { $ne: true } },
+    { _id, cancelled: { $ne: true }, fulfilled: { $ne: true } },
     {
       $set: {
         fulfilled: true,
@@ -220,7 +258,7 @@ export async function handleFulfillReward(event: APIGatewayProxyEventV2) {
   );
 
   if (!result) {
-    return json(404, { error: "Claim not found" }, event);
+    return json(404, { error: "Claim not found or already fulfilled" }, event);
   }
 
   return json(
@@ -265,10 +303,10 @@ export async function handleCancelReward(event: APIGatewayProxyEventV2) {
     );
   }
 
-  // Duo-only: Arin cancels her own, or Emon cancels any open claim for her
+  // Owner cancels own claim, or Emon (admin) cancels any open claim.
   const isOwner = existing.ownerId === user.id;
-  const isPartnerHelper = user.role === "emon" || user.role === "arin";
-  if (!isOwner && !isPartnerHelper) {
+  const isEmonAdmin = user.role === "emon";
+  if (!isOwner && !isEmonAdmin) {
     return json(403, { error: "Not allowed to cancel this claim." }, event);
   }
 

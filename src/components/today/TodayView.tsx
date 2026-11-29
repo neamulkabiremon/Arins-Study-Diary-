@@ -40,6 +40,9 @@ export function TodayView() {
     hydrated,
     walletReady,
     notesReady,
+    syncError,
+    refreshLive,
+    clearSyncError,
   } = useDiary();
   const confirmedTomorrow = tomorrowDraft.confirmedPlan;
   const notebookPhoto =
@@ -133,6 +136,27 @@ export function TodayView() {
           ) : null}
         </div>
       </header>
+
+      {syncError ? (
+        <div
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+          role="alert"
+        >
+          <p className="min-w-0 flex-1">
+            Couldn&apos;t sync diary: {syncError}
+          </p>
+          <button
+            type="button"
+            className="shrink-0 rounded-full bg-white px-3 py-1.5 text-xs font-bold text-lavender-deep ring-1 ring-lavender-mid/50"
+            onClick={() => {
+              clearSyncError();
+              void refreshLive();
+            }}
+          >
+            Retry
+          </button>
+        </div>
+      ) : null}
 
       {hydrated && !mood ? (
         <MoodCheckIn value={mood} onChange={(m) => void setMood(m)} />

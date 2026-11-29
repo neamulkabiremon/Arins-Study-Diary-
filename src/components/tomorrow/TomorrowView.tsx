@@ -105,7 +105,6 @@ async function fileFromPreviewOrPath(opts: {
 
 export function TomorrowView() {
   const {
-    todayDate,
     tomorrowDate,
     tomorrowDraft,
     setDraftTasks,
@@ -339,14 +338,9 @@ export function TomorrowView() {
       }));
 
       if (useLiveApi) {
+        // Confirm tomorrow only — never overwrite today's live plan.
         await apiConfirmPlan({
           planDate: tomorrowDate,
-          photoPath: photoPath ?? undefined,
-          tasks: taskPayload,
-        });
-        // Mirror onto today so /today shows Frog + checklist + photo for testing now
-        await apiConfirmPlan({
-          planDate: todayDate,
           photoPath: photoPath ?? undefined,
           tasks: taskPayload,
         });
@@ -403,9 +397,8 @@ export function TomorrowView() {
               {formatDhakaLong(tomorrowDate)}
             </span>
             . You&apos;ll get a soft email <strong>15 minutes before</strong> each
-            timed task — check your inbox for the schedule. It&apos;s also on{" "}
-            <strong>Today</strong> now so you can try Frog, checklist, and the
-            notebook photo.
+            timed task — check your inbox for the schedule. It opens on{" "}
+            <strong>Today</strong> when that Dhaka day starts.
           </p>
           <div className="mt-5 flex flex-col gap-2 sm:flex-row">
             <Button onClick={onClear}>Upload again</Button>

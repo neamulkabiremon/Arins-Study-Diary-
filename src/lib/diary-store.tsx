@@ -199,6 +199,9 @@ interface DiaryContextValue {
   setTaskCompleted: (taskId: string, completed: boolean) => void;
   toggleTask: (taskId: string) => void;
   refreshLive: () => Promise<void>;
+  /** Last diary sync failure message (live mode). */
+  syncError: string | null;
+  clearSyncError: () => void;
   setDraftTasks: (tasks: ExtractedTaskDraft[]) => void;
   setDraftPhoto: (url: string | null) => void;
   setExtracting: (v: boolean) => void;
@@ -286,10 +289,13 @@ export function DiaryProvider({
     () => demoMode || Boolean(readWalletCache()),
   );
   const [notesReady, setNotesReady] = useState(demoMode);
+  const [syncError, setSyncError] = useState<string | null>(null);
 
   // Recompute when `tick` bumps (midnight rollover while the app stays open)
   const todayDate = dhakaDateString();
   const tomorrowDate = dhakaTomorrowString();
+
+  const clearSyncError = useCallback(() => setSyncError(null), []);
 
   // Midnight / calendar rollover: recompute Dhaka dates every minute
   useEffect(() => {
@@ -399,11 +405,13 @@ export function DiaryProvider({
         if (tomorrow?.photoUrl) setPhotoPreviewUrl(tomorrow.photoUrl);
         else if (today?.photoUrl) setPhotoPreviewUrl(today.photoUrl);
       } catch (err) {
-        console.warn(
-          "[diary] hydrate failed:",
-          err instanceof Error ? err.message : err,
-        );
-        if (!cancelled) setNotesReady(true);
+        const msg =
+          err instanceof Error ? err.message : "Could not load your diary";
+        console.warn("[diary] hydrate failed:", msg);
+        if (!cancelled) {
+          setSyncError(msg);
+          setNotesReady(true);
+        }
       } finally {
         if (!cancelled) setHydrated(true);
       }
@@ -553,6 +561,7 @@ export function DiaryProvider({
       else setTodayPlan(null);
       setStreak(todayRes.streak ?? 0);
       setMoodState(todayRes.mood ?? null);
+      setSyncError(null);
 
       const settled = await Promise.allSettled([
         apiGetTomorrowPlan(),
@@ -597,10 +606,10 @@ export function DiaryProvider({
       if (tomorrow?.photoUrl) setPhotoPreviewUrl(tomorrow.photoUrl);
       else if (today?.photoUrl) setPhotoPreviewUrl(today.photoUrl);
     } catch (err) {
-      console.warn(
-        "[diary] refresh failed:",
-        err instanceof Error ? err.message : err,
-      );
+      const msg =
+        err instanceof Error ? err.message : "Could not refresh diary";
+      console.warn("[diary] refresh failed:", msg);
+      setSyncError(msg);
     }
   }, [demoMode]);
 
@@ -970,6 +979,8 @@ export function DiaryProvider({
     setTaskCompleted,
     toggleTask,
     refreshLive,
+    syncError,
+    clearSyncError,
     setDraftTasks,
     setDraftPhoto: setPhotoPreviewUrl,
     setExtracting,
