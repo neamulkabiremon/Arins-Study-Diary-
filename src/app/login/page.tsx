@@ -2,7 +2,7 @@
 
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { LavenderSprig } from "@/components/illustrations/Lavender";
+import { Frog } from "@/components/illustrations/Frog";
 import { Button } from "@/components/ui/Button";
 import { apiLogin, hasApiBaseUrl } from "@/lib/api";
 import { isDemoMode } from "@/lib/mode";
@@ -54,18 +54,21 @@ function LoginForm() {
   return (
     <div className="mx-auto flex min-h-[70dvh] max-w-md flex-col justify-center px-2">
       <div className="rounded-[1.5rem] border border-lavender-soft/80 bg-card/90 p-6 shadow-soft backdrop-blur-sm sm:p-8">
-        <div className="flex items-center gap-2">
-          <LavenderSprig className="h-12 w-7" />
-          <h1 className="font-display text-3xl text-lavender-deep">
-            Study Diary
-          </h1>
+        <div className="flex items-center gap-3">
+          <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-lavender-soft ring-1 ring-lavender-mid/40">
+            <Frog className="h-10 w-10" />
+          </span>
+          <div>
+            <h1 className="font-display text-3xl text-lavender-deep">
+              Study Diary
+            </h1>
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-lavender">
+              Pip is with you
+            </p>
+          </div>
         </div>
-        <p className="mt-1 text-2xl" aria-hidden>
-          🐸
-        </p>
-        <p className="mt-2 text-sm leading-relaxed text-ink-muted">
-          Private for Arin &amp; Emon — soft nudges, Study Stars, and a Frog that
-          roots for you.
+        <p className="mt-3 text-sm leading-relaxed text-ink-muted">
+          Plan tonight, pick one Frog, finish soft — no guilt.
         </p>
 
         {demo ? (

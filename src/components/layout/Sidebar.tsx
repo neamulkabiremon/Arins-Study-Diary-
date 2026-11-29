@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { BooksTea } from "@/components/illustrations/BooksTea";
-import { LavenderSprig } from "@/components/illustrations/Lavender";
+import { Frog } from "@/components/illustrations/Frog";
 import {
   getSessionUser,
   SESSION_UPDATED_EVENT,
@@ -35,15 +35,15 @@ export function Sidebar() {
 
   return (
     <aside className="relative hidden w-[17rem] shrink-0 flex-col border-r border-lavender-soft/70 bg-sidebar/95 px-4 py-7 backdrop-blur-sm lg:flex">
-      <div className="mb-10 flex items-start gap-2.5 px-2">
-        <LavenderSprig className="mt-0.5 h-12 w-7 shrink-0" />
+      <div className="mb-10 flex items-center gap-3 px-2">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-lavender-soft/90 shadow-card ring-1 ring-lavender-mid/30">
+          <Frog className="h-8 w-8" />
+        </span>
         <div>
           <p className="font-display text-[1.35rem] leading-tight text-lavender-deep">
             Study Diary
           </p>
-          <p className="mt-1 text-xs text-ink-muted">
-            Arin &amp; Emon · private
-          </p>
+          <p className="mt-0.5 text-xs text-ink-muted">Pip · plan your day</p>
         </div>
       </div>
 
