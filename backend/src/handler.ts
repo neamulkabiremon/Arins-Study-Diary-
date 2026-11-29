@@ -33,6 +33,16 @@ import { handlePresence } from "./routes/presence.js";
 import { handleToggleTask } from "./routes/tasks.js";
 import { handleUpload } from "./routes/upload.js";
 import {
+  handleMoneyAdvice,
+  handleMoneyBudgetsSet,
+  handleMoneyCreate,
+  handleMoneyDelete,
+  handleMoneyList,
+  handleMoneyReceipt,
+  handleMoneySummary,
+  handleMoneyUpdate,
+} from "./routes/money.js";
+import {
   handleCreateWishlistItem,
   handleDeleteWishlistItem,
   handleListWishlist,
@@ -97,6 +107,30 @@ async function route(event: APIGatewayProxyEventV2) {
   }
   if (method === "GET" && path === "/rewards/week") {
     return handleGetWeekProgress(event);
+  }
+  if (method === "GET" && path === "/money/summary") {
+    return handleMoneySummary(event);
+  }
+  if (method === "GET" && path === "/money/transactions") {
+    return handleMoneyList(event);
+  }
+  if (method === "POST" && path === "/money/transactions") {
+    return handleMoneyCreate(event);
+  }
+  if (method === "PATCH" && path.startsWith("/money/transactions/")) {
+    return handleMoneyUpdate(event, path.slice("/money/transactions/".length));
+  }
+  if (method === "DELETE" && path.startsWith("/money/transactions/")) {
+    return handleMoneyDelete(event, path.slice("/money/transactions/".length));
+  }
+  if (method === "PUT" && path === "/money/budgets") {
+    return handleMoneyBudgetsSet(event);
+  }
+  if (method === "POST" && path === "/money/receipt") {
+    return handleMoneyReceipt(event);
+  }
+  if (method === "POST" && path === "/money/advice") {
+    return handleMoneyAdvice(event);
   }
   if (method === "GET" && path === "/emon/dashboard") {
     return handleGetEmonDashboard(event);

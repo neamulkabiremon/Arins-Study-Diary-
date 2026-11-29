@@ -7,6 +7,10 @@ import type {
   DailyPlan,
   EncouragementNote,
   ExtractedTaskDraft,
+  MoneyExpenseCategory,
+  MoneyPerson,
+  MoneySummary,
+  MoneyTransaction,
   PointsWallet,
   RewardChoice,
   RewardClaim,
@@ -111,7 +115,7 @@ export async function apiExtract(file: File) {
 export async function apiUpload(
   file: File,
   planDate?: string,
-  kind: "notebook" | "fulfillment" = "notebook",
+  kind: "notebook" | "fulfillment" | "receipt" = "notebook",
 ) {
   const { normalizeImageForAi } = await import("@/lib/normalize-image");
   const safe = await normalizeImageForAi(file);
@@ -135,6 +139,147 @@ export async function apiUpload(
     filename: string;
     signedUrl: string | null;
   };
+}
+
+export async function apiMoneySummary(person: MoneyPerson, month: string) {
+  const q = new URLSearchParams({ person, month });
+  const res = await fetch(`${apiBase()}/money/summary?${q.toString()}`, {
+    headers: { ...authHeader() },
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not load money summary");
+  return data as MoneySummary;
+}
+
+export async function apiMoneyTransactions(person: MoneyPerson, month: string) {
+  const q = new URLSearchParams({ person, month });
+  const res = await fetch(`${apiBase()}/money/transactions?${q.toString()}`, {
+    headers: { ...authHeader() },
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not load transactions");
+  return data as { person: MoneyPerson; month: string; transactions: MoneyTransaction[] };
+}
+
+export async function apiMoneyCreateTransaction(body: {
+  person: MoneyPerson;
+  kind: "income" | "expense";
+  amountTk: number;
+  category: string;
+  note?: string | null;
+  date: string;
+  receiptFileId?: string | null;
+}) {
+  const res = await fetch(`${apiBase()}/money/transactions`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...authHeader(),
+    },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not create transaction");
+  return data as { transaction: MoneyTransaction };
+}
+
+export async function apiMoneyUpdateTransaction(
+  id: string,
+  body: Partial<{
+    person: MoneyPerson;
+    kind: "income" | "expense";
+    amountTk: number;
+    category: string;
+    note?: string | null;
+    date: string;
+    receiptFileId?: string | null;
+  }>,
+) {
+  const res = await fetch(`${apiBase()}/money/transactions/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+      ...authHeader(),
+    },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not update transaction");
+  return data as { transaction: MoneyTransaction };
+}
+
+export async function apiMoneyDeleteTransaction(id: string) {
+  const res = await fetch(`${apiBase()}/money/transactions/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    headers: { ...authHeader() },
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not delete transaction");
+  return data as { ok: boolean };
+}
+
+export async function apiMoneySetBudgets(body: {
+  person: MoneyPerson;
+  month: string;
+  budgets: Array<{ category: MoneyExpenseCategory; limitTk: number }>;
+}) {
+  const res = await fetch(`${apiBase()}/money/budgets`, {
+    method: "PUT",
+    headers: {
+      "Content-Type": "application/json",
+      ...authHeader(),
+    },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not save budgets");
+  return data as {
+    person: MoneyPerson;
+    month: string;
+    budgets: Array<{ id: string; category: MoneyExpenseCategory; limitTk: number }>;
+  };
+}
+
+export async function apiMoneyReceiptDraft(person: MoneyPerson, file: File) {
+  const { normalizeImageForAi } = await import("@/lib/normalize-image");
+  const safe = await normalizeImageForAi(file);
+  const payload = await fileToBase64Payload(safe);
+  const res = await fetch(`${apiBase()}/money/receipt`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...authHeader(),
+    },
+    body: JSON.stringify({ ...payload, person }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not parse receipt");
+  return data as {
+    draft: {
+      person: MoneyPerson;
+      amountTk: number;
+      merchant: string;
+      kind: "income" | "expense";
+      category: string;
+      date: string | null;
+      note: string;
+      confidence: number;
+    };
+  };
+}
+
+export async function apiMoneyAdvice(person: MoneyPerson, month: string) {
+  const res = await fetch(`${apiBase()}/money/advice`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...authHeader(),
+    },
+    body: JSON.stringify({ person, month }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not load advice");
+  return data as { summary: string; actions: string[] };
 }
 
 export async function apiConfirmPlan(body: {

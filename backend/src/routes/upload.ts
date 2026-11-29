@@ -15,8 +15,8 @@ const bodySchema = uploadBodySchema.extend({
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
     .optional(),
-  /** notebook (default) links to plan; fulfillment is reward delivery proof only. */
-  kind: z.enum(["notebook", "fulfillment"]).optional().default("notebook"),
+  /** notebook links to plan; fulfillment + receipt are standalone proofs/images. */
+  kind: z.enum(["notebook", "fulfillment", "receipt"]).optional().default("notebook"),
 });
 
 function extFor(mime: string): string {
@@ -44,6 +44,8 @@ export async function handleUpload(event: APIGatewayProxyEventV2) {
   const filename =
     kind === "fulfillment"
       ? `fulfillment/${user.id}/${Date.now()}.${ext}`
+      : kind === "receipt"
+        ? `receipts/${user.id}/${Date.now()}.${ext}`
       : `notebooks/${planDate}/${user.id}/${Date.now()}.${ext}`;
 
   const bucket = await photoBucket();
@@ -56,6 +58,8 @@ export async function handleUpload(event: APIGatewayProxyEventV2) {
       folder:
         kind === "fulfillment"
           ? `fulfillment/${user.id}`
+          : kind === "receipt"
+            ? `receipts/${user.id}`
           : `notebooks/${planDate}`,
       kind,
     },
@@ -109,6 +113,8 @@ export async function handleUpload(event: APIGatewayProxyEventV2) {
       folder:
         kind === "fulfillment"
           ? `fulfillment/${user.id}`
+          : kind === "receipt"
+            ? `receipts/${user.id}`
           : `notebooks/${planDate}`,
       filename,
       signedUrl: null,

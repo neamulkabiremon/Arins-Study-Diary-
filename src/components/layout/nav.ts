@@ -24,6 +24,13 @@ export const NAV_ITEMS = [
     icon: "gift" as const,
   },
   {
+    href: "/money",
+    label: "Money",
+    short: "Money",
+    icon: "money" as const,
+    emonOnly: true as const,
+  },
+  {
     href: "/emon",
     label: "Admin",
     short: "Admin",

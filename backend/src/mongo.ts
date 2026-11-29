@@ -2,6 +2,8 @@ import { MongoClient, type Db, type Collection, GridFSBucket, ObjectId } from "m
 import type {
   DailyPlanDoc,
   EncouragementDoc,
+  MoneyBudgetDoc,
+  MoneyTransactionDoc,
   RewardClaimDoc,
   UserDoc,
   WishlistItemDoc,
@@ -69,6 +71,17 @@ async function ensureIndexes(database: Db) {
     { key: { ownerId: 1, createdAt: -1 } },
     { key: { ownerId: 1, choice: 1 } },
   ]);
+  await database
+    .collection<MoneyTransactionDoc>("money_transactions")
+    .createIndexes([
+      { key: { person: 1, date: -1 } },
+      { key: { person: 1, monthKey: 1 } },
+      { key: { createdBy: 1, createdAt: -1 } },
+    ]);
+  await database.collection<MoneyBudgetDoc>("money_budgets").createIndexes([
+    { key: { person: 1, monthKey: 1, category: 1 }, unique: true },
+    { key: { person: 1, monthKey: 1 } },
+  ]);
 }
 
 export async function users(): Promise<Collection<UserDoc>> {
@@ -98,6 +111,14 @@ export async function wishlist(): Promise<Collection<WishlistItemDoc>> {
 export async function photoBucket(): Promise<GridFSBucket> {
   const database = await getDb();
   return new GridFSBucket(database, { bucketName: "notebook_photos" });
+}
+
+export async function moneyTransactions(): Promise<Collection<MoneyTransactionDoc>> {
+  return (await getDb()).collection<MoneyTransactionDoc>("money_transactions");
+}
+
+export async function moneyBudgets(): Promise<Collection<MoneyBudgetDoc>> {
+  return (await getDb()).collection<MoneyBudgetDoc>("money_budgets");
 }
 
 export { ObjectId };

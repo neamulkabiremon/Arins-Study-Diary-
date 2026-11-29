@@ -185,3 +185,98 @@ export const extractBodySchema = z.object({
 });
 
 export const uploadBodySchema = extractBodySchema;
+
+export const moneyPersonSchema = z.enum(["arin", "emon"]);
+export const moneyKindSchema = z.enum(["income", "expense"]);
+export const moneyExpenseCategorySchema = z.enum([
+  "Food",
+  "Transport",
+  "Housing",
+  "Utilities",
+  "Shopping",
+  "Health",
+  "Education",
+  "Dating",
+  "Personal",
+  "Subscriptions",
+  "Other",
+]);
+export const moneyIncomeCategorySchema = z.enum([
+  "Salary",
+  "Freelance",
+  "Family",
+  "Gift",
+  "Other",
+]);
+export const moneyCategorySchema = z.union([
+  moneyExpenseCategorySchema,
+  moneyIncomeCategorySchema,
+]);
+
+export const moneySummaryQuerySchema = z.object({
+  person: moneyPersonSchema,
+  month: z.string().regex(/^\d{4}-\d{2}$/),
+});
+
+export const moneyListQuerySchema = moneySummaryQuerySchema;
+
+export const moneyTransactionCreateSchema = z
+  .object({
+    person: moneyPersonSchema,
+    kind: moneyKindSchema,
+    amountTk: z.number().positive().max(10_000_000),
+    category: moneyCategorySchema,
+    note: z.string().max(500).optional().nullable(),
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    receiptFileId: z.string().min(1).max(120).optional().nullable(),
+  })
+  .superRefine((v, ctx) => {
+    if (
+      v.kind === "expense" &&
+      !(moneyExpenseCategorySchema.options as readonly string[]).includes(v.category)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Expense category is invalid.",
+        path: ["category"],
+      });
+    }
+    if (
+      v.kind === "income" &&
+      !(moneyIncomeCategorySchema.options as readonly string[]).includes(v.category)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Income category is invalid.",
+        path: ["category"],
+      });
+    }
+  });
+
+export const moneyTransactionUpdateSchema = moneyTransactionCreateSchema.partial().extend({
+  person: moneyPersonSchema.optional(),
+  kind: moneyKindSchema.optional(),
+  amountTk: z.number().positive().max(10_000_000).optional(),
+  category: moneyCategorySchema.optional(),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  note: z.string().max(500).optional().nullable(),
+  receiptFileId: z.string().min(1).max(120).optional().nullable(),
+});
+
+export const moneyBudgetsSetSchema = z.object({
+  person: moneyPersonSchema,
+  month: z.string().regex(/^\d{4}-\d{2}$/),
+  budgets: z
+    .array(
+      z.object({
+        category: moneyExpenseCategorySchema,
+        limitTk: z.number().nonnegative().max(10_000_000),
+      }),
+    )
+    .max(20),
+});
+
+export const moneyAdviceBodySchema = z.object({
+  person: moneyPersonSchema,
+  month: z.string().regex(/^\d{4}-\d{2}$/),
+});

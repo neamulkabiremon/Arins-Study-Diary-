@@ -21,7 +21,7 @@ export function corsHeaders(origin?: string | null): Record<string, string> {
     "Access-Control-Allow-Origin": value,
     "Access-Control-Allow-Headers":
       "Authorization,Content-Type,X-Cron-Secret",
-    "Access-Control-Allow-Methods": "GET,POST,PATCH,OPTIONS",
+    "Access-Control-Allow-Methods": "GET,POST,PUT,PATCH,DELETE,OPTIONS",
     "Vary": "Origin",
     "Content-Type": "application/json",
   };

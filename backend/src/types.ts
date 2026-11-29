@@ -24,6 +24,27 @@ export type RewardChoice =
   | "personal_gift";
 
 export type MoodKind = "tired" | "okay" | "sharp";
+export type MoneyPerson = "arin" | "emon";
+export type MoneyKind = "income" | "expense";
+export type MoneyExpenseCategory =
+  | "Food"
+  | "Transport"
+  | "Housing"
+  | "Utilities"
+  | "Shopping"
+  | "Health"
+  | "Education"
+  | "Dating"
+  | "Personal"
+  | "Subscriptions"
+  | "Other";
+export type MoneyIncomeCategory =
+  | "Salary"
+  | "Freelance"
+  | "Family"
+  | "Gift"
+  | "Other";
+export type MoneyCategory = MoneyExpenseCategory | MoneyIncomeCategory;
 
 export interface FocusStatus {
   taskId: string;
@@ -138,4 +159,30 @@ export interface EncouragementDoc {
   authorName?: string;
   body: string;
   createdAt: Date;
+}
+
+export interface MoneyTransactionDoc {
+  _id?: ObjectId;
+  person: MoneyPerson;
+  kind: MoneyKind;
+  amountTk: number;
+  category: MoneyCategory;
+  note?: string | null;
+  date: string;
+  monthKey: string;
+  receiptFileId?: string | null;
+  createdBy: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface MoneyBudgetDoc {
+  _id?: ObjectId;
+  person: MoneyPerson;
+  monthKey: string;
+  category: MoneyExpenseCategory;
+  limitTk: number;
+  createdBy: string;
+  createdAt: Date;
+  updatedAt: Date;
 }

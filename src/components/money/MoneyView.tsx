@@ -1,0 +1,580 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Button } from "@/components/ui/Button";
+import {
+  apiMoneyAdvice,
+  apiMoneyCreateTransaction,
+  apiMoneyDeleteTransaction,
+  apiMoneyReceiptDraft,
+  apiMoneySetBudgets,
+  apiMoneySummary,
+  apiMoneyUpdateTransaction,
+  apiUpload,
+  hasApiBaseUrl,
+} from "@/lib/api";
+import { getSessionUser } from "@/lib/session";
+import type {
+  MoneyExpenseCategory,
+  MoneyKind,
+  MoneyPerson,
+  MoneySummary,
+  MoneyTransaction,
+} from "@/lib/types";
+
+const EXPENSE_CATEGORIES: MoneyExpenseCategory[] = [
+  "Food",
+  "Transport",
+  "Housing",
+  "Utilities",
+  "Shopping",
+  "Health",
+  "Education",
+  "Dating",
+  "Personal",
+  "Subscriptions",
+  "Other",
+];
+
+const INCOME_CATEGORIES = ["Salary", "Freelance", "Family", "Gift", "Other"] as const;
+
+function todayDate() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function thisMonth() {
+  return new Date().toISOString().slice(0, 7);
+}
+
+function money(n: number) {
+  return `${Math.round(n).toLocaleString("en-BD")} Tk`;
+}
+
+export function MoneyView() {
+  const router = useRouter();
+  const session = getSessionUser();
+  const isAllowed = session?.role === "emon";
+
+  const [person, setPerson] = useState<MoneyPerson>("emon");
+  const [month, setMonth] = useState(thisMonth());
+  const [summary, setSummary] = useState<MoneySummary | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [ok, setOk] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const [editId, setEditId] = useState<string | null>(null);
+  const [kind, setKind] = useState<MoneyKind>("expense");
+  const [amountTk, setAmountTk] = useState<number>(0);
+  const [category, setCategory] = useState<string>("Food");
+  const [note, setNote] = useState("");
+  const [date, setDate] = useState(todayDate());
+  const [receiptFile, setReceiptFile] = useState<File | null>(null);
+  const [receiptConfidence, setReceiptConfidence] = useState<number | null>(null);
+  const [parsingReceipt, setParsingReceipt] = useState(false);
+
+  const [budgetDraft, setBudgetDraft] = useState<Record<MoneyExpenseCategory, number>>(
+    () =>
+      Object.fromEntries(
+        EXPENSE_CATEGORIES.map((c) => [c, 0]),
+      ) as Record<MoneyExpenseCategory, number>,
+  );
+  const [savingBudget, setSavingBudget] = useState(false);
+
+  const [advice, setAdvice] = useState<{ summary: string; actions: string[] } | null>(
+    null,
+  );
+  const [adviceBusy, setAdviceBusy] = useState(false);
+
+  const categoryOptions = kind === "income" ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
+
+  const resetForm = useCallback(() => {
+    setEditId(null);
+    setKind("expense");
+    setAmountTk(0);
+    setCategory("Food");
+    setNote("");
+    setDate(todayDate());
+    setReceiptFile(null);
+    setReceiptConfidence(null);
+  }, []);
+
+  const load = useCallback(async () => {
+    if (!hasApiBaseUrl() || !isAllowed) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await apiMoneySummary(person, month);
+      setSummary(data);
+      const next: Record<MoneyExpenseCategory, number> = Object.fromEntries(
+        EXPENSE_CATEGORIES.map((c) => [c, 0]),
+      ) as Record<MoneyExpenseCategory, number>;
+      for (const b of data.budgets) next[b.category] = b.limitTk;
+      setBudgetDraft(next);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load money data");
+    } finally {
+      setLoading(false);
+    }
+  }, [isAllowed, month, person]);
+
+  useEffect(() => {
+    if (!isAllowed) return;
+    void load();
+  }, [isAllowed, load]);
+
+  const topCategories = useMemo(() => {
+    if (!summary) return [];
+    return Object.entries(summary.byCategory)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 6);
+  }, [summary]);
+
+  function startEdit(tx: MoneyTransaction) {
+    setEditId(tx.id);
+    setKind(tx.kind);
+    setAmountTk(tx.amountTk);
+    setCategory(tx.category);
+    setNote(tx.note || "");
+    setDate(tx.date);
+    setReceiptFile(null);
+    setReceiptConfidence(null);
+  }
+
+  async function submitTx() {
+    if (!amountTk || amountTk <= 0) return;
+    setBusy(true);
+    setError(null);
+    setOk(null);
+    try {
+      let receiptFileId: string | null = null;
+      if (receiptFile) {
+        const uploaded = await apiUpload(receiptFile, undefined, "receipt");
+        receiptFileId = uploaded.fileId || null;
+      }
+      const body = {
+        person,
+        kind,
+        amountTk,
+        category,
+        note: note.trim() || null,
+        date,
+        receiptFileId,
+      };
+      if (editId) {
+        await apiMoneyUpdateTransaction(editId, body);
+        setOk("Transaction updated.");
+      } else {
+        await apiMoneyCreateTransaction(body);
+        setOk("Transaction added.");
+      }
+      resetForm();
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save transaction");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onDelete(id: string) {
+    setBusy(true);
+    setError(null);
+    setOk(null);
+    try {
+      await apiMoneyDeleteTransaction(id);
+      setOk("Transaction deleted.");
+      if (editId === id) resetForm();
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not delete transaction");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveBudgets() {
+    setSavingBudget(true);
+    setError(null);
+    setOk(null);
+    try {
+      await apiMoneySetBudgets({
+        person,
+        month,
+        budgets: EXPENSE_CATEGORIES.map((c) => ({
+          category: c,
+          limitTk: Math.max(0, Math.round(budgetDraft[c] || 0)),
+        })).filter((b) => b.limitTk > 0),
+      });
+      setOk("Budgets saved.");
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save budgets");
+    } finally {
+      setSavingBudget(false);
+    }
+  }
+
+  async function parseReceipt(file: File) {
+    setParsingReceipt(true);
+    setError(null);
+    setOk(null);
+    try {
+      const res = await apiMoneyReceiptDraft(person, file);
+      const d = res.draft;
+      setKind(d.kind);
+      setAmountTk(d.amountTk || 0);
+      setCategory(d.category || (d.kind === "income" ? "Salary" : "Food"));
+      setDate(d.date || todayDate());
+      setNote([d.merchant, d.note].filter(Boolean).join(" · ").slice(0, 500));
+      setReceiptFile(file);
+      setReceiptConfidence(d.confidence);
+      setOk("Receipt parsed. Review and Save.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not parse receipt");
+    } finally {
+      setParsingReceipt(false);
+    }
+  }
+
+  async function askAdvice() {
+    setAdviceBusy(true);
+    setError(null);
+    try {
+      const res = await apiMoneyAdvice(person, month);
+      setAdvice(res);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not get advice");
+    } finally {
+      setAdviceBusy(false);
+    }
+  }
+
+  if (!isAllowed) {
+    return (
+      <div className="mx-auto max-w-xl rounded-2xl bg-card p-6 text-center shadow-card">
+        <h1 className="font-display text-2xl text-ink">Money is Emon-only</h1>
+        <p className="mt-2 text-sm text-ink-muted">
+          This section is private for Emon to manage financial tracking.
+        </p>
+        <Button className="mt-4" onClick={() => router.push("/today")}>
+          Go back
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto max-w-3xl space-y-5">
+      <header>
+        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-lavender">
+          Money tracker
+        </p>
+        <h1 className="mt-1 font-display text-[1.85rem] text-ink sm:text-4xl">
+          Income & Expense
+        </h1>
+        <p className="mt-1.5 text-sm text-ink-muted">
+          Separate Arin and Emon ledgers. Manual add + AI receipt + accountant insight.
+        </p>
+      </header>
+
+      <section className="rounded-2xl bg-card p-4 shadow-card">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="text-sm font-semibold text-ink">
+            Account
+            <select
+              value={person}
+              onChange={(e) => setPerson(e.target.value as MoneyPerson)}
+              className="mt-1 block w-full rounded-xl border border-lavender-soft bg-white px-3 py-2.5"
+            >
+              <option value="emon">Emon</option>
+              <option value="arin">Arin</option>
+            </select>
+          </label>
+          <label className="text-sm font-semibold text-ink">
+            Month
+            <input
+              type="month"
+              value={month}
+              onChange={(e) => setMonth(e.target.value)}
+              className="mt-1 block w-full rounded-xl border border-lavender-soft bg-white px-3 py-2.5"
+            />
+          </label>
+        </div>
+      </section>
+
+      {loading ? (
+        <section className="rounded-2xl bg-card p-6 text-sm text-ink-muted shadow-card">
+          Loading money dashboard...
+        </section>
+      ) : summary ? (
+        <>
+          <section className="grid gap-3 sm:grid-cols-3">
+            <MetricCard label="Income" value={money(summary.totals.incomeTk)} />
+            <MetricCard label="Expense" value={money(summary.totals.expenseTk)} />
+            <MetricCard
+              label="Net"
+              value={money(summary.totals.netTk)}
+              positive={summary.totals.netTk >= 0}
+            />
+          </section>
+
+          <section className="rounded-2xl bg-card p-4 shadow-card">
+            <div className="flex items-center justify-between text-sm">
+              <p className="font-semibold text-ink">Safe to spend (budget left)</p>
+              <p className="font-bold text-lavender-deep">
+                {money(summary.budgetLeftTk)}
+              </p>
+            </div>
+            <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-lavender-soft/65">
+              <div
+                className="h-full rounded-full bg-lavender transition-[width] duration-500"
+                style={{
+                  width: `${Math.min(
+                    100,
+                    Math.round(
+                      (summary.budgetSpentTk / Math.max(summary.budgetTotalTk, 1)) * 100,
+                    ),
+                  )}%`,
+                }}
+              />
+            </div>
+            <p className="mt-2 text-xs text-ink-muted">
+              Budget {money(summary.budgetTotalTk)} · spent {money(summary.budgetSpentTk)}
+            </p>
+          </section>
+
+          <section className="rounded-2xl bg-card p-4 shadow-card">
+            <h2 className="font-display text-xl text-ink">
+              {editId ? "Edit transaction" : "Quick add transaction"}
+            </h2>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <label className="text-sm font-semibold text-ink">
+                Type
+                <select
+                  value={kind}
+                  onChange={(e) => {
+                    const next = e.target.value as MoneyKind;
+                    setKind(next);
+                    setCategory(next === "income" ? "Salary" : "Food");
+                  }}
+                  className="mt-1 block w-full rounded-xl border border-lavender-soft bg-white px-3 py-2.5"
+                >
+                  <option value="expense">Expense</option>
+                  <option value="income">Income</option>
+                </select>
+              </label>
+              <label className="text-sm font-semibold text-ink">
+                Amount (Tk)
+                <input
+                  type="number"
+                  min={1}
+                  value={amountTk || ""}
+                  onChange={(e) => setAmountTk(Number(e.target.value))}
+                  className="mt-1 block w-full rounded-xl border border-lavender-soft bg-white px-3 py-2.5"
+                />
+              </label>
+              <label className="text-sm font-semibold text-ink">
+                Category
+                <select
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value)}
+                  className="mt-1 block w-full rounded-xl border border-lavender-soft bg-white px-3 py-2.5"
+                >
+                  {categoryOptions.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="text-sm font-semibold text-ink">
+                Date
+                <input
+                  type="date"
+                  value={date}
+                  onChange={(e) => setDate(e.target.value)}
+                  className="mt-1 block w-full rounded-xl border border-lavender-soft bg-white px-3 py-2.5"
+                />
+              </label>
+            </div>
+            <label className="mt-3 block text-sm font-semibold text-ink">
+              Note
+              <input
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                className="mt-1 block w-full rounded-xl border border-lavender-soft bg-white px-3 py-2.5"
+                placeholder="Merchant or details"
+              />
+            </label>
+            {receiptConfidence != null ? (
+              <p className="mt-2 text-xs text-ink-muted">
+                AI receipt confidence: {Math.round(receiptConfidence * 100)}%
+              </p>
+            ) : null}
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Button disabled={busy} onClick={() => void submitTx()}>
+                {editId ? "Update" : "Add"} transaction
+              </Button>
+              <Button variant="ghost" disabled={busy} onClick={resetForm}>
+                Clear
+              </Button>
+              <label className="inline-flex cursor-pointer items-center rounded-xl bg-lavender-soft px-3 py-2 text-xs font-semibold text-lavender-deep">
+                {parsingReceipt ? "Reading receipt..." : "Receipt AI"}
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) void parseReceipt(file);
+                    e.currentTarget.value = "";
+                  }}
+                />
+              </label>
+            </div>
+          </section>
+
+          <section className="rounded-2xl bg-card p-4 shadow-card">
+            <div className="flex items-center justify-between">
+              <h2 className="font-display text-xl text-ink">Category budgets</h2>
+              <Button disabled={savingBudget} onClick={() => void saveBudgets()}>
+                Save budgets
+              </Button>
+            </div>
+            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              {EXPENSE_CATEGORIES.map((c) => (
+                <label key={c} className="text-sm font-semibold text-ink">
+                  {c}
+                  <input
+                    type="number"
+                    min={0}
+                    value={budgetDraft[c] || ""}
+                    onChange={(e) =>
+                      setBudgetDraft((p) => ({ ...p, [c]: Number(e.target.value) || 0 }))
+                    }
+                    className="mt-1 block w-full rounded-xl border border-lavender-soft bg-white px-3 py-2"
+                  />
+                </label>
+              ))}
+            </div>
+          </section>
+
+          <section className="rounded-2xl bg-card p-4 shadow-card">
+            <div className="flex items-center justify-between">
+              <h2 className="font-display text-xl text-ink">AI accountant</h2>
+              <Button disabled={adviceBusy} onClick={() => void askAdvice()}>
+                {adviceBusy ? "Thinking..." : "Get advice"}
+              </Button>
+            </div>
+            {advice ? (
+              <div className="mt-3 space-y-2">
+                <p className="text-sm text-ink">{advice.summary}</p>
+                <ul className="list-disc pl-5 text-sm text-ink-muted">
+                  {advice.actions.map((a) => (
+                    <li key={a}>{a}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : (
+              <p className="mt-2 text-sm text-ink-muted">
+                Ask for a month review and two action steps.
+              </p>
+            )}
+          </section>
+
+          <section className="rounded-2xl bg-card p-4 shadow-card">
+            <h2 className="font-display text-xl text-ink">Top expense categories</h2>
+            {topCategories.length ? (
+              <div className="mt-3 space-y-2">
+                {topCategories.map(([c, amt]) => (
+                  <div key={c} className="flex items-center justify-between text-sm">
+                    <span className="text-ink-muted">{c}</span>
+                    <span className="font-semibold text-ink">{money(amt)}</span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="mt-2 text-sm text-ink-muted">No expense data yet this month.</p>
+            )}
+          </section>
+
+          <section className="rounded-2xl bg-card p-4 shadow-card">
+            <h2 className="font-display text-xl text-ink">Recent transactions</h2>
+            {summary.recent.length ? (
+              <ul className="mt-3 divide-y divide-lavender-soft/80 text-sm">
+                {summary.recent.map((tx) => (
+                  <li key={tx.id} className="flex items-center justify-between gap-3 py-2.5">
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold text-ink">
+                        {tx.kind === "income" ? "+" : "-"} {money(tx.amountTk)} · {tx.category}
+                      </p>
+                      <p className="truncate text-xs text-ink-muted">
+                        {tx.date}
+                        {tx.note ? ` · ${tx.note}` : ""}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        variant="ghost"
+                        className="!px-2 !py-1 text-xs"
+                        onClick={() => startEdit(tx)}
+                      >
+                        Edit
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        className="!px-2 !py-1 text-xs text-red-700"
+                        onClick={() => void onDelete(tx.id)}
+                      >
+                        Delete
+                      </Button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-2 text-sm text-ink-muted">No transactions yet.</p>
+            )}
+          </section>
+        </>
+      ) : null}
+
+      {ok ? (
+        <p className="text-sm font-medium text-leaf" role="status">
+          {ok}
+        </p>
+      ) : null}
+      {error ? (
+        <p className="text-sm text-red-700" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function MetricCard({
+  label,
+  value,
+  positive,
+}: {
+  label: string;
+  value: string;
+  positive?: boolean;
+}) {
+  return (
+    <article className="rounded-2xl bg-card px-4 py-4 shadow-card">
+      <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">{label}</p>
+      <p
+        className={[
+          "mt-1 font-display text-2xl tabular-nums",
+          positive == null ? "text-ink" : positive ? "text-leaf" : "text-red-700",
+        ].join(" ")}
+      >
+        {value}
+      </p>
+    </article>
+  );
+}

@@ -213,3 +213,63 @@ export interface DemoState {
   notes: EncouragementNote[];
   claims: RewardClaim[];
 }
+
+export type MoneyPerson = "arin" | "emon";
+export type MoneyKind = "income" | "expense";
+export type MoneyExpenseCategory =
+  | "Food"
+  | "Transport"
+  | "Housing"
+  | "Utilities"
+  | "Shopping"
+  | "Health"
+  | "Education"
+  | "Dating"
+  | "Personal"
+  | "Subscriptions"
+  | "Other";
+export type MoneyIncomeCategory =
+  | "Salary"
+  | "Freelance"
+  | "Family"
+  | "Gift"
+  | "Other";
+export type MoneyCategory = MoneyExpenseCategory | MoneyIncomeCategory;
+
+export interface MoneyTransaction {
+  id: string;
+  person: MoneyPerson;
+  kind: MoneyKind;
+  amountTk: number;
+  category: MoneyCategory;
+  note?: string | null;
+  date: string;
+  monthKey: string;
+  receiptFileId?: string | null;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MoneyBudgetItem {
+  category: MoneyExpenseCategory;
+  limitTk: number;
+  spentTk: number;
+  leftTk: number;
+}
+
+export interface MoneySummary {
+  person: MoneyPerson;
+  month: string;
+  totals: {
+    incomeTk: number;
+    expenseTk: number;
+    netTk: number;
+  };
+  byCategory: Record<string, number>;
+  budgets: MoneyBudgetItem[];
+  budgetTotalTk: number;
+  budgetSpentTk: number;
+  budgetLeftTk: number;
+  recent: MoneyTransaction[];
+}
