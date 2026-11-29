@@ -332,6 +332,16 @@ export function DiaryProvider({
           setWeekly(weekFromApi(weekRes));
           setStreak(todayRes.streak ?? weekRes.streak ?? 0);
           if (weekRes.claim) setClaims([weekRes.claim]);
+        } else {
+          // Nav aborts often kill /rewards/week — retry so wallet doesn't stick at 0.
+          void apiGetWeekProgress()
+            .then((week) => {
+              if (cancelled) return;
+              setWeekly(weekFromApi(week));
+              setStreak((s) => todayRes.streak ?? week.streak ?? s);
+              if (week.claim) setClaims([week.claim]);
+            })
+            .catch(() => undefined);
         }
         if (notesRes?.notes) setNotes(notesRes.notes);
 
@@ -519,6 +529,13 @@ export function DiaryProvider({
       if (weekRes) {
         setWeekly(weekFromApi(weekRes));
         setStreak(todayRes.streak ?? weekRes.streak ?? 0);
+      } else {
+        void apiGetWeekProgress()
+          .then((week) => {
+            setWeekly(weekFromApi(week));
+            setStreak((s) => todayRes.streak ?? week.streak ?? s);
+          })
+          .catch(() => undefined);
       }
 
       const tomorrow = await withPhotoUrl(tomorrowBare);

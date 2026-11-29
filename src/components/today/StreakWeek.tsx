@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 
-const DAY_BN = ["রবি", "সোম", "মঙ্গ", "বুধ", "বৃহঃ", "শুক্র", "শনি"];
+const DAY_BN = ["রবি", "সোম", "মঙ্গ", "বুধ", "বৃহঃ", "শুক্র", "শনি"];
 
 function shiftIsoDate(iso: string, delta: number): string {
   const [y, m, d] = iso.split("-").map(Number);
