@@ -675,6 +675,43 @@ export async function apiGetPartnerToday() {
   };
 }
 
+export type LeaderboardPerson = {
+  id: string;
+  role: "arin" | "emon";
+  displayName: string;
+  email: string;
+  avatarDataUrl: string | null;
+  streak: number;
+  weekStars: number;
+  monthEarned: number;
+  walletBalance: number;
+  today: {
+    hasPlan: boolean;
+    done: number;
+    total: number;
+    pct: number;
+    score: number;
+    studyStar: boolean;
+    frogDone: boolean;
+    frogTitle: string | null;
+  };
+};
+
+/** Duo board for Us/Together — both can read. */
+export async function apiGetLeaderboard() {
+  const res = await fetch(`${apiBase()}/together/leaderboard`, {
+    headers: { ...authHeader() },
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not load leaderboard");
+  return data as {
+    planDate: string;
+    weekStart: string;
+    viewerRole: "arin" | "emon";
+    people: LeaderboardPerson[];
+  };
+}
+
 export type EmonDashboardClaim = {
   id: string;
   ownerId: string;

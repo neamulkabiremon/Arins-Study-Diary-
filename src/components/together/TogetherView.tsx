@@ -3,6 +3,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { LavenderSprig } from "@/components/illustrations/Lavender";
+import { DuoLeaderboard } from "@/components/together/DuoLeaderboard";
 import { MemoriesGallery } from "@/components/together/MemoriesGallery";
 import { NotesView } from "@/components/notes/NotesView";
 import { Tag } from "@/components/ui/Tag";
@@ -11,7 +12,7 @@ import { useDiary } from "@/lib/diary-store";
 import { isDemoMode } from "@/lib/mode";
 import { getSessionUser } from "@/lib/session";
 
-type Tab = "tasks" | "notes" | "memories";
+type Tab = "tasks" | "notes" | "memories" | "board";
 
 type PartnerPayload = Awaited<ReturnType<typeof apiGetPartnerToday>>;
 
@@ -64,7 +65,13 @@ function TogetherInner() {
   const search = useSearchParams();
   const rawTab = search.get("tab");
   const tab: Tab =
-    rawTab === "notes" ? "notes" : rawTab === "memories" ? "memories" : "tasks";
+    rawTab === "notes"
+      ? "notes"
+      : rawTab === "memories"
+        ? "memories"
+        : rawTab === "board"
+          ? "board"
+          : "tasks";
   const me = getSessionUser();
   const { weekly, notes, walletReady } = useDiary();
   const [data, setData] = useState<PartnerPayload | null>(null);
@@ -77,7 +84,9 @@ function TogetherInner() {
         ? "/together?tab=notes"
         : next === "memories"
           ? "/together?tab=memories"
-          : "/together";
+          : next === "board"
+            ? "/together?tab=board"
+            : "/together";
     router.replace(href, { scroll: false });
   };
 
@@ -222,6 +231,7 @@ function TogetherInner() {
               label: `${partnerName}'s Today`,
               short: "Today",
             },
+            { id: "board" as const, label: "Leaderboard", short: "Board" },
             { id: "notes" as const, label: "Notes", short: "Notes" },
             { id: "memories" as const, label: "Memories", short: "Photos" },
           ] as const
@@ -250,6 +260,8 @@ function TogetherInner() {
         <NotesView embedded />
       ) : tab === "memories" ? (
         <MemoriesGallery who="partner" />
+      ) : tab === "board" ? (
+        <DuoLeaderboard />
       ) : (
         <>
           {loading ? (

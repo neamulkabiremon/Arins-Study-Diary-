@@ -19,6 +19,7 @@ import {
 } from "./routes/plans.js";
 import {
   handleGetEmonDashboard,
+  handleGetLeaderboard,
   handleGetPartnerToday,
   handleGetWeekProgress,
 } from "./routes/progress.js";
@@ -217,6 +218,9 @@ async function route(event: APIGatewayProxyEventV2) {
   }
   if (method === "GET" && path === "/partner/today") {
     return handleGetPartnerToday(event);
+  }
+  if (method === "GET" && path === "/together/leaderboard") {
+    return handleGetLeaderboard(event);
   }
   if (method === "GET" && path === "/encouragement") {
     return handleListNotes(event);

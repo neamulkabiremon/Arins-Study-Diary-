@@ -246,6 +246,95 @@ export async function handleGetPartnerToday(event: APIGatewayProxyEventV2) {
   );
 }
 
+/** Shared person row for duo board + admin (streak, stars, today plan). */
+async function buildBoardPerson(
+  u: {
+    _id?: { toString(): string } | string;
+    role: string;
+    displayName?: string;
+    email: string;
+    avatarDataUrl?: string | null;
+  },
+  today: string,
+  weekStart: string,
+  monthStart: string,
+) {
+  const id = String(u._id);
+  const planCol = await plans();
+  const awardCol = await awards();
+  const wallet = await getWallet(id);
+  const streak = await computeStreak(id, today);
+  const monthEarned = await getMonthEarned(id, monthStart, today);
+  const plan = await planCol.findOne({
+    ownerId: id,
+    planDate: today,
+    confirmed: true,
+  });
+  const award = await awardCol.findOne({ ownerId: id, awardDate: today });
+  const weekStars = await awardCol.countDocuments({
+    ownerId: id,
+    studyStar: true,
+    awardDate: { $gte: weekStart, $lte: today },
+  });
+  const tasks = plan?.tasks ?? [];
+  const done = tasks.filter((t) => t.completed).length;
+  const total = tasks.length;
+  const frog = tasks.find((t) => t.isFrog) ?? null;
+  return {
+    id,
+    role: u.role as "arin" | "emon",
+    displayName:
+      u.displayName || (u.role === "arin" ? "Arin Mahi" : "Emon"),
+    email: u.email,
+    avatarDataUrl: u.avatarDataUrl ?? null,
+    streak,
+    weekStars,
+    monthEarned,
+    walletBalance: wallet.balance,
+    today: {
+      hasPlan: Boolean(plan),
+      done,
+      total,
+      pct: total ? Math.round((done / total) * 100) : 0,
+      score: award?.score ?? 0,
+      studyStar: Boolean(award?.studyStar),
+      frogDone: Boolean(frog?.completed),
+      frogTitle: frog?.title ?? null,
+    },
+  };
+}
+
+/**
+ * Duo leaderboard for Us/Together — both Arin & Emon can read.
+ * Soft competition: today %, streak, week stars, month points earned.
+ */
+export async function handleGetLeaderboard(event: APIGatewayProxyEventV2) {
+  const user = await requireUser(event);
+  const today = dhakaDateString();
+  const weekStart = weekStartMonday(today);
+  const monthStart = monthStartDay(today);
+  const userCol = await users();
+  const duo = await userCol
+    .find({ role: { $in: ["arin", "emon"] } })
+    .toArray();
+
+  const people = await Promise.all(
+    duo.map((u) => buildBoardPerson(u, today, weekStart, monthStart)),
+  );
+  people.sort((a, b) => a.role.localeCompare(b.role));
+
+  return json(
+    200,
+    {
+      planDate: today,
+      weekStart,
+      viewerRole: user.role,
+      people,
+    },
+    event,
+  );
+}
+
 /** Emon admin: both wallets, today plans, open + recent claims. */
 export async function handleGetEmonDashboard(event: APIGatewayProxyEventV2) {
   const user = await requireUser(event);
@@ -258,37 +347,23 @@ export async function handleGetEmonDashboard(event: APIGatewayProxyEventV2) {
   const monthStart = monthStartDay(today);
   const userCol = await users();
   const claimCol = await claims();
-  const planCol = await plans();
   const awardCol = await awards();
   const noteCol = await notes();
 
   const allUsers = await userCol.find({}).toArray();
   const people = await Promise.all(
     allUsers.map(async (u) => {
-      const id = String(u._id);
-      const wallet = await getWallet(id);
-      const streak = await computeStreak(id, today);
-      const monthEarned = await getMonthEarned(id, monthStart, today);
-      const plan = await planCol.findOne({
-        ownerId: id,
-        planDate: today,
-        confirmed: true,
+      const board = await buildBoardPerson(u, today, weekStart, monthStart);
+      const award = await awardCol.findOne({
+        ownerId: board.id,
+        awardDate: today,
       });
-      const award = await awardCol.findOne({ ownerId: id, awardDate: today });
-      const weekStars = await awardCol.countDocuments({
-        ownerId: id,
-        studyStar: true,
-        awardDate: { $gte: weekStart, $lte: today },
-      });
-      const done = plan?.tasks?.filter((t) => t.completed).length ?? 0;
-      const total = plan?.tasks?.length ?? 0;
       return {
-        id,
-        role: u.role,
-        displayName:
-          u.displayName || (u.role === "arin" ? "Arin Mahi" : "Emon"),
-        email: u.email,
-        avatarDataUrl: u.avatarDataUrl ?? null,
+        id: board.id,
+        role: board.role,
+        displayName: board.displayName,
+        email: board.email,
+        avatarDataUrl: board.avatarDataUrl,
         lastActive: u.lastActive
           ? u.lastActive instanceof Date
             ? u.lastActive.toISOString()
@@ -298,21 +373,21 @@ export async function handleGetEmonDashboard(event: APIGatewayProxyEventV2) {
           (award?.mood as string | null | undefined) ??
           (u.moodDate === today ? u.moodToday : null) ??
           null,
-        streak,
-        weekStars,
-        monthEarned,
-        wallet,
+        streak: board.streak,
+        weekStars: board.weekStars,
+        monthEarned: board.monthEarned,
+        wallet: await getWallet(board.id),
         features: {
           money: u.featureFlags?.money ?? true,
           rewards: u.featureFlags?.rewards ?? true,
           diary: u.featureFlags?.diary ?? true,
         },
         today: {
-          hasPlan: Boolean(plan),
-          done,
-          total,
-          score: award?.score ?? 0,
-          studyStar: Boolean(award?.studyStar),
+          hasPlan: board.today.hasPlan,
+          done: board.today.done,
+          total: board.today.total,
+          score: board.today.score,
+          studyStar: board.today.studyStar,
         },
       };
     }),
