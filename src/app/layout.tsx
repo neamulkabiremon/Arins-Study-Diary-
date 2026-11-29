@@ -23,6 +23,16 @@ export const metadata: Metadata = {
   title: "Study Diary · Arin & Emon",
   description:
     "A private study diary for Arin and Emon — plans, points, notes, and rewards.",
+  applicationName: "Study Diary",
+  manifest: "/manifest.webmanifest",
+  appleWebApp: {
+    capable: true,
+    title: "Study Diary",
+    statusBarStyle: "default",
+  },
+  formatDetection: {
+    telephone: false,
+  },
 };
 
 export const viewport: Viewport = {

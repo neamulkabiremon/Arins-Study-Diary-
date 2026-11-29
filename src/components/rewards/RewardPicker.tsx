@@ -79,17 +79,20 @@ export function RewardPicker({
   dateClaimedThisMonth,
   claimedChoicesThisMonth = [],
   role = "arin",
+  claimBusy = false,
   onClaim,
 }: {
   balance: number;
   dateClaimedThisMonth: boolean;
   claimedChoicesThisMonth?: RewardChoice[];
   role?: UserRole;
+  /** Parent API mutex — keeps confirm buttons disabled until claim finishes. */
+  claimBusy?: boolean;
   onClaim: (
     choice: RewardChoice,
     amount?: number,
     extras?: CashClaimExtras,
-  ) => void;
+  ) => void | Promise<void>;
 }) {
   const [cashOpen, setCashOpen] = useState(false);
   const [cashAmount, setCashAmount] = useState(500);
@@ -110,6 +113,7 @@ export function RewardPicker({
   const [dateWhen, setDateWhen] = useState("");
   const [datePlace, setDatePlace] = useState("");
   const [claiming, setClaiming] = useState(false);
+  const busy = claiming || claimBusy;
 
   useEffect(() => {
     if (!confirmTreat || !hasApiBaseUrl() || !isLoggedIn()) return;
@@ -138,13 +142,13 @@ export function RewardPicker({
   const confirmLabel = confirmDate ? REWARD_LABELS[confirmDate] : "";
 
   function closeTreatConfirm() {
-    if (claiming) return;
+    if (busy) return;
     setConfirmTreat(null);
     setTreatNote("");
   }
 
   async function submitTreat() {
-    if (!confirmTreat || claiming || balance < treatCost) return;
+    if (!confirmTreat || claiming || claimBusy || balance < treatCost) return;
     setClaiming(true);
     try {
       const label = treatNote.trim();
@@ -160,7 +164,7 @@ export function RewardPicker({
           /* still claim */
         }
       }
-      onClaim(confirmTreat, undefined, {
+      await onClaim(confirmTreat, undefined, {
         note: label || undefined,
       });
       setConfirmTreat(null);
@@ -182,10 +186,11 @@ export function RewardPicker({
     setConfirmDate(choice);
   }
 
-  function submitDate() {
+  async function submitDate() {
     if (
       !confirmDate ||
       claiming ||
+      claimBusy ||
       !dateActivity.trim() ||
       !dateWhen.trim() ||
       balance < confirmCost
@@ -202,7 +207,7 @@ export function RewardPicker({
 
     setClaiming(true);
     try {
-      onClaim(confirmDate, undefined, {
+      await onClaim(confirmDate, undefined, {
         datePlan: {
           activity: dateActivity.trim(),
           whenText: dateWhen.trim(),
@@ -370,7 +375,7 @@ export function RewardPicker({
             label={confirmLabel}
             cost={confirmCost}
             balance={balance}
-            claiming={claiming}
+            claiming={busy}
             activity={dateActivity}
             when={dateWhen}
             place={datePlace}
@@ -380,10 +385,10 @@ export function RewardPicker({
             onActivity={setDateActivity}
             onWhen={setDateWhen}
             onPlace={setDatePlace}
-            onClose={() => !claiming && setConfirmDate(null)}
-            onConfirm={submitDate}
+            onClose={() => !busy && setConfirmDate(null)}
+            onConfirm={() => void submitDate()}
             canConfirm={
-              !claiming &&
+              !busy &&
               balance >= confirmCost &&
               !!dateActivity.trim() &&
               !!dateWhen.trim()
@@ -574,14 +579,14 @@ export function RewardPicker({
               <Button
                 variant="ghost"
                 className="flex-1"
-                disabled={claiming}
+                disabled={busy}
                 onClick={closeTreatConfirm}
               >
                 Cancel
               </Button>
               <Button
                 className="flex-1"
-                disabled={claiming || balance < treatCost}
+                disabled={busy || balance < treatCost}
                 onClick={() => void submitTreat()}
               >
                 Confirm −{treatCost}
@@ -596,7 +601,7 @@ export function RewardPicker({
           label={REWARD_LABELS.date_with_emon}
           cost={EXTRA_DATE_COST}
           balance={balance}
-          claiming={claiming}
+          claiming={busy}
           activity={dateActivity}
           when={dateWhen}
           place={datePlace}
@@ -606,10 +611,10 @@ export function RewardPicker({
           onActivity={setDateActivity}
           onWhen={setDateWhen}
           onPlace={setDatePlace}
-          onClose={() => !claiming && setConfirmDate(null)}
-          onConfirm={submitDate}
+          onClose={() => !busy && setConfirmDate(null)}
+          onConfirm={() => void submitDate()}
           canConfirm={
-            !claiming &&
+            !busy &&
             arinDateOk &&
             !!dateActivity.trim() &&
             !!dateWhen.trim()
@@ -704,23 +709,32 @@ export function RewardPicker({
               <Button
                 variant="ghost"
                 className="flex-1"
+                disabled={busy}
                 onClick={() => setCashOpen(false)}
               >
                 Cancel
               </Button>
               <Button
                 className="flex-1"
-                disabled={!cashOk}
+                disabled={!cashOk || busy}
                 onClick={() => {
-                  onClaim("cash", cashAmount, {
-                    note: note.trim() || undefined,
-                    paymentMethod,
-                    paymentNumber: paymentNumber.trim(),
-                  });
-                  setCashOpen(false);
+                  void (async () => {
+                    if (busy || !cashOk) return;
+                    setClaiming(true);
+                    try {
+                      await onClaim("cash", cashAmount, {
+                        note: note.trim() || undefined,
+                        paymentMethod,
+                        paymentNumber: paymentNumber.trim(),
+                      });
+                      setCashOpen(false);
+                    } finally {
+                      setClaiming(false);
+                    }
+                  })();
                 }}
               >
-                Withdraw {cashAmount} Tk
+                {busy ? "Withdrawing…" : `Withdraw ${cashAmount} Tk`}
               </Button>
             </div>
           </div>

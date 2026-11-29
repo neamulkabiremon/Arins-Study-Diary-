@@ -1,6 +1,7 @@
 import type { APIGatewayProxyEventV2 } from "aws-lambda";
 import { z } from "zod";
 import { loginWithPassword, requireUser } from "../auth.js";
+import { flagsFromUser } from "../feature-flags.js";
 import { json, parseJsonBody } from "../http.js";
 import { ObjectId, users } from "../mongo.js";
 
@@ -40,9 +41,10 @@ export async function handleUpdateAvatar(event: APIGatewayProxyEventV2) {
   const user = await requireUser(event);
   const body = avatarSchema.parse(parseJsonBody(event));
   const col = await users();
-  await col.updateOne(
+  const result = await col.findOneAndUpdate(
     { _id: new ObjectId(user.id) },
     { $set: { avatarDataUrl: body.avatarDataUrl } },
+    { returnDocument: "after" },
   );
   return json(
     200,
@@ -51,6 +53,7 @@ export async function handleUpdateAvatar(event: APIGatewayProxyEventV2) {
       user: {
         ...user,
         avatarDataUrl: body.avatarDataUrl,
+        features: flagsFromUser(result ?? { featureFlags: user.features }),
       },
     },
     event,

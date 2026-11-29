@@ -1,17 +1,36 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
-import { getSessionUser } from "@/lib/session";
-import { NAV_ITEMS } from "./nav";
+import {
+  getSessionUser,
+  SESSION_UPDATED_EVENT,
+  type SessionUser,
+} from "@/lib/session";
+import { filterNavItems, NAV_ITEMS } from "./nav";
 import { NavIconSvg } from "./NavIcons";
 
 export function MobileNav() {
   const pathname = usePathname();
-  const role = getSessionUser()?.role;
-  const items = NAV_ITEMS.filter(
-    (item) => !("emonOnly" in item && item.emonOnly) || role === "emon",
-  );
+  const [session, setSessionState] = useState<SessionUser | null>(null);
+
+  useEffect(() => {
+    const sync = () => setSessionState(getSessionUser());
+    sync();
+    window.addEventListener(SESSION_UPDATED_EVENT, sync);
+    window.addEventListener("storage", sync);
+    return () => {
+      window.removeEventListener(SESSION_UPDATED_EVENT, sync);
+      window.removeEventListener("storage", sync);
+    };
+  }, []);
+
+  const items = filterNavItems(NAV_ITEMS, {
+    role: session?.role,
+    flags: session?.features,
+    hideMoreOnly: true,
+  });
 
   return (
     <nav

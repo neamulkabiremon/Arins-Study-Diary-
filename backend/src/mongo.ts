@@ -85,9 +85,13 @@ async function ensureIndexes(database: Db) {
   ]);
   await database.collection("daily_awards").createIndexes([
     { key: { ownerId: 1, awardDate: 1 }, unique: true },
+    { key: { ownerId: 1, studyStar: 1, awardDate: -1 } },
   ]);
   await database.collection("mail_log").createIndexes([
     { key: { key: 1 }, unique: true },
+    { key: { createdAt: -1 } },
+  ]);
+  await database.collection("encouragement_notes").createIndexes([
     { key: { createdAt: -1 } },
   ]);
   await database.collection<WishlistItemDoc>("wishlist_items").createIndexes([

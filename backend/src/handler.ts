@@ -204,12 +204,12 @@ function isHttpApiEvent(event: unknown): event is APIGatewayProxyEventV2 {
 
 export const handler: APIGatewayProxyHandlerV2 = async (event) => {
   try {
-    // EventBridge schedule → reminder tick (no API Gateway envelope)
+    // Schedule events go to DiaryTickFunction; keep a soft fallback for old wiring.
     if (!isHttpApiEvent(event)) {
       const { tickTaskReminders } = await import("./mail/reminders.js");
       const result = await tickTaskReminders();
-      console.log("[mail] scheduled reminder tick", result);
-      return json(200, { ok: true, source: "schedule", ...result });
+      console.log("[mail] legacy schedule on API function", result);
+      return json(200, { ok: true, source: "schedule-legacy", ...result });
     }
 
     return await route(event);

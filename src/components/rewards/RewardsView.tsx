@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { PointsWalletCard } from "@/components/rewards/PointsWalletCard";
 import {
   RewardPicker,
@@ -8,6 +8,7 @@ import {
 } from "@/components/rewards/RewardPicker";
 import { WeeklyProgress } from "@/components/rewards/WeeklyProgress";
 import { PartnerNoteCard } from "@/components/notes/PartnerNoteCard";
+import { StickyToast } from "@/components/ui/StickyToast";
 import { Button } from "@/components/ui/Button";
 import {
   apiCancelReward,
@@ -36,6 +37,11 @@ export function RewardsView() {
   const [claimOk, setClaimOk] = useState<string | null>(null);
   const [busyClaimId, setBusyClaimId] = useState<string | null>(null);
   const [claimBusy, setClaimBusy] = useState(false);
+
+  const dismissToast = useCallback(() => {
+    setClaimOk(null);
+    setClaimError(null);
+  }, []);
 
   async function onClaim(
     choice: RewardChoice,
@@ -138,14 +144,13 @@ export function RewardsView() {
         dateClaimedThisMonth={weekly.dateClaimedThisMonth}
         claimedChoicesThisMonth={weekly.claimedChoicesThisMonth}
         role={role}
-        onClaim={(choice, amount, extras) =>
-          void onClaim(choice, amount, extras)
-        }
+        claimBusy={claimBusy}
+        onClaim={onClaim}
       />
 
-      {weekly.recentClaims.length > 0 ? (
-        <section>
-          <h2 className="mb-2 font-display text-lg text-ink">Recent</h2>
+      <section className="animate-rise-delay">
+        <h2 className="mb-2 font-display text-lg text-ink">Recent</h2>
+        {weekly.recentClaims.length > 0 ? (
           <ul className="divide-y divide-lavender-soft/80 border-y border-lavender-soft/80 text-sm">
             {weekly.recentClaims.slice(0, 5).map((c) => (
               <li
@@ -162,32 +167,31 @@ export function RewardsView() {
                     <Button
                       variant="ghost"
                       className="!px-2 !py-1 text-xs"
-                      disabled={busyClaimId === c.id}
+                      disabled={busyClaimId === c.id || claimBusy}
                       onClick={() => void onCancel(c.id)}
                     >
                       {busyClaimId === c.id ? "…" : "Cancel"}
                     </Button>
                   ) : null}
                   <span className="text-xs font-semibold text-lavender-deep">
-                    {c.fulfilled ? "Done" : "Pending"}
+                    {c.fulfilled ? "Done" : "Pending · Emon fulfills"}
                   </span>
                 </span>
               </li>
             ))}
           </ul>
-        </section>
-      ) : null}
+        ) : (
+          <div className="rounded-[1.35rem] bg-lavender-soft/40 px-4 py-5 text-sm text-ink-muted">
+            <p className="font-semibold text-ink">No claims yet</p>
+            <p className="mt-1">
+              Finish today&apos;s tasks to bank points, then claim a treat here.
+              Pending claims stay open until Emon marks them done.
+            </p>
+          </div>
+        )}
+      </section>
 
-      {claimOk ? (
-        <p className="text-sm font-medium text-leaf" role="status">
-          {claimOk}
-        </p>
-      ) : null}
-      {claimError ? (
-        <p className="text-sm text-red-700" role="alert">
-          {claimError}
-        </p>
-      ) : null}
+      <StickyToast ok={claimOk} error={claimError} onDismiss={dismissToast} />
     </div>
   );
 }

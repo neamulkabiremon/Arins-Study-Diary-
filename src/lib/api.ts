@@ -51,6 +51,11 @@ export type ApiUser = {
   email: string;
   displayName?: string;
   avatarDataUrl?: string | null;
+  features?: {
+    money: boolean;
+    rewards: boolean;
+    diary: boolean;
+  };
 };
 
 export async function apiLogin(email: string, password: string) {

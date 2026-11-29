@@ -62,6 +62,7 @@ export function AccountMenu() {
             email: u.email,
             displayName: u.displayName,
             avatarDataUrl: u.avatarDataUrl ?? null,
+            features: u.features,
           };
           setSession(token, next);
           setUser(next);
@@ -120,6 +121,7 @@ export function AccountMenu() {
             email: u.email,
             displayName: u.displayName,
             avatarDataUrl: u.avatarDataUrl ?? dataUrl,
+            features: u.features ?? user?.features,
           };
           setSession(token, next);
           setUser(next);
@@ -146,6 +148,7 @@ export function AccountMenu() {
             email: u.email,
             displayName: u.displayName,
             avatarDataUrl: null,
+            features: u.features ?? user?.features,
           });
           setUser({
             id: u.id,
@@ -153,6 +156,7 @@ export function AccountMenu() {
             email: u.email,
             displayName: u.displayName,
             avatarDataUrl: null,
+            features: u.features ?? user?.features,
           });
         }
       } catch {
@@ -262,13 +266,27 @@ export function AccountMenu() {
 
           <div className="flex flex-col gap-0.5 border-t border-white/10 px-2 py-2">
             {user?.role === "emon" ? (
-              <Link
-                href="/emon"
-                onClick={() => setOpen(false)}
-                className="min-h-11 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-[#f8e9bc] transition hover:bg-white/10"
-              >
-                Admin portal
-              </Link>
+              <>
+                <p className="px-3 pt-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-white/40">
+                  More
+                </p>
+                {(user.features?.money ?? true) ? (
+                  <Link
+                    href="/money"
+                    onClick={() => setOpen(false)}
+                    className="min-h-11 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-[#f8e9bc] transition hover:bg-white/10"
+                  >
+                    Money tracker
+                  </Link>
+                ) : null}
+                <Link
+                  href="/emon"
+                  onClick={() => setOpen(false)}
+                  className="min-h-11 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-[#f8e9bc] transition hover:bg-white/10"
+                >
+                  Admin portal
+                </Link>
+              </>
             ) : null}
             <button
               type="button"

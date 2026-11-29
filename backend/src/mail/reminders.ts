@@ -1,6 +1,7 @@
 import { formatInTimeZone } from "date-fns-tz";
-import { ObjectId } from "mongodb";
+import { ObjectId, type Collection, type Document } from "mongodb";
 import { DHAKA_TZ, dhakaDateString } from "../dates.js";
+import { flagsFromUser } from "../feature-flags.js";
 import { getDb, plans, users } from "../mongo.js";
 import { computeStreak } from "../streak.js";
 import type { UserRole } from "../types.js";
@@ -23,6 +24,7 @@ async function ownerProfile(ownerId: string): Promise<{
   firstName: string;
   role: UserRole;
   mood?: string | null;
+  diaryEnabled: boolean;
 } | null> {
   try {
     const col = await users();
@@ -31,11 +33,13 @@ async function ownerProfile(ownerId: string): Promise<{
     const display =
       doc.displayName || (doc.role === "arin" ? "Arin" : "Emon");
     const today = dhakaDateString();
+    const flags = flagsFromUser(doc);
     return {
       email: String(doc.email).toLowerCase(),
       firstName: display.split(/\s+/)[0] || display,
       role: doc.role,
       mood: doc.moodDate === today ? doc.moodToday : null,
+      diaryEnabled: flags.diary,
     };
   } catch {
     return null;
@@ -50,6 +54,51 @@ function asDayTasks(
     completed: Boolean(t.completed),
     isFrog: Boolean(t.isFrog),
   }));
+}
+
+function isDuplicateKey(err: unknown): boolean {
+  return (
+    typeof err === "object" &&
+    err !== null &&
+    "code" in err &&
+    (err as { code: unknown }).code === 11000
+  );
+}
+
+/** Claim the mail_log key before Bedrock so concurrent ticks don't double-spend AI. */
+async function reserveMailKey(
+  log: Collection<Document>,
+  doc: Record<string, unknown>,
+): Promise<boolean> {
+  try {
+    await log.insertOne({
+      ...doc,
+      ok: false,
+      reserved: true,
+      createdAt: new Date(),
+    });
+    return true;
+  } catch (err) {
+    if (isDuplicateKey(err)) return false;
+    throw err;
+  }
+}
+
+async function finalizeMailKey(
+  log: Collection<Document>,
+  key: string,
+  patch: Record<string, unknown>,
+) {
+  await log.updateOne(
+    { key },
+    {
+      $set: {
+        ...patch,
+        reserved: false,
+        finalizedAt: new Date(),
+      },
+    },
+  );
 }
 
 /** Every minute: timed nudges + midday check-in + 11pm wrap — for EVERY user with a plan. */
@@ -87,7 +136,7 @@ async function sendTimedReminders(now: Date): Promise<{
 
   for (const plan of dayPlans) {
     const profile = await ownerProfile(plan.ownerId);
-    if (!profile) continue;
+    if (!profile || !profile.diaryEnabled) continue;
     const dayTasks = asDayTasks(plan.tasks ?? []);
 
     for (const task of plan.tasks ?? []) {
@@ -101,8 +150,16 @@ async function sendTimedReminders(now: Date): Promise<{
       if (now < remindAt || now >= startAt) continue;
 
       const key = `reminder:${planDate}:${task.id}`;
-      const existing = await log.findOne({ key });
-      if (existing) continue;
+      const reserved = await reserveMailKey(log, {
+        key,
+        type: "task_reminder",
+        planDate,
+        taskId: task.id,
+        ownerId: plan.ownerId,
+        role: profile.role,
+        to: profile.email,
+      });
+      if (!reserved) continue;
 
       const personalized = await personalizeMail({
         kind: "reminder",
@@ -134,19 +191,11 @@ async function sendTimedReminders(now: Date): Promise<{
       });
 
       const result = await sendMail({ to: profile.email, ...mail });
-      await log.insertOne({
-        key,
-        type: "task_reminder",
-        planDate,
-        taskId: task.id,
-        ownerId: plan.ownerId,
-        role: profile.role,
-        to: profile.email,
+      await finalizeMailKey(log, key, {
         subject: mail.subject,
         ok: result.ok,
         skipped: result.skipped ?? false,
         error: result.error ?? null,
-        createdAt: new Date(),
       });
       if (result.ok) sent += 1;
     }
@@ -175,13 +224,21 @@ async function sendMiddayCheckIns(now: Date): Promise<{ sent: number }> {
 
   for (const plan of dayPlans) {
     const profile = await ownerProfile(plan.ownerId);
-    if (!profile) continue;
+    if (!profile || !profile.diaryEnabled) continue;
     const dayTasks = asDayTasks(plan.tasks ?? []);
     const open = dayTasks.filter((t) => !t.completed);
     if (!open.length) continue;
 
     const key = `midday:${planDate}:${plan.ownerId}`;
-    if (await log.findOne({ key })) continue;
+    const reserved = await reserveMailKey(log, {
+      key,
+      type: "midday_checkin",
+      planDate,
+      ownerId: plan.ownerId,
+      role: profile.role,
+      to: profile.email,
+    });
+    if (!reserved) continue;
 
     const streak = await computeStreak(plan.ownerId, planDate);
     const frog = dayTasks.find((t) => t.isFrog);
@@ -211,18 +268,11 @@ async function sendMiddayCheckIns(now: Date): Promise<{ sent: number }> {
     });
 
     const result = await sendMail({ to: profile.email, ...mail });
-    await log.insertOne({
-      key,
-      type: "midday_checkin",
-      planDate,
-      ownerId: plan.ownerId,
-      role: profile.role,
-      to: profile.email,
+    await finalizeMailKey(log, key, {
       subject: mail.subject,
       ok: result.ok,
       skipped: result.skipped ?? false,
       error: result.error ?? null,
-      createdAt: new Date(),
     });
     if (result.ok) sent += 1;
   }
@@ -247,10 +297,18 @@ async function sendNightlyDigests(now: Date): Promise<{ sent: number }> {
 
   for (const plan of dayPlans) {
     const profile = await ownerProfile(plan.ownerId);
-    if (!profile) continue;
+    if (!profile || !profile.diaryEnabled) continue;
 
     const key = `nightly:${planDate}:${plan.ownerId}`;
-    if (await log.findOne({ key })) continue;
+    const reserved = await reserveMailKey(log, {
+      key,
+      type: "nightly_digest",
+      planDate,
+      ownerId: plan.ownerId,
+      role: profile.role,
+      to: profile.email,
+    });
+    if (!reserved) continue;
 
     const dayTasks = asDayTasks(plan.tasks ?? []);
     const done = dayTasks.filter((t) => t.completed).length;
@@ -282,18 +340,11 @@ async function sendNightlyDigests(now: Date): Promise<{ sent: number }> {
     });
 
     const result = await sendMail({ to: profile.email, ...mail });
-    await log.insertOne({
-      key,
-      type: "nightly_digest",
-      planDate,
-      ownerId: plan.ownerId,
-      role: profile.role,
-      to: profile.email,
+    await finalizeMailKey(log, key, {
       subject: mail.subject,
       ok: result.ok,
       skipped: result.skipped ?? false,
       error: result.error ?? null,
-      createdAt: new Date(),
     });
     if (result.ok) sent += 1;
   }
@@ -310,12 +361,20 @@ export async function sendDayCompleteMail(opts: {
   taskTitles: string[];
 }): Promise<void> {
   const profile = await ownerProfile(opts.ownerId);
-  if (!profile) return;
+  if (!profile || !profile.diaryEnabled) return;
 
   const db = await getDb();
   const log = db.collection("mail_log");
   const key = `congrats:${opts.planDate}:${opts.ownerId}`;
-  if (await log.findOne({ key })) return;
+  const reserved = await reserveMailKey(log, {
+    key,
+    type: "day_complete",
+    planDate: opts.planDate,
+    ownerId: opts.ownerId,
+    role: profile.role,
+    to: profile.email,
+  });
+  if (!reserved) return;
 
   const dayTasks = opts.taskTitles.map((title) => ({
     title,
@@ -346,18 +405,11 @@ export async function sendDayCompleteMail(opts: {
   });
 
   const result = await sendMail({ to: profile.email, ...mail });
-  await log.insertOne({
-    key,
-    type: "day_complete",
-    planDate: opts.planDate,
-    ownerId: opts.ownerId,
-    role: profile.role,
-    to: profile.email,
+  await finalizeMailKey(log, key, {
     subject: mail.subject,
     ok: result.ok,
     skipped: result.skipped ?? false,
     error: result.error ?? null,
-    createdAt: new Date(),
   });
 }
 

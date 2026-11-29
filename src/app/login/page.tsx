@@ -37,6 +37,7 @@ function LoginForm() {
         email: user.email,
         displayName: user.displayName,
         avatarDataUrl: user.avatarDataUrl ?? null,
+        features: user.features,
       });
 
       const next = search.get("next");

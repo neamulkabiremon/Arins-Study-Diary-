@@ -37,6 +37,8 @@ done < "$ENV_FILE"
 REGION="${AWS_REGION:-us-east-1}"
 STACK="${STACK_NAME:-arins-study-diary-api}"
 MODEL="${BEDROCK_MODEL_ID:-us.anthropic.claude-sonnet-4-6}"
+MAIL_MODEL="${BEDROCK_MAIL_MODEL_ID:-us.anthropic.claude-3-5-haiku-20241022-v1:0}"
+MAIL_AI_FLAG="${MAIL_AI:-true}"
 # * until Vercel URL is known; redeploy with real origin later if desired
 ORIGIN="${ALLOWED_ORIGIN_DEPLOY:-*}"
 DB_NAME="${MONGODB_DB_NAME:-arins_study_diary}"
@@ -63,6 +65,8 @@ sam deploy \
     "EmonEmail=${EMON_EMAIL}" \
     "EmonPassword=${EMON_PASSWORD}" \
     "BedrockModelId=${MODEL}" \
+    "BedrockMailModelId=${MAIL_MODEL}" \
+    "MailAi=${MAIL_AI_FLAG}" \
     "AllowedOrigin=${ORIGIN}" \
     "SmtpHost=${SMTP_HOST:-}" \
     "SmtpPort=${SMTP_PORT:-587}" \

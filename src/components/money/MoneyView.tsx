@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { StickyToast } from "@/components/ui/StickyToast";
 import {
   apiGetEmonDashboard,
   apiMoneyAdvice,
@@ -284,9 +286,17 @@ export function MoneyView() {
     }
   }
 
+  const dismissToast = useCallback(() => {
+    setOk(null);
+    setError(null);
+  }, []);
+
+  const hasTx = Boolean(summary?.recent?.length);
+  const hasBudgets = Boolean(summary?.budgets?.length);
+
   if (!isAllowed) {
     return (
-      <div className="mx-auto max-w-xl rounded-2xl bg-card p-6 text-center shadow-card">
+      <Card className="mx-auto max-w-xl text-center" padding="lg">
         <h1 className="font-display text-2xl text-ink">Money is Emon-only</h1>
         <p className="mt-2 text-sm text-ink-muted">
           This section is private for Emon to manage financial tracking.
@@ -294,13 +304,13 @@ export function MoneyView() {
         <Button className="mt-4" onClick={() => router.push("/today")}>
           Go back
         </Button>
-      </div>
+      </Card>
     );
   }
 
   return (
     <div className="mx-auto max-w-3xl space-y-5">
-      <header>
+      <header className="animate-rise">
         <p className="text-xs font-semibold uppercase tracking-[0.14em] text-lavender">
           Money tracker
         </p>
@@ -312,7 +322,7 @@ export function MoneyView() {
         </p>
       </header>
 
-      <section className="rounded-2xl bg-card p-4 shadow-card">
+      <Card className="animate-rise-delay">
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="text-sm font-semibold text-ink">
             Account
@@ -335,15 +345,21 @@ export function MoneyView() {
             />
           </label>
         </div>
-      </section>
+      </Card>
 
       {loading ? (
-        <section className="rounded-2xl bg-card p-6 text-sm text-ink-muted shadow-card">
-          Loading money dashboard...
-        </section>
+        <div className="space-y-4" aria-busy="true" aria-label="Loading money">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div className="h-24 animate-pulse rounded-[1.35rem] bg-lavender-soft/50" />
+            <div className="h-24 animate-pulse rounded-[1.35rem] bg-lavender-soft/40" />
+            <div className="h-24 animate-pulse rounded-[1.35rem] bg-gold-soft/50" />
+          </div>
+          <div className="h-28 animate-pulse rounded-[1.35rem] bg-white/70 shadow-card" />
+          <div className="h-40 animate-pulse rounded-[1.35rem] bg-lavender-soft/35" />
+        </div>
       ) : (
         <>
-          <section className="grid gap-3 sm:grid-cols-3">
+          <section className="animate-rise-delay grid gap-3 sm:grid-cols-3">
             <MetricCard label="Income" value={money(summary?.totals.incomeTk ?? 0)} />
             <MetricCard label="Expense" value={money(summary?.totals.expenseTk ?? 0)} />
             <MetricCard
@@ -353,14 +369,18 @@ export function MoneyView() {
             />
           </section>
 
-          <section className="rounded-2xl bg-card p-4 shadow-card">
-            <div className="flex items-center justify-between text-sm">
+          <Card className="animate-rise-delay-2 relative overflow-hidden">
+            <div
+              className="pointer-events-none absolute -right-8 -top-10 h-28 w-28 rounded-full bg-lavender/10"
+              aria-hidden
+            />
+            <div className="relative flex items-center justify-between text-sm">
               <p className="font-semibold text-ink">Safe to spend (budget left)</p>
               <p className="font-bold text-lavender-deep">
                 {money(summary?.budgetLeftTk ?? 0)}
               </p>
             </div>
-            <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-lavender-soft/65">
+            <div className="relative mt-2 h-2.5 overflow-hidden rounded-full bg-lavender-soft/65">
               <div
                 className="h-full rounded-full bg-lavender transition-[width] duration-500"
                 style={{
@@ -375,21 +395,55 @@ export function MoneyView() {
                 }}
               />
             </div>
-            <p className="mt-2 text-xs text-ink-muted">
+            <p className="relative mt-2 text-xs text-ink-muted">
               Budget {money(summary?.budgetTotalTk ?? 0)} · spent{" "}
               {money(summary?.budgetSpentTk ?? 0)}
             </p>
-          </section>
+          </Card>
 
           {!moneyEnabled ? (
-            <section className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            <section className="rounded-2xl border border-danger/25 bg-danger-soft px-4 py-3 text-sm text-danger">
               Money tracking is turned off for{" "}
               {person === "arin" ? "Arin" : "Emon"} in Admin. Turn it back on
               from Control panel feature switches.
             </section>
           ) : null}
 
-          <section className="rounded-2xl bg-card p-4 shadow-card">
+          {!hasTx && moneyEnabled ? (
+            <Card tone="lavender" className="animate-rise">
+              <p className="font-display text-lg text-ink">Start this month</p>
+              <p className="mt-1 text-sm text-ink-muted">
+                Paste a salary SMS or upload a receipt screenshot — or add your
+                first expense manually below. Set one category budget so safe-to-spend
+                lights up.
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button
+                  onClick={() =>
+                    document.getElementById("money-smart-import")?.scrollIntoView({
+                      behavior: "smooth",
+                      block: "start",
+                    })
+                  }
+                >
+                  Smart import
+                </Button>
+                <Button
+                  variant="ghost"
+                  onClick={() =>
+                    document.getElementById("money-add-tx")?.scrollIntoView({
+                      behavior: "smooth",
+                      block: "start",
+                    })
+                  }
+                >
+                  Add manually
+                </Button>
+              </div>
+            </Card>
+          ) : null}
+
+          <Card id="money-smart-import">
             <h2 className="font-display text-xl text-ink">Smart import (AI)</h2>
             <p className="mt-1 text-sm text-ink-muted">
               Paste salary/bKash SMS text and/or upload receipt, SMS screenshot,
@@ -439,9 +493,9 @@ export function MoneyView() {
                 Screenshot attached: {receiptFile.name}
               </p>
             ) : null}
-          </section>
+          </Card>
 
-          <section className="rounded-2xl bg-card p-4 shadow-card">
+          <Card id="money-add-tx">
             <h2 className="font-display text-xl text-ink">
               {editId ? "Edit transaction" : "Review & save transaction"}
             </h2>
@@ -529,11 +583,18 @@ export function MoneyView() {
                 Clear
               </Button>
             </div>
-          </section>
+          </Card>
 
-          <section className="rounded-2xl bg-card p-4 shadow-card">
-            <div className="flex items-center justify-between">
-              <h2 className="font-display text-xl text-ink">Category budgets</h2>
+          <Card>
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h2 className="font-display text-xl text-ink">Category budgets</h2>
+                {!hasBudgets ? (
+                  <p className="mt-1 text-xs text-ink-muted">
+                    Optional — set Food or Dating first to track safe-to-spend.
+                  </p>
+                ) : null}
+              </div>
               <Button disabled={savingBudget} onClick={() => void saveBudgets()}>
                 Save budgets
               </Button>
@@ -554,9 +615,9 @@ export function MoneyView() {
                 </label>
               ))}
             </div>
-          </section>
+          </Card>
 
-          <section className="rounded-2xl bg-card p-4 shadow-card">
+          <Card>
             <div className="flex items-center justify-between">
               <h2 className="font-display text-xl text-ink">AI accountant</h2>
               <Button disabled={adviceBusy} onClick={() => void askAdvice()}>
@@ -577,9 +638,9 @@ export function MoneyView() {
                 Ask for a month review and two action steps.
               </p>
             )}
-          </section>
+          </Card>
 
-          <section className="rounded-2xl bg-card p-4 shadow-card">
+          <Card>
             <h2 className="font-display text-xl text-ink">Top expense categories</h2>
             {topCategories.length ? (
               <div className="mt-3 space-y-2">
@@ -593,9 +654,9 @@ export function MoneyView() {
             ) : (
               <p className="mt-2 text-sm text-ink-muted">No expense data yet this month.</p>
             )}
-          </section>
+          </Card>
 
-          <section className="rounded-2xl bg-card p-4 shadow-card">
+          <Card>
             <h2 className="font-display text-xl text-ink">Recent transactions</h2>
             {summary?.recent?.length ? (
               <ul className="mt-3 divide-y divide-lavender-soft/80 text-sm">
@@ -620,7 +681,7 @@ export function MoneyView() {
                       </Button>
                       <Button
                         variant="ghost"
-                        className="!px-2 !py-1 text-xs text-red-700"
+                        className="!px-2 !py-1 text-xs text-danger"
                         onClick={() => void onDelete(tx.id)}
                       >
                         Delete
@@ -630,22 +691,15 @@ export function MoneyView() {
                 ))}
               </ul>
             ) : (
-              <p className="mt-2 text-sm text-ink-muted">No transactions yet.</p>
+              <p className="mt-2 text-sm text-ink-muted">
+                No transactions yet — use Smart import or Add above.
+              </p>
             )}
-          </section>
+          </Card>
         </>
       )}
 
-      {ok ? (
-        <p className="text-sm font-medium text-leaf" role="status">
-          {ok}
-        </p>
-      ) : null}
-      {error ? (
-        <p className="text-sm text-red-700" role="alert">
-          {error}
-        </p>
-      ) : null}
+      <StickyToast ok={ok} error={error} onDismiss={dismissToast} />
     </div>
   );
 }
@@ -660,12 +714,12 @@ function MetricCard({
   positive?: boolean;
 }) {
   return (
-    <article className="rounded-2xl bg-card px-4 py-4 shadow-card">
+    <article className="rounded-[1.35rem] bg-card px-4 py-4 shadow-card">
       <p className="text-xs font-semibold uppercase tracking-wide text-ink-muted">{label}</p>
       <p
         className={[
           "mt-1 font-display text-2xl tabular-nums",
-          positive == null ? "text-ink" : positive ? "text-leaf" : "text-red-700",
+          positive == null ? "text-ink" : positive ? "text-leaf" : "text-danger",
         ].join(" ")}
       >
         {value}

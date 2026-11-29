@@ -16,7 +16,7 @@ import {
 } from "@/lib/api";
 import { useDiary } from "@/lib/diary-store";
 import { REWARD_LABELS } from "@/lib/reward-rules";
-import { getSessionUser } from "@/lib/session";
+import { getSessionUser, getToken, setSession } from "@/lib/session";
 import type { MoodKind, RewardChoice } from "@/lib/types";
 
 const MOOD_LABEL: Record<MoodKind, string> = {
@@ -441,6 +441,11 @@ export function EmonView() {
     try {
       if (!demoMode && hasApiBaseUrl()) {
         await apiSetFeatureFlags(userId, next);
+      }
+      const me = getSessionUser();
+      const token = getToken();
+      if (me && token && me.id === userId) {
+        setSession(token, { ...me, features: next });
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not update features");

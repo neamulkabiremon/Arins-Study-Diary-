@@ -1,27 +1,33 @@
+export type NavFeature = "diary" | "rewards" | "money";
+
 export const NAV_ITEMS = [
   {
     href: "/today",
     label: "Today",
     short: "Today",
     icon: "home" as const,
+    feature: "diary" as const satisfies NavFeature,
   },
   {
     href: "/tomorrow",
     label: "Plan Tomorrow",
     short: "Plan",
     icon: "calendar" as const,
+    feature: "diary" as const satisfies NavFeature,
   },
   {
     href: "/together",
     label: "Together",
     short: "Us",
     icon: "heart" as const,
+    feature: "diary" as const satisfies NavFeature,
   },
   {
     href: "/rewards",
     label: "Rewards",
     short: "Rewards",
     icon: "gift" as const,
+    feature: "rewards" as const satisfies NavFeature,
   },
   {
     href: "/money",
@@ -29,6 +35,9 @@ export const NAV_ITEMS = [
     short: "Money",
     icon: "money" as const,
     emonOnly: true as const,
+    /** Hide from bottom tabs — live under Account → More on mobile. */
+    moreOnly: true as const,
+    feature: "money" as const satisfies NavFeature,
   },
   {
     href: "/emon",
@@ -36,9 +45,47 @@ export const NAV_ITEMS = [
     short: "Admin",
     icon: "admin" as const,
     emonOnly: true as const,
+    moreOnly: true as const,
   },
 ] as const;
 
 export type NavIcon = (typeof NAV_ITEMS)[number]["icon"];
 
 export type NavItem = (typeof NAV_ITEMS)[number];
+
+export type FeatureFlags = {
+  money: boolean;
+  rewards: boolean;
+  diary: boolean;
+};
+
+export const DEFAULT_FEATURE_FLAGS: FeatureFlags = {
+  money: true,
+  rewards: true,
+  diary: true,
+};
+
+export function filterNavItems(
+  items: readonly NavItem[],
+  opts: {
+    role?: string | null;
+    flags?: Partial<FeatureFlags> | null;
+    /** When true, drop moreOnly items (mobile bottom bar). */
+    hideMoreOnly?: boolean;
+  },
+): NavItem[] {
+  const flags = { ...DEFAULT_FEATURE_FLAGS, ...opts.flags };
+  return items.filter((item) => {
+    if ("emonOnly" in item && item.emonOnly && opts.role !== "emon") {
+      return false;
+    }
+    if (opts.hideMoreOnly && "moreOnly" in item && item.moreOnly) {
+      return false;
+    }
+    if ("feature" in item && item.feature) {
+      const key = item.feature as NavFeature;
+      if (!flags[key]) return false;
+    }
+    return true;
+  });
+}

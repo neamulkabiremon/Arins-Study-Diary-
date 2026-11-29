@@ -2,8 +2,9 @@ import bcrypt from "bcryptjs";
 import { SignJWT, jwtVerify } from "jose";
 import type { APIGatewayProxyEventV2 } from "aws-lambda";
 import { bearerToken } from "./http.js";
+import { flagsFromUser } from "./feature-flags.js";
 import { users } from "./mongo.js";
-import type { UserRole } from "./types.js";
+import type { UserFeatureFlags, UserRole } from "./types.js";
 
 export interface AuthUser {
   id: string;
@@ -11,6 +12,7 @@ export interface AuthUser {
   email: string;
   displayName: string;
   avatarDataUrl?: string | null;
+  features: UserFeatureFlags;
 }
 
 function jwtSecret() {
@@ -116,6 +118,7 @@ export async function loginWithPassword(
       email: doc.email,
       displayName: doc.displayName || (doc.role === "arin" ? "Arin Mahi" : "Emon"),
       avatarDataUrl: doc.avatarDataUrl ?? null,
+      features: flagsFromUser(doc),
     },
   };
 }
@@ -145,6 +148,7 @@ export async function requireUser(
       displayName:
         doc?.displayName || (role === "arin" ? "Arin Mahi" : "Emon"),
       avatarDataUrl: doc?.avatarDataUrl ?? null,
+      features: flagsFromUser(doc ?? { featureFlags: null }),
     };
   } catch {
     throw Object.assign(new Error("Unauthorized"), { statusCode: 401 });

@@ -169,10 +169,17 @@ function subjectFor(
   return en[strategy][Math.floor(Math.random() * en[strategy].length)]!;
 }
 
+function mailAiEnabled(): boolean {
+  const raw = (process.env.MAIL_AI || "true").trim().toLowerCase();
+  return raw !== "0" && raw !== "false" && raw !== "off";
+}
+
+/** Prefer a cheap Haiku model for high-frequency mail personalization. */
 function modelId(): string {
   return (
+    process.env.BEDROCK_MAIL_MODEL_ID ||
     process.env.BEDROCK_MODEL_ID ||
-    "us.anthropic.claude-sonnet-4-5-20250929-v1:0"
+    "us.anthropic.claude-3-5-haiku-20241022-v1:0"
   );
 }
 
@@ -330,6 +337,8 @@ export async function personalizeMail(
   const strategy =
     input.strategy || pickStrategy(input.planDate, input.kind, first);
   const soft = fallback(input.kind, first, input.role, strategy);
+
+  if (!mailAiEnabled()) return soft;
 
   try {
     const client = new BedrockRuntimeClient({});
