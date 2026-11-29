@@ -253,15 +253,39 @@ export const moneyTransactionCreateSchema = z
     }
   });
 
-export const moneyTransactionUpdateSchema = moneyTransactionCreateSchema.partial().extend({
-  person: moneyPersonSchema.optional(),
-  kind: moneyKindSchema.optional(),
-  amountTk: z.number().positive().max(10_000_000).optional(),
-  category: moneyCategorySchema.optional(),
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-  note: z.string().max(500).optional().nullable(),
-  receiptFileId: z.string().min(1).max(120).optional().nullable(),
-});
+export const moneyTransactionUpdateSchema = z
+  .object({
+    person: moneyPersonSchema.optional(),
+    kind: moneyKindSchema.optional(),
+    amountTk: z.number().positive().max(10_000_000).optional(),
+    category: moneyCategorySchema.optional(),
+    note: z.string().max(500).optional().nullable(),
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    receiptFileId: z.string().min(1).max(120).optional().nullable(),
+  })
+  .superRefine((v, ctx) => {
+    if (!v.kind || !v.category) return;
+    if (
+      v.kind === "expense" &&
+      !(moneyExpenseCategorySchema.options as readonly string[]).includes(v.category)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Expense category is invalid.",
+        path: ["category"],
+      });
+    }
+    if (
+      v.kind === "income" &&
+      !(moneyIncomeCategorySchema.options as readonly string[]).includes(v.category)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Income category is invalid.",
+        path: ["category"],
+      });
+    }
+  });
 
 export const moneyBudgetsSetSchema = z.object({
   person: moneyPersonSchema,

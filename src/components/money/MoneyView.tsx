@@ -308,15 +308,15 @@ export function MoneyView() {
         <section className="rounded-2xl bg-card p-6 text-sm text-ink-muted shadow-card">
           Loading money dashboard...
         </section>
-      ) : summary ? (
+      ) : (
         <>
           <section className="grid gap-3 sm:grid-cols-3">
-            <MetricCard label="Income" value={money(summary.totals.incomeTk)} />
-            <MetricCard label="Expense" value={money(summary.totals.expenseTk)} />
+            <MetricCard label="Income" value={money(summary?.totals.incomeTk ?? 0)} />
+            <MetricCard label="Expense" value={money(summary?.totals.expenseTk ?? 0)} />
             <MetricCard
               label="Net"
-              value={money(summary.totals.netTk)}
-              positive={summary.totals.netTk >= 0}
+              value={money(summary?.totals.netTk ?? 0)}
+              positive={(summary?.totals.netTk ?? 0) >= 0}
             />
           </section>
 
@@ -324,7 +324,7 @@ export function MoneyView() {
             <div className="flex items-center justify-between text-sm">
               <p className="font-semibold text-ink">Safe to spend (budget left)</p>
               <p className="font-bold text-lavender-deep">
-                {money(summary.budgetLeftTk)}
+                {money(summary?.budgetLeftTk ?? 0)}
               </p>
             </div>
             <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-lavender-soft/65">
@@ -334,21 +334,28 @@ export function MoneyView() {
                   width: `${Math.min(
                     100,
                     Math.round(
-                      (summary.budgetSpentTk / Math.max(summary.budgetTotalTk, 1)) * 100,
+                      ((summary?.budgetSpentTk ?? 0) /
+                        Math.max(summary?.budgetTotalTk ?? 1, 1)) *
+                        100,
                     ),
                   )}%`,
                 }}
               />
             </div>
             <p className="mt-2 text-xs text-ink-muted">
-              Budget {money(summary.budgetTotalTk)} · spent {money(summary.budgetSpentTk)}
+              Budget {money(summary?.budgetTotalTk ?? 0)} · spent{" "}
+              {money(summary?.budgetSpentTk ?? 0)}
             </p>
           </section>
 
           <section className="rounded-2xl bg-card p-4 shadow-card">
             <h2 className="font-display text-xl text-ink">
-              {editId ? "Edit transaction" : "Quick add transaction"}
+              {editId ? "Edit transaction" : "Quick add · income / expense / receipt"}
             </h2>
+            <p className="mt-1 text-sm text-ink-muted">
+              Fill amount below, or tap <span className="font-semibold">Receipt AI</span> to
+              scan a photo first.
+            </p>
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <label className="text-sm font-semibold text-ink">
                 Type
@@ -502,7 +509,7 @@ export function MoneyView() {
 
           <section className="rounded-2xl bg-card p-4 shadow-card">
             <h2 className="font-display text-xl text-ink">Recent transactions</h2>
-            {summary.recent.length ? (
+            {summary?.recent?.length ? (
               <ul className="mt-3 divide-y divide-lavender-soft/80 text-sm">
                 {summary.recent.map((tx) => (
                   <li key={tx.id} className="flex items-center justify-between gap-3 py-2.5">
@@ -539,7 +546,7 @@ export function MoneyView() {
             )}
           </section>
         </>
-      ) : null}
+      )}
 
       {ok ? (
         <p className="text-sm font-medium text-leaf" role="status">
