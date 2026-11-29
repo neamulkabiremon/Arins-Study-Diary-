@@ -644,11 +644,12 @@ export function DiaryProvider({
     };
   }, [demoMode, hydrated, refreshLive]);
 
-  // Presence heartbeat while visible
+  // Presence heartbeat while visible (never surface network errors)
   useEffect(() => {
     if (demoMode || !hydrated || !hasApiBaseUrl() || !isLoggedIn()) return;
     const beat = () => {
-      if (document.visibilityState === "visible") void apiPresence();
+      if (document.visibilityState !== "visible") return;
+      void apiPresence().catch(() => undefined);
     };
     beat();
     const id = window.setInterval(beat, 60_000);

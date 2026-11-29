@@ -29,15 +29,19 @@ export function AppShell({
         <NavProgress />
         <OfflineBanner />
         <div
-          className="pointer-events-none absolute right-0 top-0 z-0 opacity-80"
+          className="pointer-events-none absolute inset-x-0 top-0 h-64 bg-[radial-gradient(ellipse_at_top,_rgba(139,107,181,0.16),_transparent_60%)]"
+          aria-hidden
+        />
+        <div
+          className="pointer-events-none absolute right-0 top-0 z-0 opacity-90"
           aria-hidden
         >
-          <LeafCorner className="h-28 w-28 sm:h-36 sm:w-36" />
+          <LeafCorner className="h-32 w-32 sm:h-40 sm:w-40" />
         </div>
         <main
           id="main-content"
           tabIndex={-1}
-          className="relative z-10 mx-auto w-full min-w-0 max-w-6xl px-4 py-8 sm:px-7"
+          className="relative z-10 mx-auto w-full min-w-0 max-w-6xl px-4 py-6 sm:px-7 sm:py-10"
         >
           <PageTransition>{children}</PageTransition>
         </main>

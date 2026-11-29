@@ -463,11 +463,15 @@ export async function apiFulfillReward(claimId: string, photoFileId?: string) {
 }
 
 export async function apiPresence() {
-  const res = await fetch(`${apiBase()}/presence`, {
-    method: "POST",
-    headers: { ...authHeader() },
-  });
-  if (!res.ok) return;
+  try {
+    const res = await fetch(`${apiBase()}/presence`, {
+      method: "POST",
+      headers: { ...authHeader() },
+    });
+    if (!res.ok) return;
+  } catch {
+    /* offline / cold API — heartbeat must never crash the UI */
+  }
 }
 
 export async function apiSetMood(mood: import("@/lib/types").MoodKind) {

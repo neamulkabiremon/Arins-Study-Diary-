@@ -203,9 +203,9 @@ export function AccountMenu() {
         <div
           role="dialog"
           aria-label="Account"
-          className="animate-menu-pop absolute right-0 top-[calc(100%+10px)] z-50 w-[min(20rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-lavender-soft bg-ink text-white shadow-soft"
+          className="animate-menu-pop absolute right-0 top-[calc(100%+10px)] z-50 flex max-h-[min(36rem,calc(100dvh-4.5rem))] w-[min(20rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-lavender-soft bg-ink text-white shadow-soft"
         >
-          <div className="border-b border-white/10 px-4 py-3">
+          <div className="shrink-0 border-b border-white/10 px-4 py-3">
             <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/55">
               Study Diary account
             </p>
@@ -221,7 +221,7 @@ export function AccountMenu() {
                   <img
                     src={avatar}
                     alt=""
-                    className="h-full w-full object-cover"
+                    className="absolute inset-0 h-full w-full max-w-none object-cover"
                   />
                 ) : (
                   <span className="flex h-full w-full items-center justify-center bg-lavender text-base font-bold">
@@ -241,108 +241,113 @@ export function AccountMenu() {
             </div>
           </div>
 
-          <div className="px-4 py-3">
-            <div className="flex items-center justify-between rounded-xl bg-white/8 px-3 py-2.5">
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-white/50">
-                  Points balance
-                </p>
-                <p className="mt-0.5 font-display text-2xl text-gold-soft">
-                  {balance}
-                  <span className="ml-1 text-sm font-sans font-semibold text-white/60">
-                    pts
-                  </span>
-                </p>
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+            <div className="px-4 py-3">
+              <div className="flex items-center justify-between rounded-xl bg-white/8 px-3 py-2.5">
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-white/50">
+                    Points balance
+                  </p>
+                  <p className="mt-0.5 font-display text-2xl text-gold-soft">
+                    {balance}
+                    <span className="ml-1 text-sm font-sans font-semibold text-white/60">
+                      pts
+                    </span>
+                  </p>
+                </div>
+                <Link
+                  href="/rewards"
+                  onClick={() => setOpen(false)}
+                  className="rounded-full bg-lavender px-3 py-2 text-xs font-bold text-white transition hover:bg-lavender-deep"
+                >
+                  Rewards
+                </Link>
               </div>
-              <Link
-                href="/rewards"
-                onClick={() => setOpen(false)}
-                className="rounded-full bg-lavender px-3 py-2 text-xs font-bold text-white transition hover:bg-lavender-deep"
-              >
-                Rewards
-              </Link>
+              <p className="mt-2 text-[11px] leading-relaxed text-white/45">
+                Earned {weekly.wallet.earned} · spent {weekly.wallet.spent} ·
+                synced on every device
+              </p>
             </div>
-            <p className="mt-2 text-[11px] leading-relaxed text-white/45">
-              Earned {weekly.wallet.earned} · spent {weekly.wallet.spent} ·
-              synced on every device
-            </p>
+
+            <div className="flex flex-col gap-0.5 border-t border-white/10 px-2 py-2">
+              <p className="px-3 pt-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-white/40">
+                More
+              </p>
+              <Link
+                href="/review"
+                onClick={() => setOpen(false)}
+                className="min-h-11 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-white/90 transition hover:bg-white/10"
+              >
+                Weekly review
+              </Link>
+              <Link
+                href="/life"
+                onClick={() => setOpen(false)}
+                className="min-h-11 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-white/90 transition hover:bg-white/10"
+              >
+                Habits & goals
+              </Link>
+              {(user?.features?.money ?? true) ? (
+                <Link
+                  href="/money"
+                  onClick={() => setOpen(false)}
+                  className="min-h-11 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-gold-soft transition hover:bg-white/10"
+                >
+                  Money tracker
+                </Link>
+              ) : null}
+              {user?.role === "emon" ? (
+                <Link
+                  href="/emon"
+                  onClick={() => setOpen(false)}
+                  className="min-h-11 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-gold-soft transition hover:bg-white/10"
+                >
+                  Admin portal
+                </Link>
+              ) : null}
+              <button
+                type="button"
+                className="min-h-11 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-white/90 transition hover:bg-white/10"
+                onClick={() => fileRef.current?.click()}
+              >
+                {avatar ? "Change profile photo" : "Set profile photo"}
+              </button>
+              {avatar ? (
+                <button
+                  type="button"
+                  className="min-h-11 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-white/70 transition hover:bg-white/10"
+                  onClick={() => void onRemovePhoto()}
+                >
+                  Remove photo
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className="min-h-11 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-white/90 transition hover:bg-white/10"
+                onClick={() => {
+                  void (async () => {
+                    if (notifyOn) {
+                      disableNotificationOptIn();
+                      setNotifyOn(false);
+                    } else {
+                      const ok = await requestNotificationOptIn();
+                      setNotifyOn(ok);
+                    }
+                  })();
+                }}
+              >
+                {notifyOn
+                  ? "Browser reminders · on"
+                  : "Enable browser reminders"}
+              </button>
+            </div>
           </div>
 
-          <div className="flex flex-col gap-0.5 border-t border-white/10 px-2 py-2">
-            <p className="px-3 pt-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-white/40">
-              More
-            </p>
-            <Link
-              href="/review"
-              onClick={() => setOpen(false)}
-              className="min-h-11 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-white/90 transition hover:bg-white/10"
-            >
-              Weekly review
-            </Link>
-            <Link
-              href="/life"
-              onClick={() => setOpen(false)}
-              className="min-h-11 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-white/90 transition hover:bg-white/10"
-            >
-              Habits & goals
-            </Link>
-            {(user?.features?.money ?? true) ? (
-              <Link
-                href="/money"
-                onClick={() => setOpen(false)}
-                className="min-h-11 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-gold-soft transition hover:bg-white/10"
-              >
-                Money tracker
-              </Link>
-            ) : null}
-            {user?.role === "emon" ? (
-              <Link
-                href="/emon"
-                onClick={() => setOpen(false)}
-                className="min-h-11 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-gold-soft transition hover:bg-white/10"
-              >
-                Admin portal
-              </Link>
-            ) : null}
-            <button
-              type="button"
-              className="min-h-11 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-white/90 transition hover:bg-white/10"
-              onClick={() => fileRef.current?.click()}
-            >
-              {avatar ? "Change profile photo" : "Set profile photo"}
-            </button>
-            {avatar ? (
+          {!isDemoMode() ? (
+            <div className="shrink-0 border-t border-white/10 bg-ink px-2 py-2">
               <button
                 type="button"
-                className="min-h-11 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-white/70 transition hover:bg-white/10"
-                onClick={() => void onRemovePhoto()}
-              >
-                Remove photo
-              </button>
-            ) : null}
-            <button
-              type="button"
-              className="min-h-11 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-white/90 transition hover:bg-white/10"
-              onClick={() => {
-                void (async () => {
-                  if (notifyOn) {
-                    disableNotificationOptIn();
-                    setNotifyOn(false);
-                  } else {
-                    const ok = await requestNotificationOptIn();
-                    setNotifyOn(ok);
-                  }
-                })();
-              }}
-            >
-              {notifyOn
-                ? "Browser reminders · on"
-                : "Enable browser reminders"}
-            </button>
-            {!isDemoMode() ? (
-              <button
-                type="button"
-                className="min-h-11 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-blush transition hover:bg-white/10"
+                className="min-h-11 w-full rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-blush transition hover:bg-white/10"
                 onClick={() => {
                   clearSession();
                   setOpen(false);
@@ -351,8 +356,8 @@ export function AccountMenu() {
               >
                 Sign out
               </button>
-            ) : null}
-          </div>
+            </div>
+          ) : null}
         </div>
       ) : null}
 
