@@ -167,8 +167,9 @@ Rules:
 - ${arin ? "PRIMARY LANGUAGE: Bangla for subject + banglaLine + buttonLabel. hook/cta can be Bangla or short Banglish." : "English primary; optional one Bangla line."}
 - Put the person's first name in the subject when it fits.
 - Keep it SHORT like Duolingo: one emotional punch, not essays.
-- Return ONLY JSON: {"subject","greeting","hook","cta","banglaLine","buttonLabel"}
-- subject ≤ 60 chars. hook ≤ 140 chars. cta ≤ 100 chars.
+- Return ONLY compact JSON: {"subject","greeting","hook","cta","banglaLine","buttonLabel"}
+- Limits: subject ≤ 55, greeting ≤ 40, hook ≤ 110, cta ≤ 90, banglaLine ≤ 70, buttonLabel ≤ 28.
+- Keep every field short so JSON never truncates.
 - No markdown fences. No extra keys.`;
 
     const facts = [
@@ -205,8 +206,8 @@ Rules:
         accept: "application/json",
         body: JSON.stringify({
           anthropic_version: "bedrock-2023-05-31",
-          max_tokens: 360,
-          temperature: 0.9,
+          max_tokens: 500,
+          temperature: 0.95,
           system,
           messages: [{ role: "user", content: userPrompt }],
         }),
