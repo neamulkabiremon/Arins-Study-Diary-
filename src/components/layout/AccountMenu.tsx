@@ -32,7 +32,7 @@ function initials(name: string, email: string) {
 
 export function AccountMenu() {
   const router = useRouter();
-  const { weekly, demoMode } = useDiary();
+  const { weekly, demoMode, walletReady } = useDiary();
   const [open, setOpen] = useState(false);
   const [user, setUser] = useState<SessionUser | null>(null);
   const [avatar, setAvatar] = useState<string | null>(null);
@@ -101,6 +101,7 @@ export function AccountMenu() {
     user?.email ||
     (demoMode ? "demo@arins-diary.local" : "Sign in to sync");
   const balance = weekly.wallet.balance;
+  const balanceLabel = walletReady ? `${balance} pts` : "… pts";
 
   async function saveCroppedAvatar(dataUrl: string) {
     setCropFile(null);
@@ -170,7 +171,7 @@ export function AccountMenu() {
         aria-label="Account menu"
       >
         <span className="hidden rounded-full bg-lavender-soft/90 px-3 py-1.5 text-xs font-bold text-lavender-deep sm:inline">
-          {balance} pts
+          {balanceLabel}
         </span>
         <span
           className={[

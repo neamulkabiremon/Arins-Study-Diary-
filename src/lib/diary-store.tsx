@@ -143,6 +143,28 @@ function weekFromApi(weekRes: {
 }
 
 const STORAGE_KEY = "arin-study-diary-demo-v2";
+const WALLET_CACHE_KEY = "arin-study-diary-wallet-v1";
+
+function readWalletCache(): WeeklyRewardProgress["wallet"] | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = sessionStorage.getItem(WALLET_CACHE_KEY);
+    if (!raw) return null;
+    const w = JSON.parse(raw) as WeeklyRewardProgress["wallet"];
+    if (typeof w?.balance !== "number") return null;
+    return w;
+  } catch {
+    return null;
+  }
+}
+
+function writeWalletCache(wallet: WeeklyRewardProgress["wallet"]) {
+  try {
+    sessionStorage.setItem(WALLET_CACHE_KEY, JSON.stringify(wallet));
+  } catch {
+    /* ignore */
+  }
+}
 
 interface DiaryContextValue {
   demoMode: boolean;
@@ -167,6 +189,10 @@ interface DiaryContextValue {
   tick: number;
   /** False until the first /plans/today attempt finishes. */
   hydrated: boolean;
+  /** False until /rewards/week succeeds at least once this session. */
+  walletReady: boolean;
+  /** False until notes fetch settles (avoids partner-note flicker). */
+  notesReady: boolean;
   /** Prefer setTaskCompleted so iPad double-taps don't flip back. */
   setTaskCompleted: (taskId: string, completed: boolean) => void;
   toggleTask: (taskId: string) => void;
@@ -237,9 +263,12 @@ export function DiaryProvider({
   const [confirmedTomorrow, setConfirmedTomorrow] = useState<DailyPlan | null>(
     null,
   );
-  const [weekly, setWeekly] = useState<WeeklyRewardProgress>(() =>
-    demoMode ? createDemoWeekly() : createEmptyWeekly(),
-  );
+  const [weekly, setWeekly] = useState<WeeklyRewardProgress>(() => {
+    if (demoMode) return createDemoWeekly();
+    const empty = createEmptyWeekly();
+    const cached = readWalletCache();
+    return cached ? { ...empty, wallet: cached } : empty;
+  });
   const [notes, setNotes] = useState<EncouragementNote[]>(() =>
     demoMode ? createDemoNotes() : [],
   );
@@ -251,6 +280,10 @@ export function DiaryProvider({
     import("@/lib/types").MoodKind | null
   >(null);
   const [hydrated, setHydrated] = useState(false);
+  const [walletReady, setWalletReady] = useState(
+    () => demoMode || Boolean(readWalletCache()),
+  );
+  const [notesReady, setNotesReady] = useState(demoMode);
 
   // Recompute when `tick` bumps (midnight rollover while the app stays open)
   const todayDate = dhakaDateString();
@@ -329,7 +362,10 @@ export function DiaryProvider({
           setDraftTasks(planTasksToDrafts(tomorrowBare));
         }
         if (weekRes) {
-          setWeekly(weekFromApi(weekRes));
+          const nextWeek = weekFromApi(weekRes);
+          setWeekly(nextWeek);
+          writeWalletCache(nextWeek.wallet);
+          setWalletReady(true);
           setStreak(todayRes.streak ?? weekRes.streak ?? 0);
           if (weekRes.claim) setClaims([weekRes.claim]);
         } else {
@@ -337,13 +373,17 @@ export function DiaryProvider({
           void apiGetWeekProgress()
             .then((week) => {
               if (cancelled) return;
-              setWeekly(weekFromApi(week));
+              const nextWeek = weekFromApi(week);
+              setWeekly(nextWeek);
+              writeWalletCache(nextWeek.wallet);
+              setWalletReady(true);
               setStreak((s) => todayRes.streak ?? week.streak ?? s);
               if (week.claim) setClaims([week.claim]);
             })
             .catch(() => undefined);
         }
         if (notesRes?.notes) setNotes(notesRes.notes);
+        setNotesReady(true);
 
         // Photos are optional enrichment — never block the checklist on them.
         const tomorrow = await withPhotoUrl(tomorrowBare);
@@ -361,6 +401,7 @@ export function DiaryProvider({
           "[diary] hydrate failed:",
           err instanceof Error ? err.message : err,
         );
+        if (!cancelled) setNotesReady(true);
       } finally {
         if (!cancelled) setHydrated(true);
       }
@@ -527,12 +568,18 @@ export function DiaryProvider({
         setDraftTasks(planTasksToDrafts(tomorrowBare));
       }
       if (weekRes) {
-        setWeekly(weekFromApi(weekRes));
+        const nextWeek = weekFromApi(weekRes);
+        setWeekly(nextWeek);
+        writeWalletCache(nextWeek.wallet);
+        setWalletReady(true);
         setStreak(todayRes.streak ?? weekRes.streak ?? 0);
       } else {
         void apiGetWeekProgress()
           .then((week) => {
-            setWeekly(weekFromApi(week));
+            const nextWeek = weekFromApi(week);
+            setWeekly(nextWeek);
+            writeWalletCache(nextWeek.wallet);
+            setWalletReady(true);
             setStreak((s) => todayRes.streak ?? week.streak ?? s);
           })
           .catch(() => undefined);
@@ -630,6 +677,8 @@ export function DiaryProvider({
         void apiToggleTask(taskId, completed)
           .then(async (res) => {
             if (res.wallet) {
+              writeWalletCache(res.wallet);
+              setWalletReady(true);
               setWeekly((w) => ({
                 ...w,
                 wallet: res.wallet!,
@@ -640,7 +689,10 @@ export function DiaryProvider({
               }));
             }
             const week = await apiGetWeekProgress();
-            setWeekly(weekFromApi(week));
+            const nextWeek = weekFromApi(week);
+            writeWalletCache(nextWeek.wallet);
+            setWalletReady(true);
+            setWeekly(nextWeek);
           })
           .catch(() => {
             void refreshLive();
@@ -743,7 +795,10 @@ export function DiaryProvider({
     if (demoMode || !hasApiBaseUrl() || !isLoggedIn()) return;
     try {
       const week = await apiGetWeekProgress();
-      setWeekly(weekFromApi(week));
+      const nextWeek = weekFromApi(week);
+      writeWalletCache(nextWeek.wallet);
+      setWalletReady(true);
+      setWeekly(nextWeek);
       if (week.recentClaims) {
         setClaims(
           week.recentClaims.map((c) => ({
@@ -893,6 +948,8 @@ export function DiaryProvider({
     claims,
     tick,
     hydrated,
+    walletReady,
+    notesReady,
     setTaskCompleted,
     toggleTask,
     refreshLive,

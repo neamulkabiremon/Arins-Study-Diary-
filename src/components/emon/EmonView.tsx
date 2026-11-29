@@ -227,14 +227,30 @@ function ClaimRow({
   );
 }
 
+const ADMIN_CACHE_KEY = "arin-emon-dashboard-v1";
+
+function readAdminCache(): Awaited<
+  ReturnType<typeof apiGetEmonDashboard>
+> | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = sessionStorage.getItem(ADMIN_CACHE_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw) as Awaited<ReturnType<typeof apiGetEmonDashboard>>;
+  } catch {
+    return null;
+  }
+}
+
 export function EmonView() {
   const router = useRouter();
   const session = getSessionUser();
   const { demoMode, addNote, fulfillClaim, refreshLive } = useDiary();
   const [data, setData] = useState<Awaited<
     ReturnType<typeof apiGetEmonDashboard>
-  > | null>(null);
-  const [loading, setLoading] = useState(true);
+  > | null>(() => readAdminCache());
+  const [loading, setLoading] = useState(() => !readAdminCache());
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [noteBody, setNoteBody] = useState("");
@@ -248,9 +264,15 @@ export function EmonView() {
       setLoading(false);
       return;
     }
+    setRefreshing(true);
     try {
       const next = await apiGetEmonDashboard();
       setData(next);
+      try {
+        sessionStorage.setItem(ADMIN_CACHE_KEY, JSON.stringify(next));
+      } catch {
+        /* ignore */
+      }
       setError(null);
     } catch (err) {
       setError(
@@ -258,6 +280,7 @@ export function EmonView() {
       );
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, [demoMode]);
 
@@ -375,9 +398,9 @@ export function EmonView() {
           variant="secondary"
           className="!py-2.5 text-xs"
           onClick={() => void load()}
-          disabled={loading}
+          disabled={loading || refreshing}
         >
-          Refresh
+          {refreshing ? "Refreshing…" : "Refresh"}
         </Button>
       </header>
 
@@ -388,7 +411,14 @@ export function EmonView() {
       ) : null}
 
       {loading && !data ? (
-        <p className="text-sm text-ink-muted">Loading dashboard…</p>
+        <section className="grid gap-4 sm:grid-cols-2" aria-busy="true">
+          {[0, 1].map((i) => (
+            <div
+              key={i}
+              className="h-44 animate-pulse rounded-2xl bg-lavender-soft/50"
+            />
+          ))}
+        </section>
       ) : null}
 
       <section className="grid gap-4 sm:grid-cols-2">

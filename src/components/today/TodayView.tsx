@@ -38,6 +38,8 @@ export function TodayView() {
     setMood,
     weekly,
     hydrated,
+    walletReady,
+    notesReady,
   } = useDiary();
   const confirmedTomorrow = tomorrowDraft.confirmedPlan;
   const notebookPhoto =
@@ -122,7 +124,7 @@ export function TodayView() {
             </p>
           ) : null}
           <p className="rounded-full bg-lavender-soft/80 px-3 py-1.5 text-xs font-bold text-lavender-deep">
-            {walletPts} pts
+            {walletReady ? `${walletPts} pts` : "… pts"}
           </p>
           {todayPlan ? (
             <p className="text-[10px] font-semibold text-ink-muted">
@@ -143,7 +145,7 @@ export function TodayView() {
         todayHasProgress={doneCount > 0}
       />
 
-      {partnerNote ? (
+      {notesReady && partnerNote ? (
         <PartnerNoteCard note={partnerNote} myRole={role} compact />
       ) : null}
 
@@ -187,6 +189,7 @@ export function TodayView() {
               tasks={todayPlan.tasks}
               firstName={firstName}
               role={role}
+              onSetCompleted={setTaskCompleted}
             />
             <FrogCard
               task={frog}

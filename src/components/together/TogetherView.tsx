@@ -66,7 +66,7 @@ function TogetherInner() {
   const tab: Tab =
     rawTab === "notes" ? "notes" : rawTab === "memories" ? "memories" : "tasks";
   const me = getSessionUser();
-  const { weekly, notes } = useDiary();
+  const { weekly, notes, walletReady } = useDiary();
   const [data, setData] = useState<PartnerPayload | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -178,7 +178,7 @@ function TogetherInner() {
           <div className="ml-1 min-w-0">
             <p className="text-xs font-semibold text-ink-muted">Your banks</p>
             <p className="truncate text-sm font-bold text-lavender-deep">
-              You {weekly.wallet.balance} · {partnerName}{" "}
+              You {walletReady ? weekly.wallet.balance : "…"} · {partnerName}{" "}
               {data?.wallet.balance ?? "—"}
             </p>
           </div>

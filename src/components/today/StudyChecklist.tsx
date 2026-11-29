@@ -2,6 +2,7 @@
 
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Tag } from "@/components/ui/Tag";
+import { dedupeTasksForDisplay } from "@/lib/task-dedupe";
 import { sortTasksByStartTime } from "@/lib/task-time";
 import type { StudyTask } from "@/lib/types";
 
@@ -12,7 +13,7 @@ export function StudyChecklist({
   tasks: StudyTask[];
   onSetCompleted: (id: string, completed: boolean) => void;
 }) {
-  const ordered = sortTasksByStartTime(tasks);
+  const ordered = sortTasksByStartTime(dedupeTasksForDisplay(tasks));
 
   if (ordered.length === 0) {
     return (
