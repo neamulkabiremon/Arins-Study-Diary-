@@ -94,6 +94,7 @@ function mapTx(tx: {
 export async function handleMoneySummary(event: APIGatewayProxyEventV2) {
   await requireRole(event, "emon");
   const query = moneySummaryQuerySchema.parse(getQuery(event));
+  await assertMoneyEnabled(query.person);
   const txCol = await moneyTransactions();
   const budgetCol = await moneyBudgets();
 
@@ -151,6 +152,7 @@ export async function handleMoneySummary(event: APIGatewayProxyEventV2) {
 export async function handleMoneyList(event: APIGatewayProxyEventV2) {
   await requireRole(event, "emon");
   const query = moneyListQuerySchema.parse(getQuery(event));
+  await assertMoneyEnabled(query.person);
   const txCol = await moneyTransactions();
   const txs = await txCol
     .find({ person: query.person, monthKey: query.month })
@@ -199,6 +201,9 @@ export async function handleMoneyUpdate(
     return json(400, { error: "Invalid transaction id." }, event);
   }
   const body = moneyTransactionUpdateSchema.parse(parseJsonBody(event));
+  if (body.person) {
+    await assertMoneyEnabled(body.person);
+  }
   const set: Record<string, unknown> = {
     updatedAt: new Date(),
   };
@@ -219,6 +224,7 @@ export async function handleMoneyUpdate(
   await col.updateOne({ _id }, { $set: set });
   const updated = await col.findOne({ _id });
   if (!updated) return json(404, { error: "Transaction not found." }, event);
+  await assertMoneyEnabled(updated.person);
   return json(200, { transaction: mapTx(updated) }, event);
 }
 
@@ -234,6 +240,8 @@ export async function handleMoneyDelete(
     return json(400, { error: "Invalid transaction id." }, event);
   }
   const col = await moneyTransactions();
+  const existing = await col.findOne({ _id });
+  if (existing) await assertMoneyEnabled(existing.person);
   const r = await col.deleteOne({ _id });
   if (!r.deletedCount) return json(404, { error: "Transaction not found." }, event);
   return json(200, { ok: true }, event);
@@ -242,6 +250,7 @@ export async function handleMoneyDelete(
 export async function handleMoneyBudgetsSet(event: APIGatewayProxyEventV2) {
   const user = await requireRole(event, "emon");
   const body = moneyBudgetsSetSchema.parse(parseJsonBody(event));
+  await assertMoneyEnabled(body.person);
   const col = await moneyBudgets();
   const now = new Date();
 
@@ -420,6 +429,7 @@ export async function handleMoneyExtract(event: APIGatewayProxyEventV2) {
 export async function handleMoneyAdvice(event: APIGatewayProxyEventV2) {
   await requireRole(event, "emon");
   const body = moneyAdviceBodySchema.parse(parseJsonBody(event));
+  await assertMoneyEnabled(body.person);
   const txCol = await moneyTransactions();
   const budgetCol = await moneyBudgets();
   const txs = await txCol
