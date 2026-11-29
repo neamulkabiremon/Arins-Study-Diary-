@@ -100,19 +100,19 @@ export function MemoriesGallery({
           No notebook photos this month yet.
         </p>
       ) : (
-        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <ul className="grid min-w-0 grid-cols-2 gap-3 sm:grid-cols-3">
           {items.map((it) => (
-            <li key={it.photoFileId}>
+            <li key={it.photoFileId} className="min-w-0">
               <button
                 type="button"
                 onClick={() => setActive(it.photoFileId)}
-                className="w-full overflow-hidden rounded-2xl bg-card text-left shadow-card ring-1 ring-lavender-soft"
+                className="w-full max-w-full overflow-hidden rounded-2xl bg-card text-left shadow-card ring-1 ring-lavender-soft"
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={thumbs[it.photoFileId] || undefined}
                   alt=""
-                  className="aspect-[3/4] w-full bg-ivory-deep object-cover"
+                  className="aspect-[3/4] h-auto w-full max-w-full bg-ivory-deep object-cover"
                 />
                 <div className="px-2.5 py-2">
                   <p className="text-xs font-semibold text-ink">

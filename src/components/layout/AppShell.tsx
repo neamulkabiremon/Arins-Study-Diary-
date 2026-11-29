@@ -22,7 +22,7 @@ export function AppShell({
 
   if (isLogin) {
     return (
-      <div className="relative min-h-dvh">
+      <div className="relative min-h-dvh max-w-full overflow-x-clip">
         <a href="#main-content" className="skip-link">
           Skip to content
         </a>
@@ -37,7 +37,7 @@ export function AppShell({
         <main
           id="main-content"
           tabIndex={-1}
-          className="relative z-10 mx-auto w-full max-w-6xl px-4 py-8 sm:px-7"
+          className="relative z-10 mx-auto w-full min-w-0 max-w-6xl px-4 py-8 sm:px-7"
         >
           <PageTransition>{children}</PageTransition>
         </main>
@@ -46,7 +46,7 @@ export function AppShell({
   }
 
   return (
-    <div className="relative min-h-dvh lg:flex">
+    <div className="relative min-h-dvh max-w-full overflow-x-clip lg:flex">
       <a href="#main-content" className="skip-link">
         Skip to content
       </a>
@@ -58,7 +58,7 @@ export function AppShell({
         <LeafCorner className="h-28 w-28 sm:h-36 sm:w-36" />
       </div>
       <Sidebar />
-      <div className="relative z-10 flex min-w-0 flex-1 flex-col">
+      <div className="relative z-10 flex min-w-0 max-w-full flex-1 flex-col">
         <OfflineBanner />
         {demoBanner ? (
           <div
@@ -70,14 +70,14 @@ export function AppShell({
         ) : null}
         <header className="sticky top-0 z-40 border-b border-lavender-soft/40 bg-ivory/85 px-4 py-2.5 backdrop-blur-md sm:px-7">
           <div className="mx-auto flex max-w-6xl items-center justify-between gap-2">
-            <div className="flex items-center gap-2 lg:invisible">
+            <div className="flex min-w-0 items-center gap-2 lg:invisible">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src="/pip-mark.svg"
                 alt=""
                 width={28}
                 height={28}
-                className="h-7 w-7 rounded-lg"
+                className="h-7 w-7 shrink-0 rounded-lg"
               />
               <p className="font-display text-base text-lavender-deep lg:text-lg">
                 Study Diary
@@ -89,7 +89,7 @@ export function AppShell({
         <main
           id="main-content"
           tabIndex={-1}
-          className="mx-auto w-full max-w-6xl flex-1 px-4 pb-28 pt-5 sm:px-7 sm:pt-7 lg:pb-12"
+          className="mx-auto w-full min-w-0 max-w-6xl flex-1 px-4 pb-28 pt-5 sm:px-7 sm:pt-7 lg:pb-12"
         >
           <PageTransition>{children}</PageTransition>
         </main>

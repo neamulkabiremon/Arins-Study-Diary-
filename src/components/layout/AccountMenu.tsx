@@ -186,7 +186,11 @@ export function AccountMenu() {
         >
           {avatar ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={avatar} alt="" className="h-full w-full object-cover" />
+            <img
+              src={avatar}
+              alt=""
+              className="absolute inset-0 h-full w-full max-w-none object-cover"
+            />
           ) : (
             <span className="flex h-full w-full items-center justify-center bg-gradient-to-br from-lavender to-lavender-deep text-sm font-bold text-white">
               {initials(displayName, email)}

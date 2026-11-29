@@ -62,7 +62,7 @@ export function QuickAddTask() {
           </button>
         </div>
 
-        <div className="flex gap-2">
+        <div className="flex min-w-0 gap-2">
           {showTime ? (
             <input
               type="text"
@@ -70,7 +70,7 @@ export function QuickAddTask() {
               placeholder="9:00–10:00"
               value={startTime}
               onChange={(e) => setStartTime(e.target.value)}
-              className="w-[7.5rem] shrink-0 rounded-2xl border border-lavender-soft/90 bg-white/80 px-3 py-2.5 text-sm text-ink outline-none placeholder:text-ink-muted/55 focus:border-lavender"
+              className="w-[7.5rem] shrink-0 rounded-2xl border border-lavender-soft/90 bg-white/80 px-3 py-2.5 text-base text-ink outline-none placeholder:text-ink-muted/55 focus:border-lavender sm:text-sm"
               aria-label="Optional time block"
             />
           ) : null}
@@ -80,7 +80,7 @@ export function QuickAddTask() {
             placeholder="Add a task…"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            className="min-w-0 flex-1 rounded-2xl border border-lavender-soft/90 bg-white/80 px-3.5 py-2.5 text-sm text-ink outline-none placeholder:text-ink-muted/55 focus:border-lavender"
+            className="min-w-0 flex-1 rounded-2xl border border-lavender-soft/90 bg-white/80 px-3.5 py-2.5 text-base text-ink outline-none placeholder:text-ink-muted/55 focus:border-lavender sm:text-sm"
           />
           <Button
             type="submit"

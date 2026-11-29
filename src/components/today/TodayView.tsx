@@ -195,10 +195,10 @@ export function TodayView() {
           </Link>
         </div>
       ) : (
-        <div className="grid gap-4 lg:grid-cols-[1.15fr_0.85fr] lg:items-start lg:gap-6">
-          <div className="space-y-3.5">
+        <div className="grid min-w-0 gap-4 lg:grid-cols-[1.15fr_0.85fr] lg:items-start lg:gap-6">
+          <div className="min-w-0 space-y-3.5">
             {/* Only NextUp sticks — full Frog was covering Quick Add on scroll */}
-            <div className="sticky top-[3.35rem] z-20 -mx-1 rounded-[1.25rem] bg-ivory/92 px-1 py-2 backdrop-blur-md lg:static lg:z-auto lg:mx-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
+            <div className="sticky top-[3.35rem] z-20 -mx-1 min-w-0 rounded-[1.25rem] bg-ivory/92 px-1 py-2 backdrop-blur-md lg:static lg:z-auto lg:mx-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
               <NextUpCard
                 tasks={todayPlan.tasks}
                 firstName={firstName}
@@ -212,7 +212,7 @@ export function TodayView() {
               moodHint={frogEmptyHint}
             />
 
-            <div className="grid gap-2.5 sm:grid-cols-2 sm:items-start">
+            <div className="grid min-w-0 gap-2.5 sm:grid-cols-2 sm:items-start">
               <StreakWeek
                 streak={streak}
                 todayDate={todayDate}
@@ -231,7 +231,7 @@ export function TodayView() {
             <QuickAddTask />
           </div>
 
-          <div className="space-y-3.5">
+          <div className="min-w-0 space-y-3.5">
             <PlanProgress score={score} />
             <HandwrittenPlanCard photoUrl={notebookPhoto} demo={demoMode} />
             {confirmedTomorrow ? (

@@ -53,7 +53,7 @@ export function Checkbox({
           ) : null}
         </span>
       </span>
-      <span className="pt-0.5 text-[15px] leading-snug text-ink sm:text-base">
+      <span className="min-w-0 flex-1 break-words pt-0.5 text-[15px] leading-snug text-ink sm:text-base">
         {label}
       </span>
     </label>

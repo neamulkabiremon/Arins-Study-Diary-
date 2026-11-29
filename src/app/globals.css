@@ -30,12 +30,22 @@
     color: var(--color-ink);
     background: var(--color-ivory);
     font-family: var(--font-body);
+    width: 100%;
+    max-width: 100%;
+    /* hidden first for older iOS WebKit; clip preferred where supported */
+    overflow-x: hidden;
+    overflow-x: clip;
     -webkit-tap-highlight-color: transparent;
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
   }
 
   body {
+    width: 100%;
+    max-width: 100%;
+    position: relative;
+    overflow-x: hidden;
+    overflow-x: clip;
     min-height: 100dvh;
     min-height: 100svh;
     overscroll-behavior-y: contain;
@@ -45,6 +55,14 @@
       radial-gradient(ellipse 55% 40% at 0% 100%, rgba(106, 143, 90, 0.08), transparent 50%),
       radial-gradient(ellipse 40% 30% at 70% 80%, rgba(248, 233, 188, 0.35), transparent 45%),
       var(--color-ivory);
+  }
+
+  /* Prevent huge intrinsic photo/SVG widths from blowing past the viewport */
+  img,
+  svg,
+  video {
+    max-width: 100%;
+    height: auto;
   }
 
   h1,
