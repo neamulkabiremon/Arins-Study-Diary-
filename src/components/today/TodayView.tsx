@@ -46,8 +46,9 @@ export function TodayView() {
     clearSyncError,
   } = useDiary();
   const confirmedTomorrow = tomorrowDraft.confirmedPlan;
-  const notebookPhoto =
-    todayPlan?.photoUrl ?? confirmedTomorrow?.photoUrl ?? null;
+  // Only today's notebook — never borrow tomorrow's photo (that mixed Dec 1
+  // handwriting with Monday's checklist and looked like the "wrong day").
+  const notebookPhoto = todayPlan?.photoUrl ?? null;
   const session = getSessionUser();
   const role = session?.role ?? "arin";
   const firstName =

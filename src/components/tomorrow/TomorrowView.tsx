@@ -123,9 +123,11 @@ export function TomorrowView() {
     demoMode,
   } = useDiary();
   const [planTarget, setPlanTarget] = useState<PlanTarget>("tomorrow");
+  const [alsoApplyToToday, setAlsoApplyToToday] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const fileRef = useRef<File | null>(null);
+  const autoTargeted = useRef(false);
   const [photoPath, setPhotoPath] = useState<string | null>(
     tomorrowDraft.confirmedPlan?.photoPath ?? null,
   );
@@ -136,6 +138,7 @@ export function TomorrowView() {
   const [status, setStatus] = useState<string | null>(null);
   const [signedIn, setSignedIn] = useState(false);
   const targetDate = planTarget === "today" ? todayDate : tomorrowDate;
+  const todayHasPlan = Boolean(todayPlan?.confirmed);
 
   useEffect(() => {
     setSignedIn(isLoggedIn());
@@ -144,6 +147,18 @@ export function TomorrowView() {
   useEffect(() => {
     fileRef.current = file;
   }, [file]);
+
+  // Mid-day re-plan: if Today already has a checklist, default to Update today
+  // so a new notebook doesn't silently land on tomorrow (leaving Today on the old day).
+  useEffect(() => {
+    if (autoTargeted.current) return;
+    if (!todayPlan) return;
+    autoTargeted.current = true;
+    if (todayPlan.confirmed) {
+      setPlanTarget("today");
+      setAlsoApplyToToday(false);
+    }
+  }, [todayPlan]);
 
   useEffect(() => {
     if (tomorrowDraft.confirmedPlan) {
@@ -353,14 +368,23 @@ export function TomorrowView() {
         uncertain: t.uncertain,
       }));
 
-      if (useLiveApi) {
-        await apiConfirmPlan({
-          planDate: targetDate,
-          photoPath: photoPath ?? undefined,
-          tasks: taskPayload,
-        });
+      const dates = new Set<string>([targetDate]);
+      if (planTarget === "tomorrow" && alsoApplyToToday) {
+        dates.add(todayDate);
       }
-      confirmPlanForDate(targetDate, photoPath);
+
+      if (useLiveApi) {
+        for (const d of dates) {
+          await apiConfirmPlan({
+            planDate: d,
+            photoPath: photoPath ?? undefined,
+            tasks: taskPayload,
+          });
+        }
+      }
+      for (const d of dates) {
+        confirmPlanForDate(d, photoPath);
+      }
       setJustConfirmed(true);
       setStatus(null);
     } catch (err) {
@@ -405,6 +429,7 @@ export function TomorrowView() {
               onClick={() => {
                 setPlanTarget(opt.id);
                 setJustConfirmed(false);
+                if (opt.id === "today") setAlsoApplyToToday(false);
               }}
               className={[
                 "flex-1 rounded-full px-3 py-2.5 text-xs font-bold transition sm:text-sm",
@@ -417,6 +442,25 @@ export function TomorrowView() {
             </button>
           ))}
         </div>
+        {todayHasPlan && planTarget === "tomorrow" ? (
+          <p className="mt-3 rounded-xl bg-action-soft/80 px-3.5 py-2.5 text-sm text-ink">
+            Today already has{" "}
+            <span className="font-semibold">{formatDhakaLong(todayDate)}</span>
+            &apos;s checklist. Saving only tomorrow will{" "}
+            <span className="font-semibold">not</span> change Today — switch to{" "}
+            <button
+              type="button"
+              className="font-bold text-lavender-deep underline-offset-2 hover:underline"
+              onClick={() => {
+                setPlanTarget("today");
+                setJustConfirmed(false);
+              }}
+            >
+              Update today
+            </button>{" "}
+            or tick “also replace today” below.
+          </p>
+        ) : null}
       </header>
 
       {apiReady && !signedIn ? (
@@ -500,6 +544,24 @@ export function TomorrowView() {
             </p>
           ) : null}
 
+          {planTarget === "tomorrow" && todayHasPlan ? (
+            <label className="flex items-start gap-2.5 rounded-2xl border border-lavender-soft/80 bg-lavender-soft/30 px-3.5 py-3 text-sm text-ink">
+              <input
+                type="checkbox"
+                className="mt-1 rounded border-lavender-mid"
+                checked={alsoApplyToToday}
+                onChange={(e) => setAlsoApplyToToday(e.target.checked)}
+              />
+              <span>
+                <span className="font-semibold">Also replace today&apos;s plan</span>
+                <span className="mt-0.5 block text-xs text-ink-muted">
+                  Use this notebook for {formatDhakaLong(todayDate)} too — not
+                  only tomorrow.
+                </span>
+              </span>
+            </label>
+          ) : null}
+
           <Button
             fullWidth
             disabled={
@@ -513,7 +575,9 @@ export function TomorrowView() {
               ? "Saving…"
               : planTarget === "today"
                 ? "Save as today’s plan"
-                : "Confirm tomorrow’s plan"}
+                : alsoApplyToToday
+                  ? "Save tomorrow + today"
+                  : "Confirm tomorrow’s plan"}
           </Button>
         </>
       ) : null}
