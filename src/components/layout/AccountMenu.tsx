@@ -101,7 +101,8 @@ export function AccountMenu() {
     user?.email ||
     (demoMode ? "demo@arins-diary.local" : "Sign in to sync");
   const balance = weekly.wallet.balance;
-  const balanceLabel = walletReady ? `${balance} pts` : "… pts";
+  const balanceLabel =
+    walletReady || balance > 0 ? `${balance} pts` : "… pts";
 
   async function saveCroppedAvatar(dataUrl: string) {
     setCropFile(null);

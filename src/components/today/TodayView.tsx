@@ -124,7 +124,7 @@ export function TodayView() {
             </p>
           ) : null}
           <p className="rounded-full bg-lavender-soft/80 px-3 py-1.5 text-xs font-bold text-lavender-deep">
-            {walletReady ? `${walletPts} pts` : "… pts"}
+            {walletReady || walletPts > 0 ? `${walletPts} pts` : "… pts"}
           </p>
           {todayPlan ? (
             <p className="text-[10px] font-semibold text-ink-muted">
