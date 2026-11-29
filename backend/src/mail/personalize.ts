@@ -442,10 +442,11 @@ No markdown fences. No Duolingo brand words.`;
     if (!text) return soft;
     return parseCopy(text, input.role) ?? soft;
   } catch (err) {
-    console.warn(
-      "[mail] personalize fallback:",
-      err instanceof Error ? err.message : err,
-    );
+    const { log } = await import("../log.js");
+    log.warn("mail.personalize_fallback", {
+      error: err instanceof Error ? err.message : String(err),
+      model: modelId(),
+    });
     return soft;
   }
 }

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { StickyToast } from "@/components/ui/StickyToast";
 import {
   apiGetEmonDashboard,
@@ -93,6 +94,7 @@ export function MoneyView() {
     null,
   );
   const [adviceBusy, setAdviceBusy] = useState(false);
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
 
   const categoryOptions = kind === "income" ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
 
@@ -194,10 +196,14 @@ export function MoneyView() {
     }
   }
 
-  async function onDelete(id: string) {
-    if (!window.confirm("Delete this transaction? This cannot be undone.")) {
-      return;
-    }
+  function onDelete(id: string) {
+    setPendingDeleteId(id);
+  }
+
+  async function confirmDelete() {
+    const id = pendingDeleteId;
+    if (!id) return;
+    setPendingDeleteId(null);
     setBusy(true);
     setError(null);
     setOk(null);
@@ -700,6 +706,17 @@ export function MoneyView() {
       )}
 
       <StickyToast ok={ok} error={error} onDismiss={dismissToast} />
+      <ConfirmDialog
+        open={Boolean(pendingDeleteId)}
+        title="Delete transaction?"
+        body="This cannot be undone."
+        confirmLabel="Delete"
+        cancelLabel="Keep"
+        danger
+        busy={busy}
+        onCancel={() => setPendingDeleteId(null)}
+        onConfirm={() => void confirmDelete()}
+      />
     </div>
   );
 }

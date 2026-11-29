@@ -8,6 +8,44 @@ import { apiFocus, hasApiBaseUrl } from "@/lib/api";
 import { isLoggedIn } from "@/lib/session";
 import type { StudyTask } from "@/lib/types";
 
+const FOCUS_STORAGE_KEY = "arin-frog-focus-v1";
+
+type StoredFocus = {
+  taskId: string;
+  endsAt: number;
+};
+
+function readStoredFocus(taskId: string): number | null {
+  try {
+    const raw = sessionStorage.getItem(FOCUS_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as StoredFocus;
+    if (parsed.taskId !== taskId) return null;
+    if (parsed.endsAt <= Date.now()) {
+      sessionStorage.removeItem(FOCUS_STORAGE_KEY);
+      return null;
+    }
+    return parsed.endsAt;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredFocus(taskId: string, endsAt: number | null) {
+  try {
+    if (!endsAt) {
+      sessionStorage.removeItem(FOCUS_STORAGE_KEY);
+      return;
+    }
+    sessionStorage.setItem(
+      FOCUS_STORAGE_KEY,
+      JSON.stringify({ taskId, endsAt } satisfies StoredFocus),
+    );
+  } catch {
+    /* ignore quota / private mode */
+  }
+}
+
 export function FrogCard({
   task,
   onSetCompleted,
@@ -22,22 +60,34 @@ export function FrogCard({
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
+    if (!task) {
+      setFocusEndsAt(null);
+      return;
+    }
+    setFocusEndsAt(readStoredFocus(task.id));
+  }, [task?.id]);
+
+  useEffect(() => {
     if (!focusEndsAt) return;
     const tick = () => {
       const left = Math.max(0, Math.ceil((focusEndsAt - Date.now()) / 1000));
       setLeftSec(left);
-      if (left <= 0) setFocusEndsAt(null);
+      if (left <= 0) {
+        setFocusEndsAt(null);
+        writeStoredFocus(task?.id ?? "", null);
+      }
     };
     tick();
     const id = window.setInterval(tick, 1000);
     return () => window.clearInterval(id);
-  }, [focusEndsAt]);
+  }, [focusEndsAt, task?.id]);
 
   async function startFocus(minutes: 25 | 50) {
     if (!task || busy) return;
     setBusy(true);
     const ends = Date.now() + minutes * 60 * 1000;
     setFocusEndsAt(ends);
+    writeStoredFocus(task.id, ends);
     try {
       if (hasApiBaseUrl() && isLoggedIn()) {
         await apiFocus({
@@ -57,6 +107,7 @@ export function FrogCard({
   async function clearFocus() {
     setFocusEndsAt(null);
     setLeftSec(0);
+    writeStoredFocus(task?.id ?? "", null);
     try {
       if (hasApiBaseUrl() && isLoggedIn()) {
         await apiFocus({ action: "clear" });

@@ -12,7 +12,7 @@ await esbuild.build({
   outdir: "dist",
   sourcemap: true,
   external: [],
-  minify: false,
+  minify: true,
 });
 
 console.log("backend bundles written to dist/handler.js + dist/tick.js");

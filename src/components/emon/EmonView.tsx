@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/Button";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import {
   apiCancelReward,
   apiCreateNote,
@@ -313,6 +314,7 @@ export function EmonView() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [pendingCancelId, setPendingCancelId] = useState<string | null>(null);
   const [noteBody, setNoteBody] = useState("");
   const [noteSending, setNoteSending] = useState(false);
   const [tab, setTab] = useState<"open" | "recent">("open");
@@ -399,7 +401,13 @@ export function EmonView() {
 
   async function cancelClaim(id: string) {
     if (busyId) return;
-    if (!window.confirm("Cancel this claim and return the points?")) return;
+    setPendingCancelId(id);
+  }
+
+  async function confirmCancelClaim() {
+    const id = pendingCancelId;
+    if (!id || busyId) return;
+    setPendingCancelId(null);
     setBusyId(id);
     setError(null);
     try {
@@ -629,6 +637,18 @@ export function EmonView() {
           </ul>
         ) : null}
       </section>
+
+      <ConfirmDialog
+        open={Boolean(pendingCancelId)}
+        title="Cancel claim?"
+        body="Points will return to their wallet. This cannot be undone."
+        confirmLabel="Cancel claim"
+        cancelLabel="Keep"
+        danger
+        busy={Boolean(busyId)}
+        onCancel={() => setPendingCancelId(null)}
+        onConfirm={() => void confirmCancelClaim()}
+      />
     </div>
   );
 }

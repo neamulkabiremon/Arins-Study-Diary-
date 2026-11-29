@@ -199,7 +199,7 @@ export function AccountMenu() {
         <div
           role="dialog"
           aria-label="Account"
-          className="animate-menu-pop absolute right-0 top-[calc(100%+10px)] z-50 w-[min(20rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-lavender-soft bg-[#2a2435] text-white shadow-soft"
+          className="animate-menu-pop absolute right-0 top-[calc(100%+10px)] z-50 w-[min(20rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-lavender-soft bg-ink text-white shadow-soft"
         >
           <div className="border-b border-white/10 px-4 py-3">
             <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/55">
@@ -243,7 +243,7 @@ export function AccountMenu() {
                 <p className="text-[11px] font-semibold uppercase tracking-wide text-white/50">
                   Points balance
                 </p>
-                <p className="mt-0.5 font-display text-2xl text-[#f8e9bc]">
+                <p className="mt-0.5 font-display text-2xl text-gold-soft">
                   {balance}
                   <span className="ml-1 text-sm font-sans font-semibold text-white/60">
                     pts
@@ -274,7 +274,7 @@ export function AccountMenu() {
                   <Link
                     href="/money"
                     onClick={() => setOpen(false)}
-                    className="min-h-11 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-[#f8e9bc] transition hover:bg-white/10"
+                    className="min-h-11 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-gold-soft transition hover:bg-white/10"
                   >
                     Money tracker
                   </Link>
@@ -282,7 +282,7 @@ export function AccountMenu() {
                 <Link
                   href="/emon"
                   onClick={() => setOpen(false)}
-                  className="min-h-11 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-[#f8e9bc] transition hover:bg-white/10"
+                  className="min-h-11 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-gold-soft transition hover:bg-white/10"
                 >
                   Admin portal
                 </Link>
@@ -326,7 +326,7 @@ export function AccountMenu() {
             {!isDemoMode() ? (
               <button
                 type="button"
-                className="min-h-11 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-[#f0b7d0] transition hover:bg-white/10"
+                className="min-h-11 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-blush transition hover:bg-white/10"
                 onClick={() => {
                   clearSession();
                   setOpen(false);

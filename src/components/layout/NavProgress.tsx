@@ -28,7 +28,7 @@ export function NavProgress() {
       aria-hidden
     >
       <div
-        className="h-full rounded-r-full bg-gradient-to-r from-lavender via-[#f0b7d0] to-gold transition-[width] duration-500 ease-out"
+        className="h-full rounded-r-full bg-gradient-to-r from-lavender via-blush to-gold transition-[width] duration-500 ease-out"
         style={{ width: wide ? "100%" : "18%" }}
       />
     </div>

@@ -20,6 +20,7 @@ const body = Source_Sans_3({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://arins-study-diary.vercel.app"),
   title: "Study Diary · Arin & Emon",
   description:
     "A private study diary for Arin and Emon — plans, points, notes, and rewards.",
@@ -32,6 +33,21 @@ export const metadata: Metadata = {
   },
   formatDetection: {
     telephone: false,
+  },
+  openGraph: {
+    title: "Study Diary · Arin & Emon",
+    description:
+      "Private study diary — plans, points, notes, and rewards for two.",
+    url: "/",
+    siteName: "Study Diary",
+    locale: "en_BD",
+    type: "website",
+  },
+  twitter: {
+    card: "summary",
+    title: "Study Diary · Arin & Emon",
+    description:
+      "Private study diary — plans, points, notes, and rewards for two.",
   },
 };
 

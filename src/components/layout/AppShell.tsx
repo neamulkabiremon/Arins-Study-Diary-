@@ -6,6 +6,7 @@ import { LeafCorner } from "@/components/illustrations/Lavender";
 import { AccountMenu } from "./AccountMenu";
 import { MobileNav } from "./MobileNav";
 import { NavProgress } from "./NavProgress";
+import { OfflineBanner } from "./OfflineBanner";
 import { PageTransition } from "./PageTransition";
 import { Sidebar } from "./Sidebar";
 
@@ -22,14 +23,22 @@ export function AppShell({
   if (isLogin) {
     return (
       <div className="relative min-h-dvh">
+        <a href="#main-content" className="skip-link">
+          Skip to content
+        </a>
         <NavProgress />
+        <OfflineBanner />
         <div
           className="pointer-events-none absolute right-0 top-0 z-0 opacity-80"
           aria-hidden
         >
           <LeafCorner className="h-28 w-28 sm:h-36 sm:w-36" />
         </div>
-        <main className="relative z-10 mx-auto w-full max-w-6xl px-4 py-8 sm:px-7">
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="relative z-10 mx-auto w-full max-w-6xl px-4 py-8 sm:px-7"
+        >
           <PageTransition>{children}</PageTransition>
         </main>
       </div>
@@ -38,6 +47,9 @@ export function AppShell({
 
   return (
     <div className="relative min-h-dvh lg:flex">
+      <a href="#main-content" className="skip-link">
+        Skip to content
+      </a>
       <NavProgress />
       <div
         className="pointer-events-none absolute right-0 top-0 z-0 opacity-80"
@@ -47,6 +59,7 @@ export function AppShell({
       </div>
       <Sidebar />
       <div className="relative z-10 flex min-w-0 flex-1 flex-col">
+        <OfflineBanner />
         {demoBanner ? (
           <div
             role="status"
@@ -63,7 +76,11 @@ export function AppShell({
             <AccountMenu />
           </div>
         </header>
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-28 pt-5 sm:px-7 sm:pt-7 lg:pb-12">
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="mx-auto w-full max-w-6xl flex-1 px-4 pb-28 pt-5 sm:px-7 sm:pt-7 lg:pb-12"
+        >
           <PageTransition>{children}</PageTransition>
         </main>
         <MobileNav />

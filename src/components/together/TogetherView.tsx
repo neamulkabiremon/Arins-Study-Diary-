@@ -217,9 +217,13 @@ function TogetherInner() {
       >
         {(
           [
-            { id: "tasks" as const, label: `${partnerName}'s Today` },
-            { id: "notes" as const, label: "Notes" },
-            { id: "memories" as const, label: "Memories" },
+            {
+              id: "tasks" as const,
+              label: `${partnerName}'s Today`,
+              short: "Today",
+            },
+            { id: "notes" as const, label: "Notes", short: "Notes" },
+            { id: "memories" as const, label: "Memories", short: "Photos" },
           ] as const
         ).map((t) => (
           <button
@@ -227,15 +231,17 @@ function TogetherInner() {
             type="button"
             role="tab"
             aria-selected={tab === t.id}
+            aria-label={t.label}
             onClick={() => setTab(t.id)}
             className={[
-              "flex-1 rounded-full px-4 py-2.5 text-sm font-bold transition",
+              "flex-1 rounded-full px-2 py-2.5 text-xs font-bold transition sm:px-4 sm:text-sm",
               tab === t.id
                 ? "bg-white text-lavender-deep shadow-card"
                 : "text-ink-muted hover:text-ink",
             ].join(" ")}
           >
-            {t.label}
+            <span className="sm:hidden">{t.short}</span>
+            <span className="hidden sm:inline">{t.label}</span>
           </button>
         ))}
       </div>

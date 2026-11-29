@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useFocusTrap } from "@/hooks/useFocusTrap";
 import { apiGetPhoto, apiPhotoGallery, hasApiBaseUrl } from "@/lib/api";
 import { formatDhakaLong } from "@/lib/dates";
 
@@ -17,6 +18,7 @@ export function MemoriesGallery({
   const [active, setActive] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const lightboxRef = useFocusTrap(Boolean(active), () => setActive(null));
 
   useEffect(() => {
     if (!hasApiBaseUrl()) {
@@ -89,7 +91,7 @@ export function MemoriesGallery({
       </div>
       {loading ? <p className="text-sm text-ink-muted">Loading…</p> : null}
       {error ? (
-        <p className="text-sm text-red-700" role="alert">
+        <p className="text-sm text-danger" role="alert">
           {error}
         </p>
       ) : null}
@@ -128,12 +130,15 @@ export function MemoriesGallery({
 
       {open && thumbs[open.photoFileId] ? (
         <div
-          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4"
-          role="dialog"
-          aria-modal
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-ink/50 p-4"
+          role="presentation"
           onClick={() => setActive(null)}
         >
           <div
+            ref={lightboxRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Notebook ${open.planDate}`}
             className="max-h-[90vh] w-full max-w-lg overflow-auto rounded-2xl bg-card p-3 shadow-soft"
             onClick={(e) => e.stopPropagation()}
           >

@@ -4,8 +4,9 @@
  */
 
 const MAX_BYTES = 8 * 1024 * 1024;
-const MAX_EDGE = 4096;
-const JPEG_QUALITY = 0.95;
+/** Cap edge for Bedrock — cuts tokens/latency without hurting OCR much. */
+const MAX_EDGE = 1600;
+const JPEG_QUALITY = 0.88;
 
 export function isHeicLike(file: File): boolean {
   const mime = (file.type || "").toLowerCase();
@@ -139,12 +140,12 @@ export async function normalizeImageForAi(file: File): Promise<File> {
     mime === "image/webp";
 
   // Always re-encode camera/HEIC-ish photos to a clean JPEG Bedrock accepts.
-  // Tiny already-safe JPEGs under 1.5MB can pass through.
+  // Tiny already-safe JPEGs under 400KB can pass through.
   if (
     alreadyOk &&
     !heic &&
-    file.size <= 1.5 * 1024 * 1024 &&
-    (mime === "image/jpeg" || mime === "image/jpg" || mime === "image/png")
+    file.size <= 400 * 1024 &&
+    (mime === "image/jpeg" || mime === "image/jpg")
   ) {
     return file;
   }
@@ -165,18 +166,18 @@ export async function normalizeImageForAi(file: File): Promise<File> {
 
   if (converted.size <= MAX_BYTES) return converted;
 
-  // Still too big — recompress with slightly lower quality / smaller edge
-  const smaller = await rasterToJpeg(converted, 0.88);
+  // Still too big — recompress with smaller edge
+  const smaller = await rasterToJpeg(converted, 0.82);
   if (smaller.size <= MAX_BYTES) return smaller;
 
   const bitmap = await decodeViaBitmap(smaller);
-  const { width, height } = scaledSize(bitmap.width, bitmap.height, 2400);
+  const { width, height } = scaledSize(bitmap.width, bitmap.height, 1280);
   const out = await canvasToJpegFile(
     bitmap,
     width,
     height,
     file.name,
-    0.85,
+    0.8,
   );
   if ("close" in bitmap) bitmap.close();
   if (out.size > MAX_BYTES) {

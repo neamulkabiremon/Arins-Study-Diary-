@@ -45,7 +45,16 @@ const bedrockClient = new BedrockRuntimeClient({
 function modelId(): string {
   return (
     process.env.BEDROCK_MODEL_ID ||
-    "us.anthropic.claude-sonnet-4-5-20250929-v1:0"
+    "us.anthropic.claude-sonnet-4-6"
+  );
+}
+
+/** Cheaper model for month advice (text-only, high frequency). */
+function adviceModelId(): string {
+  return (
+    process.env.BEDROCK_ADVICE_MODEL_ID ||
+    process.env.BEDROCK_MAIL_MODEL_ID ||
+    "us.anthropic.claude-3-5-haiku-20241022-v1:0"
   );
 }
 
@@ -471,7 +480,7 @@ export async function handleMoneyAdvice(event: APIGatewayProxyEventV2) {
   try {
     const resp = await bedrockClient.send(
       new InvokeModelCommand({
-        modelId: modelId(),
+        modelId: adviceModelId(),
         contentType: "application/json",
         accept: "application/json",
         body: JSON.stringify({

@@ -4,6 +4,7 @@ import type {
 } from "aws-lambda";
 import { ZodError } from "zod";
 import { getMethod, getPath, json, noContent } from "./http.js";
+import { log } from "./log.js";
 import {
   handleLogin,
   handleMe,
@@ -206,13 +207,32 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
   try {
     // Schedule events go to DiaryTickFunction; keep a soft fallback for old wiring.
     if (!isHttpApiEvent(event)) {
+      const started = Date.now();
       const { tickTaskReminders } = await import("./mail/reminders.js");
       const result = await tickTaskReminders();
-      console.log("[mail] legacy schedule on API function", result);
+      log.info("tick.legacy", { ...result, ms: Date.now() - started });
       return json(200, { ok: true, source: "schedule-legacy", ...result });
     }
 
-    return await route(event);
+    const started = Date.now();
+    const method = getMethod(event);
+    const path = getPath(event);
+    const res = await route(event);
+    const status =
+      typeof res === "object" &&
+      res !== null &&
+      "statusCode" in res &&
+      typeof (res as { statusCode: unknown }).statusCode === "number"
+        ? (res as { statusCode: number }).statusCode
+        : 200;
+    log.info("api.request", {
+      method,
+      path,
+      status,
+      ms: Date.now() - started,
+      requestId: event.requestContext?.requestId,
+    });
+    return res;
   } catch (err) {
     if (err instanceof ZodError) {
       return json(400, { error: "Invalid request body" }, event as APIGatewayProxyEventV2);
@@ -229,7 +249,13 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
       /mongodb|timed out|ECONNREFUSED|Server selection/i.test(message)
         ? " MongoDB Atlas Network Access must allow 0.0.0.0/0 for Lambda."
         : "";
-    console.error("[api]", message);
+    log.error("api.error", {
+      message,
+      statusCode,
+      requestId: isHttpApiEvent(event)
+        ? event.requestContext?.requestId
+        : undefined,
+    });
     return json(
       statusCode,
       {

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { CoffeeDate } from "@/components/illustrations/CoffeeDate";
 import { TreatArt } from "@/components/illustrations/TreatArt";
 import { Button } from "@/components/ui/Button";
+import { useFocusTrap } from "@/hooks/useFocusTrap";
 import {
   apiCreateWishlistItem,
   apiListWishlist,
@@ -146,6 +147,11 @@ export function RewardPicker({
     setConfirmTreat(null);
     setTreatNote("");
   }
+
+  const treatTrapRef = useFocusTrap(Boolean(confirmTreat), closeTreatConfirm);
+  const cashTrapRef = useFocusTrap(cashOpen && !busy, () => {
+    if (!busy) setCashOpen(false);
+  });
 
   async function submitTreat() {
     if (!confirmTreat || claiming || claimBusy || balance < treatCost) return;
@@ -504,13 +510,15 @@ export function RewardPicker({
 
       {confirmTreat ? (
         <div
-          className="fixed inset-0 z-[70] flex items-end justify-center bg-black/45 p-4 sm:items-center"
-          role="dialog"
-          aria-modal
-          aria-label={`Confirm ${treatLabel}`}
+          className="fixed inset-0 z-[70] flex items-end justify-center bg-ink/45 p-4 sm:items-center"
+          role="presentation"
           onClick={closeTreatConfirm}
         >
           <div
+            ref={treatTrapRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Confirm ${treatLabel}`}
             className="animate-menu-pop w-full max-w-md overflow-hidden rounded-2xl bg-card shadow-soft"
             onClick={(e) => e.stopPropagation()}
           >
@@ -624,13 +632,17 @@ export function RewardPicker({
 
       {cashOpen ? (
         <div
-          className="fixed inset-0 z-[70] flex items-end justify-center bg-black/45 p-4 sm:items-center"
-          role="dialog"
-          aria-modal
-          aria-label="Cash withdraw"
-          onClick={() => setCashOpen(false)}
+          className="fixed inset-0 z-[70] flex items-end justify-center bg-ink/45 p-4 sm:items-center"
+          role="presentation"
+          onClick={() => {
+            if (!busy) setCashOpen(false);
+          }}
         >
           <div
+            ref={cashTrapRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Cash withdraw"
             className="w-full max-w-md overflow-hidden rounded-2xl bg-card shadow-soft"
             onClick={(e) => e.stopPropagation()}
           >
@@ -779,15 +791,18 @@ function DateConfirmModal({
   onConfirm: () => void;
   canConfirm: boolean;
 }) {
+  const trapRef = useFocusTrap(true, claiming ? undefined : onClose);
   return (
     <div
-      className="fixed inset-0 z-[70] flex items-end justify-center bg-black/45 p-4 sm:items-center"
-      role="dialog"
-      aria-modal
-      aria-label={`Confirm ${label}`}
-      onClick={onClose}
+      className="fixed inset-0 z-[70] flex items-end justify-center bg-ink/45 p-4 sm:items-center"
+      role="presentation"
+      onClick={claiming ? undefined : onClose}
     >
       <div
+        ref={trapRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Confirm ${label}`}
         className="animate-menu-pop w-full max-w-md overflow-hidden rounded-2xl bg-card shadow-soft"
         onClick={(e) => e.stopPropagation()}
       >
