@@ -106,7 +106,6 @@ function wrapHtml({ title, bangla, hook, cta, button, extra }) {
       <p style="margin:0 0 14px;font-size:16px;color:#6b5f7a;">${hook}</p>
       ${extra || ""}
       <p style="margin:16px 0 0;font-size:15px;">${cta}</p>
-      <p style="margin:22px 0 0;font-size:11px;color:#8a7f96;font-family:-apple-system,sans-serif;">TEST sample · AI regenerates unique copy each send</p>
     </td></tr>
   </table>
 </body></html>`;
@@ -203,7 +202,7 @@ async function main() {
   );
 
   await send({
-    subject: `[TEST 1/3 reminder] ${reminder.subject}`,
+    subject: String(reminder.subject || "").replace(/^\[TEST[^\]]*\]\s*/i, "").trim(),
     text: `${reminder.greeting}\n\n${reminder.banglaLine}\n${reminder.hook}\n${reminder.cta}`,
     html: wrapHtml({
       title: reminder.subject,
@@ -216,7 +215,7 @@ async function main() {
   });
 
   await send({
-    subject: `[TEST 2/3 nightly] ${nightly.subject}`,
+    subject: String(nightly.subject || "").replace(/^\[TEST[^\]]*\]\s*/i, "").trim(),
     text: `${nightly.greeting}\n\n${nightly.banglaLine}\n${nightly.hook}\n4/6 done\n${nightly.cta}`,
     html: wrapHtml({
       title: nightly.subject,
@@ -230,7 +229,7 @@ async function main() {
   });
 
   await send({
-    subject: `[TEST 3/3 congrats] ${congrats.subject}`,
+    subject: String(congrats.subject || "").replace(/^\[TEST[^\]]*\]\s*/i, "").trim(),
     text: `${congrats.greeting}\n\n${congrats.banglaLine}\n${congrats.hook}\n${congrats.cta}`,
     html: wrapHtml({
       title: congrats.subject,
@@ -242,7 +241,7 @@ async function main() {
     }),
   });
 
-  console.log("Sent 3 test emails to", TO);
+  console.log("Sent 3 emails to", TO);
 }
 
 main().catch((err) => {

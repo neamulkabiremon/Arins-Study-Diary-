@@ -267,7 +267,9 @@ function parseCopy(
       string,
       unknown
     >;
-    const subject = String(obj.subject || "").trim();
+    const subject = String(obj.subject || "")
+      .replace(/^\[TEST[^\]]*\]\s*/i, "")
+      .trim();
     const greeting = String(obj.greeting || "").trim();
     const hook = String(obj.hook || "").trim();
     const cta = String(obj.cta || "").trim();
@@ -351,7 +353,12 @@ Duo tone references (mimic energy ONLY — NEVER copy these strings):
 - "আমি কি খুব বেশি জোরাজুরি করছি, Name? 🫠"
 - "আমরা কি আড়ি নিয়েছি, Name?"
 
-Rewrite into OUR world: Frog 🐸, study blocks, HSC/plan, Study Diary. Fresh every time.
+Rewrite into OUR world: Frog 🐸, study blocks, Study Diary. Fresh every time.
+
+RECIPIENT LOCK (critical):
+- role=${input.role}. Use ONLY the dayTasks / frog / missed facts for THIS person.
+- Never invent or borrow the partner's plan (Arin's HSC subjects ≠ Emon's Work/AI/Gym day).
+- Never put TEST / sample / [TEST …] in subject, greeting, hook, cta, or question.
 
 PSYCHOLOGY (light — never shame):
 - Tiny ask (first 5 min / one block)
