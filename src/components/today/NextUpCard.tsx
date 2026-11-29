@@ -15,9 +15,11 @@ function clockLabel(mins: number) {
 export function NextUpCard({
   tasks,
   firstName,
+  role = "arin",
 }: {
   tasks: StudyTask[];
   firstName: string;
+  role?: "arin" | "emon";
 }) {
   const open = tasks
     .filter((t) => !t.completed)
@@ -44,7 +46,9 @@ export function NextUpCard({
         {remaining > 1 ? ` · ${remaining} left today` : ""}
       </p>
       <p className="mt-2 text-sm font-semibold text-lavender-deep">
-        প্রথম পাঁচ মিনিট এখনই শুরু করবে?
+        {role === "arin"
+          ? "প্রথম পাঁচ মিনিট এখনই শুরু করবে?"
+          : "Start the first five minutes now?"}
       </p>
     </section>
   );

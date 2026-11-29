@@ -20,7 +20,7 @@ export function WeeklyProgress({
       </h2>
       <p className="mt-1 text-sm text-ink-muted">
         {Math.min(starCount, 5)} of 5 days with ≥50 points — keeps the habit
-        visible while she banks points for rewards.
+        visible while you bank points for rewards.
       </p>
       <ul className="mt-4 flex gap-2" aria-label="Study Star days">
         {tiles.map((day, i) => {

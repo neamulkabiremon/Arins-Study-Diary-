@@ -165,6 +165,8 @@ interface DiaryContextValue {
   notes: EncouragementNote[];
   claims: RewardClaim[];
   tick: number;
+  /** False until the first /plans/today attempt finishes. */
+  hydrated: boolean;
   /** Prefer setTaskCompleted so iPad double-taps don't flip back. */
   setTaskCompleted: (taskId: string, completed: boolean) => void;
   toggleTask: (taskId: string) => void;
@@ -298,37 +300,57 @@ export function DiaryProvider({
         return;
       }
       try {
-        const [todayRes, tomorrowRes, weekRes, notesRes] = await Promise.all([
-          apiGetTodayPlan(),
+        // Critical path first — paint the plan before photo / notes (those were
+        // causing “No plan” while Admin already showed 1/12).
+        const todayRes = await apiGetTodayPlan();
+        if (cancelled) return;
+        if (todayRes.plan) setTodayPlan(todayRes.plan);
+        setStreak(todayRes.streak ?? 0);
+        if (todayRes.mood) setMoodState(todayRes.mood);
+        if (!cancelled) setHydrated(true);
+
+        const settled = await Promise.allSettled([
           apiGetTomorrowPlan(),
           apiGetWeekProgress(),
           apiListNotes(),
         ]);
         if (cancelled) return;
-        const tomorrow = await withPhotoUrl(tomorrowRes.plan);
+
+        const tomorrowRes =
+          settled[0].status === "fulfilled" ? settled[0].value : null;
+        const weekRes =
+          settled[1].status === "fulfilled" ? settled[1].value : null;
+        const notesRes =
+          settled[2].status === "fulfilled" ? settled[2].value : null;
+
+        const tomorrowBare = tomorrowRes?.plan ?? null;
+        if (tomorrowBare?.confirmed) setConfirmedTomorrow(tomorrowBare);
+        if (tomorrowBare && tomorrowBare.tasks.length > 0) {
+          setDraftTasks(planTasksToDrafts(tomorrowBare));
+        }
+        if (weekRes) {
+          setWeekly(weekFromApi(weekRes));
+          setStreak(todayRes.streak ?? weekRes.streak ?? 0);
+          if (weekRes.claim) setClaims([weekRes.claim]);
+        }
+        if (notesRes?.notes) setNotes(notesRes.notes);
+
+        // Photos are optional enrichment — never block the checklist on them.
+        const tomorrow = await withPhotoUrl(tomorrowBare);
         const today = withFallbackPhoto(
           await withPhotoUrl(todayRes.plan),
           tomorrow,
         );
         if (cancelled) return;
-        setTodayPlan(today);
-        // Banner / “plan ready” only for confirmed plans
-        setConfirmedTomorrow(tomorrow?.confirmed ? tomorrow : null);
+        if (today) setTodayPlan(today);
+        if (tomorrow?.confirmed) setConfirmedTomorrow(tomorrow);
         if (tomorrow?.photoUrl) setPhotoPreviewUrl(tomorrow.photoUrl);
         else if (today?.photoUrl) setPhotoPreviewUrl(today.photoUrl);
-        // Restore editable checklist + photo from Mongo after refresh
-        if (tomorrow && tomorrow.tasks.length > 0) {
-          setDraftTasks(planTasksToDrafts(tomorrow));
-        }
-        setWeekly(weekFromApi(weekRes));
-        setStreak(todayRes.streak ?? weekRes.streak ?? 0);
-        setMoodState(todayRes.mood ?? null);
-        if (weekRes.claim) {
-          setClaims([weekRes.claim]);
-        }
-        setNotes(notesRes.notes ?? []);
-      } catch {
-        // Keep empty state; pages show errors on actions
+      } catch (err) {
+        console.warn(
+          "[diary] hydrate failed:",
+          err instanceof Error ? err.message : err,
+        );
       } finally {
         if (!cancelled) setHydrated(true);
       }
@@ -395,43 +417,6 @@ export function DiaryProvider({
     }
     setHydrated(true);
   }, [demoMode]);
-
-  // Live mode: when Dhaka calendar day changes, reload Today from Mongo
-  const prevTodayRef = useRef(todayDate);
-  useEffect(() => {
-    if (demoMode || !hydrated || !hasApiBaseUrl() || !isLoggedIn()) return;
-    if (prevTodayRef.current === todayDate) return;
-    prevTodayRef.current = todayDate;
-    let cancelled = false;
-    void (async () => {
-      try {
-        const [todayRes, tomorrowRes, weekRes] = await Promise.all([
-          apiGetTodayPlan(),
-          apiGetTomorrowPlan(),
-          apiGetWeekProgress(),
-        ]);
-        if (cancelled) return;
-        const tomorrow = await withPhotoUrl(tomorrowRes.plan);
-        const today = withFallbackPhoto(
-          await withPhotoUrl(todayRes.plan),
-          tomorrow,
-        );
-        setTodayPlan(today);
-        setConfirmedTomorrow(tomorrow?.confirmed ? tomorrow : null);
-        if (tomorrow?.photoUrl) setPhotoPreviewUrl(tomorrow.photoUrl);
-        else if (today?.photoUrl) setPhotoPreviewUrl(today.photoUrl);
-        if (tomorrow && tomorrow.tasks.length > 0) {
-          setDraftTasks(planTasksToDrafts(tomorrow));
-        }
-        setWeekly(weekFromApi(weekRes));
-      } catch {
-        /* ignore */
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [demoMode, hydrated, todayDate]);
 
   // Persist demo state
   useEffect(() => {
@@ -510,30 +495,57 @@ export function DiaryProvider({
   const refreshLive = useCallback(async () => {
     if (demoMode || !hasApiBaseUrl() || !isLoggedIn()) return;
     try {
-      const [todayRes, tomorrowRes, weekRes] = await Promise.all([
-        apiGetTodayPlan(),
+      const todayRes = await apiGetTodayPlan();
+      if (todayRes.plan) setTodayPlan(todayRes.plan);
+      else setTodayPlan(null);
+      setStreak(todayRes.streak ?? 0);
+      setMoodState(todayRes.mood ?? null);
+
+      const settled = await Promise.allSettled([
         apiGetTomorrowPlan(),
         apiGetWeekProgress(),
       ]);
-      const tomorrow = await withPhotoUrl(tomorrowRes.plan);
+      const tomorrowRes =
+        settled[0].status === "fulfilled" ? settled[0].value : null;
+      const weekRes =
+        settled[1].status === "fulfilled" ? settled[1].value : null;
+
+      const tomorrowBare = tomorrowRes?.plan ?? null;
+      if (tomorrowBare?.confirmed) setConfirmedTomorrow(tomorrowBare);
+      else if (tomorrowRes) setConfirmedTomorrow(null);
+      if (tomorrowBare && tomorrowBare.tasks.length > 0) {
+        setDraftTasks(planTasksToDrafts(tomorrowBare));
+      }
+      if (weekRes) {
+        setWeekly(weekFromApi(weekRes));
+        setStreak(todayRes.streak ?? weekRes.streak ?? 0);
+      }
+
+      const tomorrow = await withPhotoUrl(tomorrowBare);
       const today = withFallbackPhoto(
         await withPhotoUrl(todayRes.plan),
         tomorrow,
       );
-      setTodayPlan(today);
-      setConfirmedTomorrow(tomorrow?.confirmed ? tomorrow : null);
+      if (today) setTodayPlan(today);
+      if (tomorrow?.confirmed) setConfirmedTomorrow(tomorrow);
       if (tomorrow?.photoUrl) setPhotoPreviewUrl(tomorrow.photoUrl);
       else if (today?.photoUrl) setPhotoPreviewUrl(today.photoUrl);
-      if (tomorrow && tomorrow.tasks.length > 0) {
-        setDraftTasks(planTasksToDrafts(tomorrow));
-      }
-      setWeekly(weekFromApi(weekRes));
-      setStreak(todayRes.streak ?? weekRes.streak ?? 0);
-      setMoodState(todayRes.mood ?? null);
-    } catch {
-      /* ignore */
+    } catch (err) {
+      console.warn(
+        "[diary] refresh failed:",
+        err instanceof Error ? err.message : err,
+      );
     }
   }, [demoMode]);
+
+  // Live mode: when Dhaka calendar day changes, reload Today from Mongo
+  const prevTodayRef = useRef(todayDate);
+  useEffect(() => {
+    if (demoMode || !hydrated || !hasApiBaseUrl() || !isLoggedIn()) return;
+    if (prevTodayRef.current === todayDate) return;
+    prevTodayRef.current = todayDate;
+    void refreshLive();
+  }, [demoMode, hydrated, todayDate, refreshLive]);
 
   // Sync when returning to the app (iPad / iPhone / Android / Mac)
   useEffect(() => {
@@ -863,6 +875,7 @@ export function DiaryProvider({
     notes,
     claims,
     tick,
+    hydrated,
     setTaskCompleted,
     toggleTask,
     refreshLive,

@@ -9,6 +9,7 @@ import type {
 
 let client: MongoClient | null = null;
 let db: Db | null = null;
+let indexesReady: Promise<void> | null = null;
 
 export function getMongoUri(): string {
   const uri = process.env.MONGODB_URI;
@@ -28,10 +29,14 @@ export async function getDb(): Promise<Db> {
     // Fail fast in Lambda instead of hanging until API Gateway 30s timeout
     serverSelectionTimeoutMS: 8_000,
     connectTimeoutMS: 8_000,
+    maxIdleTimeMS: 60_000,
   });
   await client.connect();
   db = client.db(name);
-  await ensureIndexes(db);
+  // Don't block the first request on index creation (cold-start killer).
+  indexesReady ??= ensureIndexes(db).catch((err) => {
+    console.warn("[mongo] ensureIndexes:", err instanceof Error ? err.message : err);
+  });
   return db;
 }
 

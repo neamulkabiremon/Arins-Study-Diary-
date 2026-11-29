@@ -36,6 +36,8 @@ export function TodayView() {
     streak,
     mood,
     setMood,
+    weekly,
+    hydrated,
   } = useDiary();
   const confirmedTomorrow = tomorrowDraft.confirmedPlan;
   const notebookPhoto =
@@ -61,6 +63,9 @@ export function TodayView() {
   const allDone =
     Boolean(todayPlan?.tasks.length) &&
     todayPlan!.tasks.every((t) => t.completed);
+  const doneCount = todayPlan?.tasks.filter((t) => t.completed).length ?? 0;
+  const totalCount = todayPlan?.tasks.length ?? 0;
+  const walletPts = weekly.wallet.balance;
 
   useEffect(() => {
     setGreeting(dhakaGreeting());
@@ -104,8 +109,10 @@ export function TodayView() {
           <p className="mt-1 text-sm text-ink-muted" suppressHydrationWarning>
             {formatDhakaLong(todayDate)}
             {todayPlan
-              ? ` · ${todayPlan.tasks.filter((t) => t.completed).length}/${todayPlan.tasks.length} done`
-              : ""}
+              ? ` · ${doneCount}/${totalCount} done`
+              : hydrated
+                ? ""
+                : " · loading…"}
           </p>
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1.5">
@@ -114,25 +121,42 @@ export function TodayView() {
               {streak}-day streak
             </p>
           ) : null}
-          {score.hasPlan ? (
-            <p className="rounded-full bg-lavender-soft/80 px-3 py-1.5 text-xs font-bold text-lavender-deep">
-              {Math.round(score.total)} pts
+          <p className="rounded-full bg-lavender-soft/80 px-3 py-1.5 text-xs font-bold text-lavender-deep">
+            {walletPts} pts
+          </p>
+          {todayPlan ? (
+            <p className="text-[10px] font-semibold text-ink-muted">
+              Today score {Math.round(score.total)}
             </p>
           ) : null}
         </div>
       </header>
 
-      {!mood ? (
+      {hydrated && !mood ? (
         <MoodCheckIn value={mood} onChange={(m) => void setMood(m)} />
       ) : null}
 
-      <StreakWeek streak={streak} />
+      <StreakWeek
+        streak={streak}
+        todayDate={todayDate}
+        starDays={weekly.starDays}
+        todayHasProgress={doneCount > 0}
+      />
 
       {partnerNote ? (
         <PartnerNoteCard note={partnerNote} myRole={role} compact />
       ) : null}
 
-      {!todayPlan ? (
+      {!hydrated && !todayPlan ? (
+        <div className="rounded-[1.5rem] border border-lavender-soft/80 bg-card px-5 py-10 text-center shadow-card">
+          <p className="font-display text-lg text-lavender-deep">
+            Loading today…
+          </p>
+          <p className="mx-auto mt-2 max-w-sm text-sm text-ink-muted">
+            Pulling your plan from the diary — one moment.
+          </p>
+        </div>
+      ) : !todayPlan ? (
         <div className="rounded-[1.5rem] bg-gradient-to-br from-lavender-soft/50 via-card to-[#fff8f1] px-5 py-9 text-center shadow-card">
           <p className="text-4xl" aria-hidden>
             🐸
@@ -145,7 +169,9 @@ export function TodayView() {
             the rest. Tiny plan beats no plan.
           </p>
           <p className="mt-3 text-sm font-semibold text-lavender-deep">
-            কালকের Frog কোনটা হবে, {firstName}?
+            {role === "arin"
+              ? `কালকের Frog কোনটা হবে, ${firstName}?`
+              : `What's tomorrow's Frog, ${firstName}?`}
           </p>
           <Link
             href="/tomorrow"
@@ -160,6 +186,7 @@ export function TodayView() {
             <NextUpCard
               tasks={todayPlan.tasks}
               firstName={firstName}
+              role={role}
             />
             <FrogCard
               task={frog}
