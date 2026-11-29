@@ -35,7 +35,7 @@ export function Checkbox({
           className={[
             "flex h-7 w-7 items-center justify-center rounded-lg border-2 transition-colors sm:h-6 sm:w-6",
             checked
-              ? "border-lavender bg-lavender text-white"
+              ? "animate-check-pop border-lavender bg-lavender text-white"
               : "border-lavender-mid bg-white",
           ].join(" ")}
           aria-hidden="true"

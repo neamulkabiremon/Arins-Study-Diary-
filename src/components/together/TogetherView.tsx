@@ -139,67 +139,74 @@ function TogetherInner() {
   }, [me?.id, me?.role, notes]);
 
   return (
-    <div className="mx-auto max-w-2xl space-y-5">
-      {/* Duo hero */}
-      <section className="relative overflow-hidden rounded-[1.5rem] bg-gradient-to-br from-lavender-soft via-[#f7f0fb] to-gold-soft/50 px-5 py-6 sm:px-7 sm:py-7">
-        <div className="pointer-events-none absolute -right-3 top-2 opacity-70">
-          <LavenderSprig className="h-16 w-9" />
+    <div className="mx-auto max-w-2xl space-y-4">
+      {/* Compact duo hero — progress + cheer above the fold */}
+      <section className="relative overflow-hidden rounded-[1.35rem] bg-gradient-to-br from-lavender-soft via-[#f7f0fb] to-gold-soft/40 px-4 py-4 sm:px-5 sm:py-4">
+        <div className="pointer-events-none absolute -right-2 top-1 opacity-60">
+          <LavenderSprig className="h-12 w-7" />
         </div>
-        <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-lavender-deep">
-          Your shared diary
-        </p>
-        <h1 className="mt-1 font-display text-[1.85rem] leading-tight text-ink sm:text-4xl">
-          {myName} &amp; {partnerName}
-        </h1>
-        <p className="mt-2 max-w-md text-sm text-ink-muted">
-          See how they&apos;re doing today. Leave a note — they get a beautiful
-          email too.
-        </p>
-
-        <div className="mt-5 flex items-center gap-3">
-          <Avatar
-            src={me?.avatarDataUrl}
-            name={myName}
-            size="lg"
-            ring="ring-2 ring-white shadow-card"
-          />
-          <span
-            className="flex h-9 w-9 items-center justify-center rounded-full bg-white/80 text-lavender-deep shadow-card"
-            aria-hidden
-          >
-            <HeartMini />
-          </span>
-          <Avatar
-            src={data?.partner.avatarDataUrl}
-            name={partnerFull}
-            size="lg"
-            ring="ring-2 ring-white shadow-card"
-          />
-          <div className="ml-1 min-w-0">
-            <p className="text-xs font-semibold text-ink-muted">Your banks</p>
-            <p className="truncate text-sm font-bold text-lavender-deep">
-              You {walletReady ? weekly.wallet.balance : "…"} · {partnerName}{" "}
-              {data?.wallet.balance ?? "—"}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-lavender-deep">
+              Together
             </p>
+            <h1 className="font-display text-2xl leading-tight text-ink sm:text-[1.75rem]">
+              {myName} &amp; {partnerName}
+            </h1>
+          </div>
+          <div className="flex items-center gap-2">
+            <Avatar
+              src={me?.avatarDataUrl}
+              name={myName}
+              ring="ring-2 ring-white shadow-card"
+            />
+            <span
+              className="flex h-7 w-7 items-center justify-center rounded-full bg-white/80 text-lavender-deep shadow-card"
+              aria-hidden
+            >
+              <HeartMini />
+            </span>
+            <Avatar
+              src={data?.partner.avatarDataUrl}
+              name={partnerFull}
+              ring="ring-2 ring-white shadow-card"
+            />
           </div>
         </div>
-      </section>
 
-      {latestFromPartner && tab === "tasks" ? (
-        <blockquote className="rounded-2xl border-l-4 border-lavender bg-white/70 px-4 py-3">
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-lavender-deep">
-            Latest from {partnerName}
-          </p>
-          <p className="mt-1 font-display text-base italic text-ink line-clamp-2">
-            &ldquo;{latestFromPartner.body}&rdquo;
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs font-semibold text-lavender-deep">
+            Banks · You {walletReady ? weekly.wallet.balance : "…"} ·{" "}
+            {partnerName} {data?.wallet.balance ?? "—"}
+            {!loading && total > 0 ? ` · ${partnerName} ${done}/${total}` : ""}
           </p>
           <button
             type="button"
             onClick={() => setTab("notes")}
-            className="mt-2 text-xs font-bold text-lavender-deep underline"
+            className="rounded-full bg-lavender px-3.5 py-1.5 text-xs font-bold text-white shadow-soft transition hover:bg-lavender-deep"
           >
-            Open notes
+            Cheer {partnerName}
           </button>
+        </div>
+
+        {!loading && total > 0 ? (
+          <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-white/70">
+            <div
+              className="h-full rounded-full bg-lavender transition-[width] duration-500"
+              style={{ width: `${pct}%` }}
+            />
+          </div>
+        ) : null}
+      </section>
+
+      {latestFromPartner && tab === "tasks" ? (
+        <blockquote className="rounded-xl border-l-4 border-lavender bg-white/70 px-3.5 py-2.5">
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-lavender-deep">
+            From {partnerName}
+          </p>
+          <p className="mt-0.5 font-display text-sm italic text-ink line-clamp-2">
+            &ldquo;{latestFromPartner.body}&rdquo;
+          </p>
         </blockquote>
       ) : null}
 

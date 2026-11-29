@@ -99,13 +99,13 @@ export function TodayView() {
         : null;
 
   return (
-    <div className="space-y-5 sm:space-y-6">
+    <div className="space-y-4 sm:space-y-5">
       <header className="flex items-end justify-between gap-3">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.14em] text-lavender lg:hidden">
             Study Diary
           </p>
-          <h1 className="mt-1 font-display text-[1.85rem] leading-tight text-ink sm:text-4xl">
+          <h1 className="mt-1 font-display text-[1.7rem] leading-tight text-ink sm:text-[2.1rem]">
             {greeting}, {firstName}
           </h1>
           <p className="mt-1 text-sm text-ink-muted" suppressHydrationWarning>
@@ -117,18 +117,18 @@ export function TodayView() {
                 : " · loading…"}
           </p>
         </div>
-        <div className="flex shrink-0 flex-col items-end gap-1.5">
+        <div className="flex shrink-0 flex-col items-end gap-1">
           {streak > 0 ? (
-            <p className="rounded-full bg-gold-soft px-3 py-1.5 text-xs font-bold text-ink">
-              {streak}-day streak
+            <p className="rounded-full bg-gold-soft px-2.5 py-1 text-[11px] font-bold text-ink">
+              {streak}-day
             </p>
           ) : null}
-          <p className="rounded-full bg-lavender-soft/80 px-3 py-1.5 text-xs font-bold text-lavender-deep">
+          <p className="rounded-full bg-lavender-soft/80 px-2.5 py-1 text-[11px] font-bold text-lavender-deep">
             {walletReady || walletPts > 0 ? `${walletPts} pts` : "… pts"}
           </p>
           {todayPlan ? (
             <p className="text-[10px] font-semibold text-ink-muted">
-              Today score {Math.round(score.total)}
+              Score {Math.round(score.total)}
             </p>
           ) : null}
         </div>
@@ -136,17 +136,6 @@ export function TodayView() {
 
       {hydrated && !mood ? (
         <MoodCheckIn value={mood} onChange={(m) => void setMood(m)} />
-      ) : null}
-
-      <StreakWeek
-        streak={streak}
-        todayDate={todayDate}
-        starDays={weekly.starDays}
-        todayHasProgress={doneCount > 0}
-      />
-
-      {notesReady && partnerNote ? (
-        <PartnerNoteCard note={partnerNote} myRole={role} compact />
       ) : null}
 
       {!hydrated && !todayPlan ? (
@@ -183,27 +172,44 @@ export function TodayView() {
           </Link>
         </div>
       ) : (
-        <div className="grid gap-5 lg:grid-cols-[1.15fr_0.85fr] lg:items-start lg:gap-7">
-          <div className="space-y-4">
-            <NextUpCard
-              tasks={todayPlan.tasks}
-              firstName={firstName}
-              role={role}
-              onSetCompleted={setTaskCompleted}
-            />
-            <FrogCard
-              task={frog}
-              onSetCompleted={setTaskCompleted}
-              moodHint={frogEmptyHint}
-            />
+        <div className="grid gap-4 lg:grid-cols-[1.15fr_0.85fr] lg:items-start lg:gap-6">
+          <div className="space-y-3.5">
+            {/* Hero actions stay visible under sticky app header on mobile */}
+            <div className="sticky top-[3.35rem] z-20 -mx-1 space-y-3 rounded-[1.25rem] bg-ivory/92 px-1 py-2 backdrop-blur-md lg:static lg:z-auto lg:mx-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
+              <NextUpCard
+                tasks={todayPlan.tasks}
+                firstName={firstName}
+                role={role}
+                onSetCompleted={setTaskCompleted}
+              />
+              <FrogCard
+                task={frog}
+                onSetCompleted={setTaskCompleted}
+                moodHint={frogEmptyHint}
+              />
+            </div>
+
+            <div className="grid gap-2.5 sm:grid-cols-2 sm:items-start">
+              <StreakWeek
+                streak={streak}
+                todayDate={todayDate}
+                starDays={weekly.starDays}
+                todayHasProgress={doneCount > 0}
+                compact
+              />
+              {notesReady && partnerNote ? (
+                <PartnerNoteCard note={partnerNote} myRole={role} compact />
+              ) : (
+                <div className="hidden sm:block" aria-hidden />
+              )}
+            </div>
+
             <StudyChecklist tasks={others} onSetCompleted={setTaskCompleted} />
           </div>
-          <div className="space-y-4">
+
+          <div className="space-y-3.5">
             <PlanProgress score={score} />
-            <HandwrittenPlanCard
-              photoUrl={notebookPhoto}
-              demo={demoMode}
-            />
+            <HandwrittenPlanCard photoUrl={notebookPhoto} demo={demoMode} />
             {confirmedTomorrow ? (
               <p className="text-xs text-ink-muted">
                 Also saved for {formatDhakaLong(confirmedTomorrow.planDate)}.
@@ -213,7 +219,7 @@ export function TodayView() {
         </div>
       )}
 
-      <div className="pt-2 opacity-90">
+      <div className="pt-1 opacity-80 max-lg:pt-3">
         <MotivationalBanner dateStr={todayDate} />
       </div>
 

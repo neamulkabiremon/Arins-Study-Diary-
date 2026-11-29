@@ -1,6 +1,21 @@
 import { parseTaskStartMinutes } from "@/lib/task-time";
 import type { StudyTask } from "@/lib/types";
 
+const STOP = new Set([
+  "the",
+  "and",
+  "with",
+  "for",
+  "from",
+  "start",
+  "open",
+  "pick",
+  "write",
+  "complete",
+  "hands",
+  "on",
+]);
+
 /** Strip times / Top Priority / To Do prefixes for fuzzy match. */
 export function coreSubject(title: string): string {
   let s = title.toLowerCase();
@@ -13,6 +28,13 @@ export function coreSubject(title: string): string {
   return s.replace(/\s+/g, " ").trim();
 }
 
+function stemTokens(core: string): string[] {
+  return core
+    .split(" ")
+    .map((w) => w.replace(/(ing|ed|s)$/i, ""))
+    .filter((w) => w.length > 2 && !STOP.has(w));
+}
+
 function isMetaRow(title: string): boolean {
   return /^(top\s*priority\s*\d+|to\s*do\s*\d+)\s*:/i.test(title.trim());
 }
@@ -21,11 +43,14 @@ function similar(a: string, b: string): boolean {
   if (!a || !b) return false;
   if (a === b) return true;
   if (a.includes(b) || b.includes(a)) return true;
-  const ta = new Set(a.split(" ").filter((w) => w.length > 2));
-  const tb = b.split(" ").filter((w) => w.length > 2);
-  if (!tb.length || !ta.size) return false;
-  const hit = tb.filter((w) => ta.has(w)).length;
-  return hit / Math.max(tb.length, 1) >= 0.6;
+  const ta = stemTokens(a);
+  const tb = stemTokens(b);
+  if (!ta.length || !tb.length) return false;
+  const setA = new Set(ta);
+  const hit = tb.filter((w) => setA.has(w)).length;
+  const ratio = hit / Math.max(Math.min(ta.length, tb.length), 1);
+  // "cooking food" vs "start cooking" → cooking match
+  return hit >= 1 && ratio >= 0.5;
 }
 
 /**
@@ -55,13 +80,11 @@ export function dedupeTasksForDisplay(tasks: StudyTask[]): StudyTask[] {
       continue;
     }
     const dup = keptCores.some((c) => similar(c, core));
-    // Only hide summary rows that mirror a real timed / primary task
     if (dup && isMetaRow(task.title)) continue;
     kept.push(task);
     keptCores.push(core);
   }
 
-  // Restore checklist order (sortOrder / time) instead of rank order
   const idOrder = new Map(tasks.map((t, i) => [t.id, i]));
   return kept.sort(
     (a, b) => (idOrder.get(a.id) ?? 0) - (idOrder.get(b.id) ?? 0),

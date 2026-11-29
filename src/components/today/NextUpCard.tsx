@@ -65,8 +65,26 @@ export function NextUpCard({
           : "Next up";
 
   return (
-    <section className="rounded-[1.35rem] border border-lavender-mid/40 bg-card px-4 py-3.5 shadow-card">
-      <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-lavender">
+    <section
+      className={[
+        "rounded-[1.35rem] border px-4 py-3.5 shadow-card",
+        overdue
+          ? "border-action/35 bg-action-soft/70"
+          : happening
+            ? "border-leaf/40 bg-leaf-soft/60"
+            : "border-lavender-mid/40 bg-card",
+      ].join(" ")}
+    >
+      <p
+        className={[
+          "text-[11px] font-bold uppercase tracking-[0.12em]",
+          overdue
+            ? "text-action"
+            : happening
+              ? "text-leaf"
+              : "text-lavender",
+        ].join(" ")}
+      >
         {label} · {firstName}
       </p>
       <p className="mt-1.5 font-display text-lg leading-snug text-ink">
@@ -76,14 +94,24 @@ export function NextUpCard({
         Around {clockLabel(start)}
         {remaining > 1 ? ` · ${remaining} left today` : ""}
       </p>
-      <p className="mt-2 text-sm font-semibold text-lavender-deep">
+      <p
+        className={[
+          "mt-2 text-sm font-semibold",
+          overdue ? "text-action" : "text-lavender-deep",
+        ].join(" ")}
+      >
         {role === "arin"
           ? "প্রথম পাঁচ মিনিট এখনই শুরু করবে?"
           : "Start the first five minutes now?"}
       </p>
       {onSetCompleted ? (
         <Button
-          className="mt-3 min-h-11 touch-manipulation"
+          className={[
+            "mt-3 min-h-11 touch-manipulation",
+            overdue
+              ? "!bg-action hover:!bg-[#a84a3b] !text-white"
+              : "",
+          ].join(" ")}
           fullWidth
           variant={overdue ? "primary" : "secondary"}
           onClick={() => onSetCompleted(next.task.id, true)}

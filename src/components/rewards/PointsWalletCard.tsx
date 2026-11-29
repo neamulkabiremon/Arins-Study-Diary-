@@ -17,7 +17,7 @@ export function PointsWalletCard({
   extraDateCost?: number;
   monthProgressPct: number;
 }) {
-  const towardDate = Math.min(100, monthProgressPct);
+  const bankPct = Math.min(100, Math.round((balance / Math.max(extraDateCost, 1)) * 100));
 
   return (
     <section className="animate-rise relative overflow-hidden rounded-[1.35rem] bg-lavender-soft/55 px-5 py-5">
@@ -52,17 +52,20 @@ export function PointsWalletCard({
 
       <div className="relative mt-5">
         <div className="mb-1.5 flex items-center justify-between text-xs font-semibold">
-          <span className="text-ink-muted">Toward extra date</span>
+          <span className="text-ink-muted">Bank → extra date</span>
           <span className="text-lavender-deep">
-            {monthEarned} / {extraDateCost}
+            {balance} / {extraDateCost}
           </span>
         </div>
         <div className="h-2.5 overflow-hidden rounded-full bg-white/85">
           <div
             className="h-full rounded-full bg-lavender transition-[width] duration-500 ease-out"
-            style={{ width: `${towardDate}%` }}
+            style={{ width: `${bankPct}%` }}
           />
         </div>
+        <p className="mt-1.5 text-[11px] text-ink-muted">
+          This month earned {monthEarned} pts
+        </p>
       </div>
     </section>
   );

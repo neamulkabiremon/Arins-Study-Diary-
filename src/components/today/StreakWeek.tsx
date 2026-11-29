@@ -13,22 +13,23 @@ function shiftIsoDate(iso: string, delta: number): string {
 
 function weekdayIndexDhaka(iso: string): number {
   const [y, m, d] = iso.split("-").map(Number);
-  // Noon UTC ≈ safe for Dhaka calendar weekday of that civil date
   const dt = new Date(Date.UTC(y!, m! - 1, d!, 6, 0, 0));
-  return dt.getUTCDay(); // 0=Sun … 6=Sat
+  return dt.getUTCDay();
 }
 
-/** Real last-7 Dhaka days — filled from Study Star days + today progress. */
+/** Real last-7 Dhaka days — compact by default so Today stays action-first. */
 export function StreakWeek({
   streak,
   todayDate,
   starDays = [],
   todayHasProgress = false,
+  compact = false,
 }: {
   streak: number;
   todayDate: string;
   starDays?: string[];
   todayHasProgress?: boolean;
+  compact?: boolean;
 }) {
   const days = useMemo(() => {
     const starred = new Set(starDays);
@@ -49,34 +50,40 @@ export function StreakWeek({
   return (
     <section
       aria-label="Weekly streak"
-      className="rounded-[1.35rem] border border-lavender-soft/80 bg-gradient-to-br from-[#fff8f1] via-card to-lavender-soft/40 px-4 py-3.5 shadow-card"
+      className={[
+        "rounded-[1.2rem] border border-lavender-soft/80 bg-card/80",
+        compact ? "px-3 py-2.5" : "px-4 py-3.5 shadow-card",
+      ].join(" ")}
     >
-      <div className="mb-2.5 flex items-center justify-between gap-2">
-        <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-lavender-deep">
+      <div className="mb-1.5 flex items-center justify-between gap-2">
+        <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-lavender-deep">
           Last 7 days
         </p>
-        <p className="text-sm font-bold text-ink">
-          {streak > 0 ? `🔥 ${streak}-day streak` : "Build a streak"}
+        <p className="text-xs font-bold text-ink">
+          {streak > 0 ? `🔥 ${streak}-day` : "Build a streak"}
         </p>
       </div>
-      <ul className="grid grid-cols-7 gap-1.5">
+      <ul className="grid grid-cols-7 gap-1">
         {days.map((d) => (
-          <li key={d.date} className="flex flex-col items-center gap-1">
+          <li key={d.date} className="flex flex-col items-center gap-0.5">
             <span
               className={[
-                "flex h-8 w-8 items-center justify-center rounded-full text-xs font-bold transition",
+                "flex items-center justify-center rounded-full text-[10px] font-bold transition",
+                compact ? "h-6 w-6" : "h-8 w-8 text-xs",
                 d.on
                   ? "bg-lavender text-white shadow-soft"
                   : "bg-lavender-soft/70 text-ink-muted",
-                d.isToday ? "ring-2 ring-lavender-deep/40 ring-offset-1" : "",
+                d.isToday ? "ring-2 ring-lavender-deep/35 ring-offset-1" : "",
               ].join(" ")}
               title={d.date}
             >
               {d.on ? "✓" : "·"}
             </span>
-            <span className="text-[10px] font-semibold text-ink-muted">
-              {d.label}
-            </span>
+            {!compact ? (
+              <span className="text-[10px] font-semibold text-ink-muted">
+                {d.label}
+              </span>
+            ) : null}
           </li>
         ))}
       </ul>
