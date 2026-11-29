@@ -111,9 +111,6 @@ Resources:
       CodeUri: dist/
       Handler: handler.handler
       Description: Arin's Study Diary API router
-      AutoPublishAlias: live
-      ProvisionedConcurrencyConfig:
-        ProvisionedConcurrentExecutions: 1
       Policies:
         - Statement:
             - Effect: Allow
