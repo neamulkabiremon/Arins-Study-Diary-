@@ -157,6 +157,37 @@ function quoteBlockHtml(quote: DayQuote) {
   </table>`;
 }
 
+/** Duolingo-like week strip (labels only — filled days marked when streak known). */
+function streakStripHtml(streak: number | undefined) {
+  const days = ["মঙ্গ", "বুধ", "বৃহঃ", "শুক্র", "শনি", "রবি", "সোম"];
+  const filled = Math.min(7, Math.max(0, streak ?? 0));
+  const cells = days
+    .map((d, i) => {
+      const on = i < filled;
+      return `<td align="center" style="padding:6px 4px;">
+        <div style="width:28px;height:28px;border-radius:999px;background:${on ? BRAND.lavender : BRAND.blush};color:${on ? "#fff" : BRAND.soft};font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:11px;font-weight:700;line-height:28px;">${on ? "✓" : "·"}</div>
+        <div style="margin-top:4px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:10px;color:${BRAND.soft};">${d}</div>
+      </td>`;
+    })
+    .join("");
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:16px 0;background:${BRAND.cream};border-radius:18px;border:1px solid ${BRAND.border};">
+    <tr><td style="padding:14px 12px 6px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:12px;font-weight:700;color:${BRAND.lavenderDeep};">
+      🔥 বর্তমান ধারাবাহিকতা: ${filled}
+    </td></tr>
+    <tr><td style="padding:4px 8px 14px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>${cells}</tr></table>
+    </td></tr>
+  </table>`;
+}
+
+function ctaButtonHtml(url: string, label: string) {
+  return `<p style="margin:18px 0 0;text-align:center;">
+    <a href="${escapeHtml(url)}" style="display:inline-block;padding:14px 26px;border-radius:16px;background:${BRAND.lavender};font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:15px;font-weight:800;color:#ffffff;text-decoration:none;letter-spacing:0.02em;">
+      ${escapeHtml(label)}
+    </a>
+  </p>`;
+}
+
 export function taskReminderEmail(opts: {
   taskTitle: string;
   startMinutes: number;
@@ -180,6 +211,7 @@ export function taskReminderEmail(opts: {
   const hook = copy?.hook || tone.hook;
   const cta = copy?.cta || tone.cta;
   const bangla = copy?.banglaLine;
+  const buttonLabel = copy?.buttonLabel || "আজকের পেজ খুলুন";
   const clock = formatClock(opts.startMinutes);
   const diaryUrl =
     opts.diaryUrl ||
@@ -224,33 +256,29 @@ Open Today: ${todayUrl}
 
   const html = wrap(
     `
-    <p style="margin:0 0 6px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:11px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:${BRAND.lavender};">
-      Soft reminder · 15 min${opts.isFrog ? " · Frog" : ""}
-    </p>
-    <p style="margin:0 0 10px;font-size:16px;color:${BRAND.muted};">${escapeHtml(greeting)}</p>
-    <h1 style="margin:0 0 14px;font-size:28px;line-height:1.2;font-weight:700;color:${BRAND.ink};">
-      ${escapeHtml(subjectLine)}
+    ${ctaButtonHtml(todayUrl, buttonLabel)}
+    <p style="margin:22px 0 6px;font-size:48px;line-height:1;text-align:center;">🐸</p>
+    <p style="margin:0 0 8px;font-size:15px;color:${BRAND.muted};text-align:center;">${escapeHtml(greeting)}</p>
+    <h1 style="margin:0 0 12px;font-size:26px;line-height:1.25;font-weight:700;color:${BRAND.ink};text-align:center;">
+      ${escapeHtml(bangla || hook)}
     </h1>
-    <p style="margin:0 0 10px;font-size:16px;line-height:1.55;color:${BRAND.muted};">
-      ${escapeHtml(hook)}
-    </p>
     ${
       bangla
-        ? `<p style="margin:0 0 18px;font-size:17px;line-height:1.5;color:${BRAND.lavenderDeep};font-weight:600;">${escapeHtml(bangla)}</p>`
+        ? `<p style="margin:0 0 16px;font-size:16px;line-height:1.5;color:${BRAND.muted};text-align:center;">${escapeHtml(hook)}</p>`
         : ""
     }
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${BRAND.cream};border-radius:20px;border:1px solid ${BRAND.border};">
       <tr>
         <td style="padding:18px 18px 14px;">
           <p style="margin:0 0 4px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:11px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:${BRAND.lavender};">
-            Up next
+            ${opts.isFrog ? "Frog · 15 min" : "Up next · 15 min"}
           </p>
           <p style="margin:0 0 8px;font-size:17px;font-weight:700;color:${BRAND.ink};">
             ${escapeHtml(headline)}
           </p>
-          <p style="margin:0 0 12px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:14px;color:${BRAND.muted};">
-            Starts around <strong style="color:${BRAND.lavenderDeep};">${clock}</strong>
-            &nbsp;·&nbsp; for <strong>${escapeHtml(who)}</strong>
+          <p style="margin:0 0 8px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:14px;color:${BRAND.muted};">
+            ~ <strong style="color:${BRAND.lavenderDeep};">${clock}</strong>
+            &nbsp;·&nbsp; ${escapeHtml(who)}
           </p>
           ${tagHtml ? `<div style="margin-top:4px;">${tagHtml}</div>` : ""}
         </td>
@@ -264,22 +292,17 @@ Open Today: ${todayUrl}
           </p>`
         : ""
     }
-    ${opts.quote ? quoteBlockHtml(opts.quote) : ""}
     ${
       moodLine
         ? `<p style="margin:14px 0 0;font-size:14px;color:${BRAND.lavenderDeep};">${escapeHtml(moodLine)}</p>`
         : ""
     }
-    <p style="margin:20px 0 0;font-size:16px;line-height:1.55;color:${BRAND.ink};">
+    <p style="margin:18px 0 0;font-size:15px;line-height:1.5;color:${BRAND.ink};text-align:center;">
       ${escapeHtml(cta)}
     </p>
-    <p style="margin:18px 0 0;text-align:center;">
-      <a href="${escapeHtml(todayUrl)}" style="display:inline-block;padding:14px 22px;border-radius:999px;background:${BRAND.lavender};font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:14px;font-weight:700;color:#ffffff;text-decoration:none;">
-        Open Today
-      </a>
-    </p>
+    ${ctaButtonHtml(todayUrl, buttonLabel)}
   `,
-    "Arin's Study Diary · personal nudges, Duolingo soft",
+    "Study Diary · Duolingo soft, Frog edition",
   );
 
   return { subject, text, html };
@@ -317,12 +340,12 @@ export function nightlyDigestEmail(opts: {
     copy?.cta ||
     "If something slipped, tomorrow can carry it. I'm still rooting for you.";
   const bangla = copy?.banglaLine;
+  const buttonLabel = copy?.buttonLabel || "কালকের প্ল্যান";
   const diaryUrl = (
     opts.diaryUrl ||
     process.env.DIARY_APP_URL ||
     "https://arins-study-diary.vercel.app"
   ).replace(/\/+$/, "");
-  const todayUrl = `${diaryUrl}/today`;
   const tomorrowUrl = `${diaryUrl}/tomorrow`;
 
   const listText = opts.tasks
@@ -334,8 +357,8 @@ export function nightlyDigestEmail(opts: {
 
   const text = `${greeting}
 
-${hook}
-${bangla ? `\n${bangla}\n` : ""}
+${bangla || hook}
+${bangla ? `\n${hook}\n` : ""}
 ${opts.planDate} · ${done}/${total} done${
     opts.streak ? ` · streak ${opts.streak}` : ""
   }
@@ -347,10 +370,9 @@ ${listText || "(no plan locked today)"}
 
 ${cta}
 
-Today: ${todayUrl}
-Plan tomorrow: ${tomorrowUrl}
+${buttonLabel}: ${tomorrowUrl}
 
-— your Study Diary`;
+— Frog · Study Diary`;
 
   const rows = opts.tasks.length
     ? opts.tasks
@@ -376,39 +398,22 @@ Plan tomorrow: ${tomorrowUrl}
 
   const html = wrap(
     `
-    <p style="margin:0 0 6px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:11px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:${BRAND.lavender};">
-      Evening wrap · 11:00 PM
-    </p>
-    <p style="margin:0 0 8px;font-size:16px;color:${BRAND.muted};">${escapeHtml(greeting)}</p>
-    <h1 style="margin:0 0 10px;font-size:26px;line-height:1.25;color:${BRAND.ink};">
-      ${escapeHtml(done === total && total > 0 ? "Full list cleared" : "How did today go?")}
+    ${ctaButtonHtml(tomorrowUrl, buttonLabel)}
+    <p style="margin:20px 0 6px;font-size:48px;line-height:1;text-align:center;">🐸</p>
+    <p style="margin:0 0 8px;font-size:15px;color:${BRAND.muted};text-align:center;">${escapeHtml(greeting)}</p>
+    <h1 style="margin:0 0 10px;font-size:26px;line-height:1.25;color:${BRAND.ink};text-align:center;">
+      ${escapeHtml(bangla || (done === total && total > 0 ? "আজ পুরো লিস্ট শেষ!" : "আজকের লিস্ট কেমন গেল?"))}
     </h1>
-    <p style="margin:0 0 10px;font-size:16px;line-height:1.55;color:${BRAND.muted};">${escapeHtml(hook)}</p>
-    ${
-      bangla
-        ? `<p style="margin:0 0 16px;font-size:17px;line-height:1.5;color:${BRAND.lavenderDeep};font-weight:600;">${escapeHtml(bangla)}</p>`
-        : ""
-    }
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 16px;background:linear-gradient(135deg,#f3eaf8,#fff8f2);border-radius:18px;border:1px solid ${BRAND.border};">
-      <tr><td style="padding:14px 16px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">
-        <span style="font-size:13px;color:${BRAND.muted};">${escapeHtml(opts.planDate)}</span>
-        <span style="float:right;font-size:15px;font-weight:800;color:${BRAND.lavenderDeep};">${done}/${total}</span>
-        ${
-          opts.streak
-            ? `<p style="margin:8px 0 0;font-size:13px;font-weight:700;color:${BRAND.ink};">🔥 Streak · ${opts.streak} day${opts.streak === 1 ? "" : "s"}</p>`
-            : ""
-        }
-      </td></tr>
-    </table>
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows}</table>
-    <p style="margin:18px 0 0;font-size:16px;line-height:1.55;color:${BRAND.ink};">${escapeHtml(cta)}</p>
-    <p style="margin:20px 0 0;text-align:center;">
-      <a href="${escapeHtml(tomorrowUrl)}" style="display:inline-block;padding:14px 22px;border-radius:999px;background:${BRAND.lavender};font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:14px;font-weight:700;color:#ffffff;text-decoration:none;">
-        Plan tomorrow
-      </a>
+    <p style="margin:0 0 8px;font-size:15px;line-height:1.5;color:${BRAND.muted};text-align:center;">${escapeHtml(hook)}</p>
+    ${streakStripHtml(opts.streak)}
+    <p style="margin:0 0 10px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:13px;color:${BRAND.muted};text-align:center;">
+      ${escapeHtml(opts.planDate)} · <strong style="color:${BRAND.lavenderDeep};">${done}/${total}</strong>
     </p>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows}</table>
+    <p style="margin:16px 0 0;font-size:15px;line-height:1.5;color:${BRAND.ink};text-align:center;">${escapeHtml(cta)}</p>
+    ${ctaButtonHtml(tomorrowUrl, buttonLabel)}
   `,
-    "Arin's Study Diary · evening wrap, made for you",
+    "Study Diary · evening wrap like Duo, but Frog",
   );
 
   return { subject, text, html };
@@ -436,6 +441,7 @@ export function dayCompleteEmail(opts: {
     copy?.cta ||
     "Stretch once, drink water, and peek at tomorrow while the win still feels warm.";
   const bangla = copy?.banglaLine;
+  const buttonLabel = copy?.buttonLabel || "রিওয়ার্ডস দেখুন";
   const diaryUrl = (
     opts.diaryUrl ||
     process.env.DIARY_APP_URL ||
@@ -446,35 +452,29 @@ export function dayCompleteEmail(opts: {
 
   const text = `${greeting}
 
-${hook}
-${bangla ? `\n${bangla}\n` : ""}
+${bangla || hook}
+${bangla ? `\n${hook}\n` : ""}
 ${opts.planDate} · Study Star
 ${opts.frogTitle ? `Frog: ${opts.frogTitle}\n` : ""}${opts.pointsEarned ? `Points today: ${opts.pointsEarned}\n` : ""}
 ${list}
 
 ${cta}
 
-Rewards: ${rewardsUrl}
+${buttonLabel}: ${rewardsUrl}
 
-— your Study Diary`;
+— Frog · Study Diary`;
 
   const html = wrap(
     `
-    <p style="margin:0 0 6px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:11px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:${BRAND.lavender};">
-      Study Star · full plan
-    </p>
-    <p style="margin:0 0 8px;font-size:16px;color:${BRAND.muted};">${escapeHtml(greeting)}</p>
-    <h1 style="margin:0 0 12px;font-size:28px;line-height:1.2;color:${BRAND.ink};">
-      Congrats, ${escapeHtml(who)}
+    ${ctaButtonHtml(rewardsUrl, buttonLabel)}
+    <p style="margin:20px 0 6px;font-size:48px;line-height:1;text-align:center;">🐸✨</p>
+    <p style="margin:0 0 8px;font-size:15px;color:${BRAND.muted};text-align:center;">${escapeHtml(greeting)}</p>
+    <h1 style="margin:0 0 10px;font-size:28px;line-height:1.2;color:${BRAND.ink};text-align:center;">
+      ${escapeHtml(bangla || `Congrats, ${who}`)}
     </h1>
-    <p style="margin:0 0 10px;font-size:16px;line-height:1.55;color:${BRAND.muted};">${escapeHtml(hook)}</p>
-    ${
-      bangla
-        ? `<p style="margin:0 0 16px;font-size:17px;line-height:1.5;color:${BRAND.lavenderDeep};font-weight:600;">${escapeHtml(bangla)}</p>`
-        : ""
-    }
+    <p style="margin:0 0 14px;font-size:16px;line-height:1.5;color:${BRAND.muted};text-align:center;">${escapeHtml(hook)}</p>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:linear-gradient(135deg,#f3eaf8,#fff8f2);border-radius:18px;border:1px solid ${BRAND.border};">
-      <tr><td style="padding:16px;">
+      <tr><td style="padding:16px;text-align:center;">
         <p style="margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:12px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:${BRAND.lavender};">${escapeHtml(opts.planDate)}</p>
         ${
           opts.frogTitle
@@ -488,14 +488,10 @@ Rewards: ${rewardsUrl}
         }
       </td></tr>
     </table>
-    <p style="margin:18px 0 0;font-size:16px;line-height:1.55;color:${BRAND.ink};">${escapeHtml(cta)}</p>
-    <p style="margin:20px 0 0;text-align:center;">
-      <a href="${escapeHtml(rewardsUrl)}" style="display:inline-block;padding:14px 22px;border-radius:999px;background:${BRAND.lavender};font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:14px;font-weight:700;color:#ffffff;text-decoration:none;">
-        Open Rewards
-      </a>
-    </p>
+    <p style="margin:16px 0 0;font-size:15px;line-height:1.5;color:${BRAND.ink};text-align:center;">${escapeHtml(cta)}</p>
+    ${ctaButtonHtml(rewardsUrl, buttonLabel)}
   `,
-    "Arin's Study Diary · congratulations, made personal",
+    "Study Diary · Study Star, Duo-soft",
   );
 
   return { subject, text, html };

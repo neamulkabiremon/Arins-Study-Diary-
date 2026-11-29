@@ -1,6 +1,8 @@
 /**
- * Duolingo-style copy via Bedrock — short, warm, slightly needy mascot energy.
- * Falls back to null so callers can use template pools.
+ * Duolingo-style copy via Bedrock.
+ * Pattern taken from real Duolingo Bangla emails (subjects like
+ * "হাজার অনুরোধেও লাভ হচ্ছে না 🙏", "⏰ Neamul, কয়টা বাজে?",
+ * "বিদায় নয়, তবে… 😔") — short, needy mascot voice, name in subject.
  */
 import {
   BedrockRuntimeClient,
@@ -14,8 +16,10 @@ export type PersonalizedCopy = {
   greeting: string;
   hook: string;
   cta: string;
-  /** Optional short Bangla line (Duolingo vibe) */
+  /** Short Bangla punch line (required for Arin; optional for Emon) */
   banglaLine: string | null;
+  /** Primary CTA button label (Bangla for Arin when possible) */
+  buttonLabel: string;
 };
 
 type PersonalizeInput = {
@@ -40,37 +44,64 @@ function modelId(): string {
   );
 }
 
-function fallback(kind: MailKind, firstName: string): PersonalizedCopy {
+function fallback(
+  kind: MailKind,
+  firstName: string,
+  role: "arin" | "emon",
+): PersonalizedCopy {
+  const arin = role === "arin";
   if (kind === "congrats") {
     return {
-      subject: `${firstName}, you cleared the whole list ✨`,
-      greeting: `Hey ${firstName},`,
-      hook: "Every box ticked. Frog included. That's a Study Star day — soft flex unlocked.",
-      cta: "Drink water, stretch once, and peek at tomorrow while the win still feels warm.",
-      banglaLine: firstName.toLowerCase().includes("arin")
-        ? "আজ পুরো প্ল্যান শেষ — অসাধারণ।"
-        : null,
+      subject: arin
+        ? `${firstName}, আজ পুরো লিস্ট শেষ! ✨`
+        : `${firstName}, full clear today ✨`,
+      greeting: arin ? `হেই ${firstName},` : `Hey ${firstName},`,
+      hook: arin
+        ? "Frog সহ সব বক্স টিক হয়েছে। Study Star দিন — নরম ফ্লেক্স!"
+        : "Every box ticked. Frog included. Soft flex unlocked.",
+      cta: arin
+        ? "একটু পানি খাও, স্ট্রেচ করো — কালকের প্ল্যান এক ঝলক দেখে নাও।"
+        : "Water, stretch, peek at tomorrow while the win still feels warm.",
+      banglaLine: "দয়া করে আমার হার্টটাকে সহি সালামতে রাখুন 💜",
+      buttonLabel: arin ? "রিওয়ার্ডস দেখুন" : "Open Rewards",
     };
   }
   if (kind === "nightly") {
     return {
-      subject: `Tonight's wrap · how did today go, ${firstName}?`,
-      greeting: `Hey ${firstName},`,
-      hook: "Eleven o'clock soft check-in. Here's your Frog and task list before the day fully closes.",
-      cta: "If something slipped, that's okay — tomorrow's Frog can carry it. I'm still in your corner.",
-      banglaLine: "আজকের লিস্ট একবার চোখ বুলিয়ে নাও 💜",
+      subject: arin
+        ? `${firstName}, আজকের লিস্ট কেমন গেল?`
+        : `${firstName}, how did today go?`,
+      greeting: arin ? `হেই ${firstName},` : `Hey ${firstName},`,
+      hook: arin
+        ? "রাত ১১টা — নরম চেক-ইন। Frog আর টাস্কগুলো নিচে আছে।"
+        : "Eleven o'clock soft check-in. Your Frog and tasks are below.",
+      cta: arin
+        ? "কিছু বাদ গেলেও ঠিক আছে — কালকের Frog নিতে পারো। আমি আছি।"
+        : "If something slipped, tomorrow can carry it. I'm still here.",
+      banglaLine: "হাজার অনুরোধেও লাভ হচ্ছে না 🙏 — শুধু একবার চোখ বুলিয়ে নাও",
+      buttonLabel: arin ? "কালকের প্ল্যান" : "Plan tomorrow",
     };
   }
   return {
-    subject: `psst… your block starts soon`,
-    greeting: `Hey ${firstName},`,
-    hook: "Fifteen minutes. Tiny nudge. Not a guilt trip — just me keeping your streak heart safe.",
-    cta: "Open Today, take the first five minutes, and momentum will do the rest.",
+    subject: arin
+      ? `⏰ ${firstName}, কয়টা বাজে?`
+      : `⏰ ${firstName}, your block starts soon`,
+    greeting: arin ? `হেই ${firstName},` : `Hey ${firstName},`,
+    hook: arin
+      ? "১৫ মিনিট পর তোমার ব্লক। আমি নরম করে মনে করাচ্ছি — অপরাধবোধ না।"
+      : "Fifteen minutes. Soft nudge — not a guilt trip.",
+    cta: arin
+      ? "আজকের পেজ খোলো, প্রথম পাঁচ মিনিট শুরু করো।"
+      : "Open Today and take the first five minutes.",
     banglaLine: "দয়া করে আমার হার্টটাকে সহি সালামতে রাখুন 🙏",
+    buttonLabel: arin ? "লেসন শুরু করুন → Today" : "Open Today",
   };
 }
 
-function parseCopy(raw: string): PersonalizedCopy | null {
+function parseCopy(
+  raw: string,
+  role: "arin" | "emon",
+): PersonalizedCopy | null {
   const cleaned = raw
     .replace(/^```json\s*/i, "")
     .replace(/^```\s*/i, "")
@@ -88,15 +119,24 @@ function parseCopy(raw: string): PersonalizedCopy | null {
     const cta = String(obj.cta || "").trim();
     if (!subject || !greeting || !hook || !cta) return null;
     const bangla = obj.banglaLine;
+    const button = obj.buttonLabel;
     return {
-      subject: subject.slice(0, 90),
-      greeting: greeting.slice(0, 60),
-      hook: hook.slice(0, 280),
-      cta: cta.slice(0, 220),
+      subject: subject.slice(0, 78),
+      greeting: greeting.slice(0, 48),
+      hook: hook.slice(0, 220),
+      cta: cta.slice(0, 180),
       banglaLine:
         typeof bangla === "string" && bangla.trim()
-          ? bangla.trim().slice(0, 120)
-          : null,
+          ? bangla.trim().slice(0, 100)
+          : role === "arin"
+            ? "দয়া করে আমার হার্টটাকে সহি সালামতে রাখুন 🙏"
+            : null,
+      buttonLabel:
+        typeof button === "string" && button.trim()
+          ? button.trim().slice(0, 40)
+          : role === "arin"
+            ? "আজকের পেজ খুলুন"
+            : "Open Today",
     };
   } catch {
     return null;
@@ -107,16 +147,28 @@ export async function personalizeMail(
   input: PersonalizeInput,
 ): Promise<PersonalizedCopy> {
   const first = input.firstName.split(/\s+/)[0] || input.firstName || "friend";
-  const soft = fallback(input.kind, first);
+  const soft = fallback(input.kind, first, input.role);
 
   try {
     const client = new BedrockRuntimeClient({});
-    const system = `You write short study-diary emails in the spirit of Duolingo reminders:
-- Warm, playful, slightly needy mascot energy (our mascot is a Frog, not an owl).
-- Personal — use the person's first name. Never corporate. Never shame.
-- English primary. Optionally ONE short Bangla line (especially for Arin) like Duolingo's Bangla emails.
-- Return ONLY compact JSON: {"subject","greeting","hook","cta","banglaLine"}
-- subject ≤ 70 chars. hook 1–2 sentences. cta 1 sentence. banglaLine null or one short line.
+    const arin = input.role === "arin";
+    const system = `You write study-diary emails EXACTLY in Duolingo's Bangla reminder style.
+
+Real Duolingo subject examples to mimic (tone, length, emoji — NOT copy):
+- "হাজার অনুরোধেও লাভ হচ্ছে না 🙏"
+- "⏰ ${first}, কয়টা বাজে?"
+- "বিদায় নয়, তবে… 😔"
+- "${first}, আপনাকে অস্বস্তিতে ফেলতে চাই না, তবে..."
+- "আমি কি খুব বেশি জোরাজুরি করছি, ${first}? 🫠"
+- "আমরা কি আড়ি নিয়েছি, ${first}?"
+
+Rules:
+- Mascot is a Frog speaking in first person (আমি / I). Slightly needy, funny, never mean.
+- ${arin ? "PRIMARY LANGUAGE: Bangla for subject + banglaLine + buttonLabel. hook/cta can be Bangla or short Banglish." : "English primary; optional one Bangla line."}
+- Put the person's first name in the subject when it fits.
+- Keep it SHORT like Duolingo: one emotional punch, not essays.
+- Return ONLY JSON: {"subject","greeting","hook","cta","banglaLine","buttonLabel"}
+- subject ≤ 60 chars. hook ≤ 140 chars. cta ≤ 100 chars.
 - No markdown fences. No extra keys.`;
 
     const facts = [
@@ -124,15 +176,15 @@ export async function personalizeMail(
       `name=${first}`,
       `role=${input.role}`,
       input.taskTitle ? `task=${input.taskTitle}` : null,
-      input.isFrog ? "isFrog=true" : null,
+      input.isFrog ? "isFrog=true (today's hardest block)" : null,
       input.mood ? `mood=${input.mood}` : null,
       input.done != null && input.total != null
         ? `progress=${input.done}/${input.total}`
         : null,
       input.frogTitle ? `frog=${input.frogTitle}` : null,
-      input.streak != null ? `streak=${input.streak}` : null,
+      input.streak != null ? `streakDays=${input.streak}` : null,
       input.missedTitles?.length
-        ? `missed=${input.missedTitles.slice(0, 4).join(" | ")}`
+        ? `missed=${input.missedTitles.slice(0, 3).join(" | ")}`
         : null,
       input.pointsEarned != null ? `points=${input.pointsEarned}` : null,
     ]
@@ -141,10 +193,10 @@ export async function personalizeMail(
 
     const userPrompt =
       input.kind === "reminder"
-        ? `Write a 15-minute-before study reminder.\n${facts}`
+        ? `Write a 15-min-before study nudge (Duolingo practice-reminder vibe).\n${facts}`
         : input.kind === "nightly"
-          ? `Write an 11pm Bangladesh evening wrap email reviewing today's Frog + task list.\n${facts}`
-          : `Write a full-plan-complete congratulations email (Study Star day).\n${facts}`;
+          ? `Write an 11pm BD evening wrap — review Frog + today's checklist.\n${facts}`
+          : `Write a full-day-complete congratulations (Study Star). Celebrate softly.\n${facts}`;
 
     const response = await client.send(
       new InvokeModelCommand({
@@ -153,8 +205,8 @@ export async function personalizeMail(
         accept: "application/json",
         body: JSON.stringify({
           anthropic_version: "bedrock-2023-05-31",
-          max_tokens: 320,
-          temperature: 0.85,
+          max_tokens: 360,
+          temperature: 0.9,
           system,
           messages: [{ role: "user", content: userPrompt }],
         }),
@@ -166,7 +218,7 @@ export async function personalizeMail(
     };
     const text = outer.content?.find((c) => c.type === "text")?.text;
     if (!text) return soft;
-    return parseCopy(text) ?? soft;
+    return parseCopy(text, input.role) ?? soft;
   } catch (err) {
     console.warn(
       "[mail] personalize fallback:",
