@@ -49,6 +49,12 @@ export type UserRole = "arin" | "emon";
 
 export type MoodKind = "tired" | "okay" | "sharp";
 
+export interface UserFeatureFlags {
+  money: boolean;
+  rewards: boolean;
+  diary: boolean;
+}
+
 export interface FocusStatus {
   taskId: string;
   taskTitle?: string | null;

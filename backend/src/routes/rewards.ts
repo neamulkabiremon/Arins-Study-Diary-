@@ -1,8 +1,9 @@
 import type { APIGatewayProxyEventV2 } from "aws-lambda";
 import { requireUser } from "../auth.js";
 import { dhakaDateString, weekStartMonday } from "../dates.js";
+import { flagsFromUser } from "../feature-flags.js";
 import { json, parseJsonBody } from "../http.js";
-import { claims, ObjectId } from "../mongo.js";
+import { claims, ObjectId, users } from "../mongo.js";
 import {
   costForClaim,
   isDateChoice,
@@ -14,6 +15,16 @@ import { getWallet } from "../wallet.js";
 
 export async function handleClaimReward(event: APIGatewayProxyEventV2) {
   const user = await requireUser(event);
+  const userDoc = await (await users()).findOne({
+    _id: new ObjectId(user.id),
+  });
+  if (userDoc && !flagsFromUser(userDoc).rewards) {
+    return json(
+      403,
+      { error: "Rewards are turned off for this account in Admin." },
+      event,
+    );
+  }
   const body = claimSchema.parse(parseJsonBody(event)) as {
     choice: RewardChoice;
     amount?: number;

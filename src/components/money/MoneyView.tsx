@@ -4,10 +4,11 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/Button";
 import {
+  apiGetEmonDashboard,
   apiMoneyAdvice,
   apiMoneyCreateTransaction,
   apiMoneyDeleteTransaction,
-  apiMoneyReceiptDraft,
+  apiMoneyExtract,
   apiMoneySetBudgets,
   apiMoneySummary,
   apiMoneyUpdateTransaction,
@@ -71,8 +72,11 @@ export function MoneyView() {
   const [note, setNote] = useState("");
   const [date, setDate] = useState(todayDate());
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
+  const [pasteText, setPasteText] = useState("");
   const [receiptConfidence, setReceiptConfidence] = useState<number | null>(null);
+  const [sourceType, setSourceType] = useState<string | null>(null);
   const [parsingReceipt, setParsingReceipt] = useState(false);
+  const [moneyEnabled, setMoneyEnabled] = useState(true);
 
   const [budgetDraft, setBudgetDraft] = useState<Record<MoneyExpenseCategory, number>>(
     () =>
@@ -97,7 +101,9 @@ export function MoneyView() {
     setNote("");
     setDate(todayDate());
     setReceiptFile(null);
+    setPasteText("");
     setReceiptConfidence(null);
+    setSourceType(null);
   }, []);
 
   const load = useCallback(async () => {
@@ -105,6 +111,13 @@ export function MoneyView() {
     setLoading(true);
     setError(null);
     try {
+      try {
+        const dash = await apiGetEmonDashboard();
+        const flags = dash.people.find((p) => p.role === person)?.features;
+        setMoneyEnabled(flags?.money ?? true);
+      } catch {
+        setMoneyEnabled(true);
+      }
       const data = await apiMoneySummary(person, month);
       setSummary(data);
       const next: Record<MoneyExpenseCategory, number> = Object.fromEntries(
@@ -216,23 +229,39 @@ export function MoneyView() {
     }
   }
 
-  async function parseReceipt(file: File) {
+  async function runSmartImport(file?: File | null) {
+    if (!moneyEnabled) {
+      setError("Money tracking is turned off for this person in Admin.");
+      return;
+    }
+    const text = pasteText.trim();
+    if (!file && !text) {
+      setError("Paste an SMS/message or upload a screenshot/receipt first.");
+      return;
+    }
     setParsingReceipt(true);
     setError(null);
     setOk(null);
     try {
-      const res = await apiMoneyReceiptDraft(person, file);
+      const res = await apiMoneyExtract({
+        person,
+        file: file || receiptFile,
+        text,
+      });
       const d = res.draft;
       setKind(d.kind);
       setAmountTk(d.amountTk || 0);
       setCategory(d.category || (d.kind === "income" ? "Salary" : "Food"));
       setDate(d.date || todayDate());
-      setNote([d.merchant, d.note].filter(Boolean).join(" · ").slice(0, 500));
-      setReceiptFile(file);
+      setNote(d.note || d.merchant || "");
+      if (file) setReceiptFile(file);
       setReceiptConfidence(d.confidence);
-      setOk("Receipt parsed. Review and Save.");
+      setSourceType(d.sourceType || null);
+      setOk(
+        `AI filled a ${d.kind} draft (${d.category}). Review and Add transaction.`,
+      );
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not parse receipt");
+      setError(err instanceof Error ? err.message : "Could not extract details");
     } finally {
       setParsingReceipt(false);
     }
@@ -348,13 +377,72 @@ export function MoneyView() {
             </p>
           </section>
 
+          {!moneyEnabled ? (
+            <section className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+              Money tracking is turned off for{" "}
+              {person === "arin" ? "Arin" : "Emon"} in Admin. Turn it back on
+              from Control panel feature switches.
+            </section>
+          ) : null}
+
+          <section className="rounded-2xl bg-card p-4 shadow-card">
+            <h2 className="font-display text-xl text-ink">Smart import (AI)</h2>
+            <p className="mt-1 text-sm text-ink-muted">
+              Paste salary/bKash SMS text and/or upload receipt, SMS screenshot,
+              or transaction screenshot. AI fills income or expense for you.
+            </p>
+            <label className="mt-3 block text-sm font-semibold text-ink">
+              Paste message / SMS
+              <textarea
+                rows={3}
+                value={pasteText}
+                onChange={(e) => setPasteText(e.target.value)}
+                className="mt-1 block w-full rounded-xl border border-lavender-soft bg-white px-3 py-2.5 text-sm"
+                placeholder="e.g. Your A/C ... credited by Tk 45000.00 on ... Salary"
+                disabled={!moneyEnabled}
+              />
+            </label>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Button
+                disabled={parsingReceipt || !moneyEnabled}
+                onClick={() => void runSmartImport()}
+              >
+                {parsingReceipt ? "Reading…" : "Extract from paste"}
+              </Button>
+              <label
+                className={[
+                  "inline-flex cursor-pointer items-center rounded-xl bg-lavender-soft px-3 py-2 text-xs font-semibold text-lavender-deep",
+                  !moneyEnabled || parsingReceipt ? "pointer-events-none opacity-50" : "",
+                ].join(" ")}
+              >
+                {parsingReceipt ? "Reading screenshot…" : "Upload screenshot / receipt"}
+                <input
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  className="hidden"
+                  disabled={!moneyEnabled || parsingReceipt}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) void runSmartImport(file);
+                    e.currentTarget.value = "";
+                  }}
+                />
+              </label>
+            </div>
+            {receiptFile ? (
+              <p className="mt-2 text-xs text-ink-muted">
+                Screenshot attached: {receiptFile.name}
+              </p>
+            ) : null}
+          </section>
+
           <section className="rounded-2xl bg-card p-4 shadow-card">
             <h2 className="font-display text-xl text-ink">
-              {editId ? "Edit transaction" : "Quick add · income / expense / receipt"}
+              {editId ? "Edit transaction" : "Review & save transaction"}
             </h2>
             <p className="mt-1 text-sm text-ink-muted">
-              Fill amount below, or tap <span className="font-semibold">Receipt AI</span> to
-              scan a photo first.
+              After AI extract, check fields then save — or fill manually.
             </p>
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <label className="text-sm font-semibold text-ink">
@@ -367,6 +455,7 @@ export function MoneyView() {
                     setCategory(next === "income" ? "Salary" : "Food");
                   }}
                   className="mt-1 block w-full rounded-xl border border-lavender-soft bg-white px-3 py-2.5"
+                  disabled={!moneyEnabled}
                 >
                   <option value="expense">Expense</option>
                   <option value="income">Income</option>
@@ -380,6 +469,7 @@ export function MoneyView() {
                   value={amountTk || ""}
                   onChange={(e) => setAmountTk(Number(e.target.value))}
                   className="mt-1 block w-full rounded-xl border border-lavender-soft bg-white px-3 py-2.5"
+                  disabled={!moneyEnabled}
                 />
               </label>
               <label className="text-sm font-semibold text-ink">
@@ -388,6 +478,7 @@ export function MoneyView() {
                   value={category}
                   onChange={(e) => setCategory(e.target.value)}
                   className="mt-1 block w-full rounded-xl border border-lavender-soft bg-white px-3 py-2.5"
+                  disabled={!moneyEnabled}
                 >
                   {categoryOptions.map((c) => (
                     <option key={c} value={c}>
@@ -403,6 +494,7 @@ export function MoneyView() {
                   value={date}
                   onChange={(e) => setDate(e.target.value)}
                   className="mt-1 block w-full rounded-xl border border-lavender-soft bg-white px-3 py-2.5"
+                  disabled={!moneyEnabled}
                 />
               </label>
             </div>
@@ -412,34 +504,26 @@ export function MoneyView() {
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 className="mt-1 block w-full rounded-xl border border-lavender-soft bg-white px-3 py-2.5"
-                placeholder="Merchant or details"
+                placeholder="Merchant, SMS ref, salary month…"
+                disabled={!moneyEnabled}
               />
             </label>
             {receiptConfidence != null ? (
               <p className="mt-2 text-xs text-ink-muted">
-                AI receipt confidence: {Math.round(receiptConfidence * 100)}%
+                AI confidence: {Math.round(receiptConfidence * 100)}%
+                {sourceType ? ` · detected as ${sourceType}` : ""}
               </p>
             ) : null}
             <div className="mt-3 flex flex-wrap gap-2">
-              <Button disabled={busy} onClick={() => void submitTx()}>
+              <Button
+                disabled={busy || !moneyEnabled}
+                onClick={() => void submitTx()}
+              >
                 {editId ? "Update" : "Add"} transaction
               </Button>
               <Button variant="ghost" disabled={busy} onClick={resetForm}>
                 Clear
               </Button>
-              <label className="inline-flex cursor-pointer items-center rounded-xl bg-lavender-soft px-3 py-2 text-xs font-semibold text-lavender-deep">
-                {parsingReceipt ? "Reading receipt..." : "Receipt AI"}
-                <input
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (file) void parseReceipt(file);
-                    e.currentTarget.value = "";
-                  }}
-                />
-              </label>
             </div>
           </section>
 

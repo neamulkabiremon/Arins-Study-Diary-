@@ -304,3 +304,33 @@ export const moneyAdviceBodySchema = z.object({
   person: moneyPersonSchema,
   month: z.string().regex(/^\d{4}-\d{2}$/),
 });
+
+/** Screenshot (receipt / SMS / bank / bKash) and/or pasted message text. */
+export const moneyExtractBodySchema = z
+  .object({
+    person: moneyPersonSchema,
+    mimeType: extractBodySchema.shape.mimeType.optional(),
+    data: z.string().min(1).optional(),
+    text: z.string().max(8000).optional().nullable(),
+  })
+  .superRefine((v, ctx) => {
+    const hasImage = Boolean(v.data && v.data.length > 0);
+    const hasText = Boolean(v.text && v.text.trim().length > 0);
+    if (!hasImage && !hasText) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Provide a screenshot and/or pasted message text.",
+      });
+    }
+  });
+
+export const featureFlagsSchema = z.object({
+  money: z.boolean(),
+  rewards: z.boolean(),
+  diary: z.boolean(),
+});
+
+export const adminFeatureFlagsSchema = z.object({
+  userId: z.string().min(1),
+  features: featureFlagsSchema,
+});

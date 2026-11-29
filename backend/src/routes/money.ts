@@ -3,19 +3,39 @@ import {
   BedrockRuntimeClient,
   InvokeModelCommand,
 } from "@aws-sdk/client-bedrock-runtime";
-import { ObjectId, moneyBudgets, moneyTransactions } from "../mongo.js";
+import { flagsFromUser } from "../feature-flags.js";
+import { ObjectId, moneyBudgets, moneyTransactions, users } from "../mongo.js";
 import {
   moneyAdviceBodySchema,
   moneyBudgetsSetSchema,
+  moneyExtractBodySchema,
   moneyListQuerySchema,
   moneySummaryQuerySchema,
   moneyTransactionCreateSchema,
   moneyTransactionUpdateSchema,
-  uploadBodySchema,
 } from "../schema.js";
 import { json, parseJsonBody } from "../http.js";
 import { requireRole } from "../auth.js";
-import type { MoneyCategory, MoneyExpenseCategory } from "../types.js";
+import type {
+  MoneyCategory,
+  MoneyExpenseCategory,
+  MoneyPerson,
+} from "../types.js";
+
+async function assertMoneyEnabled(person: MoneyPerson) {
+  const col = await users();
+  const doc = await col.findOne({ role: person });
+  if (!doc) return;
+  const flags = flagsFromUser(doc);
+  if (!flags.money) {
+    throw Object.assign(
+      new Error(
+        `Money tracking is turned off for ${person === "arin" ? "Arin" : "Emon"} in Admin.`,
+      ),
+      { statusCode: 403 },
+    );
+  }
+}
 
 const MAX_RECEIPT_BYTES = 8 * 1024 * 1024;
 const bedrockClient = new BedrockRuntimeClient({
@@ -151,6 +171,7 @@ export async function handleMoneyList(event: APIGatewayProxyEventV2) {
 export async function handleMoneyCreate(event: APIGatewayProxyEventV2) {
   const user = await requireRole(event, "emon");
   const body = moneyTransactionCreateSchema.parse(parseJsonBody(event));
+  await assertMoneyEnabled(body.person);
   const now = new Date();
   const tx = {
     ...body,
@@ -255,39 +276,69 @@ export async function handleMoneyBudgetsSet(event: APIGatewayProxyEventV2) {
   );
 }
 
+/** Back-compat alias for screenshot-only clients. */
 export async function handleMoneyReceipt(event: APIGatewayProxyEventV2) {
+  return handleMoneyExtract(event);
+}
+
+export async function handleMoneyExtract(event: APIGatewayProxyEventV2) {
   await requireRole(event, "emon");
-  const body = uploadBodySchema
-    .extend({
-      person: moneySummaryQuerySchema.shape.person,
-    })
-    .parse(parseJsonBody(event));
-  const bytes = Buffer.from(body.data, "base64");
-  if (bytes.length > MAX_RECEIPT_BYTES) {
-    return json(400, { error: "File too large (max 8 MB)." }, event);
+  const body = moneyExtractBodySchema.parse(parseJsonBody(event));
+  await assertMoneyEnabled(body.person);
+
+  const hasImage = Boolean(body.data && body.data.length > 0);
+  if (hasImage) {
+    const bytes = Buffer.from(body.data!, "base64");
+    if (bytes.length > MAX_RECEIPT_BYTES) {
+      return json(400, { error: "File too large (max 8 MB)." }, event);
+    }
   }
 
-  const expenseCats = moneyBudgetsSetSchema.shape.budgets.element.shape.category.options.join(
-    ", ",
-  );
+  const expenseCats =
+    moneyBudgetsSetSchema.shape.budgets.element.shape.category.options.join(", ");
   const incomeCats = "Salary, Freelance, Family, Gift, Other";
+  const pasted = (body.text || "").trim();
+
   const prompt = [
-    "Read this receipt image and return only strict JSON.",
-    "If uncertain, make best guess and set confidence lower.",
-    "Currency is BDT/Tk unless clearly another currency.",
-    "JSON schema:",
+    "You are a Bangladesh (BDT/Tk) personal finance extractor.",
+    "Input may be: shop receipt photo, bank/bKash/Nagad/Rocket SMS screenshot, transaction screenshot, salary slip, OR pasted SMS/message text.",
+    "Decide if this is income (salary, received money, gift) or expense (purchase, transfer out, bill).",
+    "Return ONLY strict JSON (no markdown):",
     "{",
     '  "amountTk": number,',
     '  "merchant": string,',
     '  "kind": "expense" | "income",',
-    `  "category": one of expense [${expenseCats}] or income [${incomeCats}],`,
+    `  "category": expense one of [${expenseCats}] OR income one of [${incomeCats}],`,
     '  "date": "YYYY-MM-DD" or null,',
     '  "note": string,',
+    '  "sourceType": "receipt" | "sms" | "bank" | "salary" | "transfer" | "other",',
     '  "confidence": number between 0 and 1',
     "}",
+    "Rules:",
+    "- Prefer the main paid/received amount (not fees alone unless fee is the only amount).",
+    "- Salary / credited / received → income. Paid / purchase / debit → expense.",
+    "- Currency is BDT/Tk unless clearly another currency (then convert roughly to Tk if possible, else use printed number).",
+    pasted ? `Pasted message text:\n${pasted}` : "No pasted text provided.",
+    hasImage ? "An image is attached — read it carefully." : "No image attached — use pasted text only.",
   ].join("\n");
 
   try {
+    const content: Array<Record<string, unknown>> = [
+      { type: "text", text: prompt },
+    ];
+    if (hasImage && body.data) {
+      const mime =
+        typeof body.mimeType === "string" ? body.mimeType : "image/jpeg";
+      content.push({
+        type: "image",
+        source: {
+          type: "base64",
+          media_type: mime,
+          data: body.data,
+        },
+      });
+    }
+
     const resp = await bedrockClient.send(
       new InvokeModelCommand({
         modelId: modelId(),
@@ -295,24 +346,9 @@ export async function handleMoneyReceipt(event: APIGatewayProxyEventV2) {
         accept: "application/json",
         body: JSON.stringify({
           anthropic_version: "bedrock-2023-05-31",
-          max_tokens: 350,
+          max_tokens: 400,
           temperature: 0.1,
-          messages: [
-            {
-              role: "user",
-              content: [
-                { type: "text", text: prompt },
-                {
-                  type: "image",
-                  source: {
-                    type: "base64",
-                    media_type: body.mimeType,
-                    data: body.data,
-                  },
-                },
-              ],
-            },
-          ],
+          messages: [{ role: "user", content }],
         }),
       }),
     );
@@ -329,6 +365,7 @@ export async function handleMoneyReceipt(event: APIGatewayProxyEventV2) {
       category?: MoneyCategory;
       date?: string | null;
       note?: string;
+      sourceType?: string;
       confidence?: number;
     };
 
@@ -336,6 +373,13 @@ export async function handleMoneyReceipt(event: APIGatewayProxyEventV2) {
     const category =
       candidate.category ||
       (kind === "income" ? "Other" : ("Other" as MoneyCategory));
+    const sourceType = candidate.sourceType || (hasImage ? "receipt" : "sms");
+    const merchant = candidate.merchant?.trim() || "";
+    const noteParts = [
+      merchant,
+      candidate.note?.trim() || "",
+      sourceType !== "other" ? `[${sourceType}]` : "",
+    ].filter(Boolean);
 
     return json(
       200,
@@ -343,14 +387,15 @@ export async function handleMoneyReceipt(event: APIGatewayProxyEventV2) {
         draft: {
           person: body.person,
           amountTk: Math.max(0, Math.round(candidate.amountTk || 0)),
-          merchant: candidate.merchant?.trim() || "",
+          merchant,
           kind,
           category,
           date:
             candidate.date && /^\d{4}-\d{2}-\d{2}$/.test(candidate.date)
               ? candidate.date
               : null,
-          note: candidate.note?.trim() || "",
+          note: noteParts.join(" · ").slice(0, 500),
+          sourceType,
           confidence:
             typeof candidate.confidence === "number"
               ? Math.max(0, Math.min(1, candidate.confidence))
@@ -360,8 +405,15 @@ export async function handleMoneyReceipt(event: APIGatewayProxyEventV2) {
       event,
     );
   } catch (err) {
-    console.error("[money] receipt parse failed", err);
-    return json(500, { error: "Could not read this receipt. Try a clearer photo." }, event);
+    console.error("[money] extract failed", err);
+    return json(
+      500,
+      {
+        error:
+          "Could not read that screenshot/message. Try a clearer photo or paste the SMS text.",
+      },
+      event,
+    );
   }
 }
 

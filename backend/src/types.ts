@@ -54,6 +54,16 @@ export interface FocusStatus {
   startedAt: Date;
 }
 
+/** Emon Admin can toggle these per person (missing = enabled). */
+export interface UserFeatureFlags {
+  /** Money ledger for this person (Arin or Emon). */
+  money: boolean;
+  /** Rewards / points claims. */
+  rewards: boolean;
+  /** Today + Plan Tomorrow diary. */
+  diary: boolean;
+}
+
 export interface UserDoc {
   _id?: ObjectId;
   email: string;
@@ -67,6 +77,7 @@ export interface UserDoc {
   moodToday?: MoodKind | null;
   moodDate?: string | null;
   focusStatus?: FocusStatus | null;
+  featureFlags?: Partial<UserFeatureFlags> | null;
 }
 
 export interface StudyTaskDoc {

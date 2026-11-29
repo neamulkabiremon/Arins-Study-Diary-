@@ -8,6 +8,7 @@ import {
   apiCreateNote,
   apiFulfillReward,
   apiGetEmonDashboard,
+  apiSetFeatureFlags,
   apiUpload,
   hasApiBaseUrl,
   type EmonDashboardClaim,
@@ -58,11 +59,28 @@ function choiceLabel(choice: string) {
   );
 }
 
-function PersonCard({ person }: { person: EmonDashboardPerson }) {
+function PersonCard({
+  person,
+  onToggleFeature,
+  toggling,
+}: {
+  person: EmonDashboardPerson;
+  onToggleFeature: (
+    userId: string,
+    key: "money" | "rewards" | "diary",
+    value: boolean,
+  ) => void;
+  toggling: boolean;
+}) {
   const pct =
     person.today.total > 0
       ? Math.round((person.today.done / person.today.total) * 100)
       : 0;
+  const features = {
+    money: person.features?.money ?? true,
+    rewards: person.features?.rewards ?? true,
+    diary: person.features?.diary ?? true,
+  };
   return (
     <article className="rounded-2xl bg-card p-5 shadow-card">
       <div className="flex items-start gap-3">
@@ -94,6 +112,48 @@ function PersonCard({ person }: { person: EmonDashboardPerson }) {
             {person.mood ? ` · ${MOOD_LABEL[person.mood]}` : ""}
             {person.streak > 0 ? ` · ${person.streak}-day streak` : ""}
           </p>
+        </div>
+      </div>
+
+      <div className="mt-4 rounded-xl bg-lavender-soft/45 px-3 py-3">
+        <p className="text-[10px] font-bold uppercase tracking-wide text-lavender-deep">
+          Feature switches
+        </p>
+        <div className="mt-2 space-y-2">
+          {(
+            [
+              ["money", "Money tracker"],
+              ["rewards", "Rewards"],
+              ["diary", "Diary / Plan"],
+            ] as const
+          ).map(([key, label]) => (
+            <label
+              key={key}
+              className="flex items-center justify-between gap-3 text-sm text-ink"
+            >
+              <span>{label}</span>
+              <button
+                type="button"
+                disabled={toggling}
+                onClick={() =>
+                  onToggleFeature(person.id, key, !features[key])
+                }
+                className={[
+                  "relative h-7 w-12 rounded-full transition",
+                  features[key] ? "bg-lavender" : "bg-ink-muted/35",
+                ].join(" ")}
+                aria-pressed={features[key]}
+                aria-label={`${label} ${features[key] ? "on" : "off"}`}
+              >
+                <span
+                  className={[
+                    "absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition",
+                    features[key] ? "left-5" : "left-0.5",
+                  ].join(" ")}
+                />
+              </button>
+            </label>
+          ))}
         </div>
       </div>
 
@@ -256,6 +316,7 @@ export function EmonView() {
   const [noteBody, setNoteBody] = useState("");
   const [noteSending, setNoteSending] = useState(false);
   const [tab, setTab] = useState<"open" | "recent">("open");
+  const [featureBusy, setFeatureBusy] = useState(false);
 
   const allowed = session?.role === "emon" || demoMode;
 
@@ -354,6 +415,41 @@ export function EmonView() {
     }
   }
 
+  async function toggleFeature(
+    userId: string,
+    key: "money" | "rewards" | "diary",
+    value: boolean,
+  ) {
+    if (featureBusy || !data) return;
+    const person = data.people.find((p) => p.id === userId);
+    if (!person) return;
+    const next = {
+      money: person.features?.money ?? true,
+      rewards: person.features?.rewards ?? true,
+      diary: person.features?.diary ?? true,
+      [key]: value,
+    };
+    setFeatureBusy(true);
+    setError(null);
+    // Optimistic UI
+    setData({
+      ...data,
+      people: data.people.map((p) =>
+        p.id === userId ? { ...p, features: next } : p,
+      ),
+    });
+    try {
+      if (!demoMode && hasApiBaseUrl()) {
+        await apiSetFeatureFlags(userId, next);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update features");
+      await load();
+    } finally {
+      setFeatureBusy(false);
+    }
+  }
+
   async function saveNote() {
     const text = noteBody.trim();
     if (!text || noteSending) return;
@@ -390,7 +486,7 @@ export function EmonView() {
           </p>
           <h1 className="font-display text-3xl text-ink">Control panel</h1>
           <p className="mt-1 text-sm text-ink-muted">
-            Progress, withdrawals, and claims — for you only.
+            Progress, feature switches, withdrawals — for you only.
             {data?.planDate ? ` · ${data.planDate}` : ""}
           </p>
         </div>
@@ -423,7 +519,14 @@ export function EmonView() {
 
       <section className="grid gap-4 sm:grid-cols-2">
         {(data?.people ?? []).map((p) => (
-          <PersonCard key={p.id} person={p} />
+          <PersonCard
+            key={p.id}
+            person={p}
+            toggling={featureBusy}
+            onToggleFeature={(userId, key, value) =>
+              void toggleFeature(userId, key, value)
+            }
+          />
         ))}
         {!data?.people?.length && !loading ? (
           <p className="text-sm text-ink-muted sm:col-span-2">

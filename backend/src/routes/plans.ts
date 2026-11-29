@@ -2,13 +2,22 @@ import { randomUUID } from "crypto";
 import type { APIGatewayProxyEventV2 } from "aws-lambda";
 import { requireUser } from "../auth.js";
 import { dhakaTomorrowString } from "../dates.js";
+import { flagsFromUser } from "../feature-flags.js";
 import { json, parseJsonBody } from "../http.js";
-import { plans } from "../mongo.js";
+import { ObjectId, plans, users } from "../mongo.js";
 import { confirmPlanSchema } from "../schema.js";
 import type { StudyTaskDoc } from "../types.js";
 
 export async function handleConfirmPlan(event: APIGatewayProxyEventV2) {
   const user = await requireUser(event);
+  const userDoc = await (await users()).findOne({ _id: new ObjectId(user.id) });
+  if (userDoc && !flagsFromUser(userDoc).diary) {
+    return json(
+      403,
+      { error: "Diary / Plan is turned off for this account in Admin." },
+      event,
+    );
+  }
   const parsed = confirmPlanSchema.parse(parseJsonBody(event));
   const planDate = parsed.planDate ?? dhakaTomorrowString();
 

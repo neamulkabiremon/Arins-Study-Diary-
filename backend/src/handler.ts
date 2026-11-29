@@ -32,11 +32,13 @@ import { handleGetPhoto, handlePhotoGallery } from "./routes/photos.js";
 import { handlePresence } from "./routes/presence.js";
 import { handleToggleTask } from "./routes/tasks.js";
 import { handleUpload } from "./routes/upload.js";
+import { handleSetFeatureFlags } from "./routes/admin.js";
 import {
   handleMoneyAdvice,
   handleMoneyBudgetsSet,
   handleMoneyCreate,
   handleMoneyDelete,
+  handleMoneyExtract,
   handleMoneyList,
   handleMoneyReceipt,
   handleMoneySummary,
@@ -129,8 +131,14 @@ async function route(event: APIGatewayProxyEventV2) {
   if (method === "POST" && path === "/money/receipt") {
     return handleMoneyReceipt(event);
   }
+  if (method === "POST" && path === "/money/extract") {
+    return handleMoneyExtract(event);
+  }
   if (method === "POST" && path === "/money/advice") {
     return handleMoneyAdvice(event);
+  }
+  if (method === "PUT" && path === "/admin/features") {
+    return handleSetFeatureFlags(event);
   }
   if (method === "GET" && path === "/emon/dashboard") {
     return handleGetEmonDashboard(event);

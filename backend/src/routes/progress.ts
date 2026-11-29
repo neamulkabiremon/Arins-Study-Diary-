@@ -302,6 +302,11 @@ export async function handleGetEmonDashboard(event: APIGatewayProxyEventV2) {
         weekStars,
         monthEarned,
         wallet,
+        features: {
+          money: u.featureFlags?.money ?? true,
+          rewards: u.featureFlags?.rewards ?? true,
+          diary: u.featureFlags?.diary ?? true,
+        },
         today: {
           hasPlan: Boolean(plan),
           done,

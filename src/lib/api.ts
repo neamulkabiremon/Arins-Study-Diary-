@@ -241,19 +241,33 @@ export async function apiMoneySetBudgets(body: {
 }
 
 export async function apiMoneyReceiptDraft(person: MoneyPerson, file: File) {
-  const { normalizeImageForAi } = await import("@/lib/normalize-image");
-  const safe = await normalizeImageForAi(file);
-  const payload = await fileToBase64Payload(safe);
-  const res = await fetch(`${apiBase()}/money/receipt`, {
+  return apiMoneyExtract({ person, file });
+}
+
+export async function apiMoneyExtract(opts: {
+  person: MoneyPerson;
+  file?: File | null;
+  text?: string | null;
+}) {
+  const body: Record<string, unknown> = { person: opts.person };
+  if (opts.text?.trim()) body.text = opts.text.trim();
+  if (opts.file) {
+    const { normalizeImageForAi } = await import("@/lib/normalize-image");
+    const safe = await normalizeImageForAi(opts.file);
+    const payload = await fileToBase64Payload(safe);
+    body.mimeType = payload.mimeType;
+    body.data = payload.data;
+  }
+  const res = await fetch(`${apiBase()}/money/extract`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       ...authHeader(),
     },
-    body: JSON.stringify({ ...payload, person }),
+    body: JSON.stringify(body),
   });
   const data = await res.json();
-  if (!res.ok) throw new Error(data.error ?? "Could not parse receipt");
+  if (!res.ok) throw new Error(data.error ?? "Could not extract money details");
   return data as {
     draft: {
       person: MoneyPerson;
@@ -263,8 +277,31 @@ export async function apiMoneyReceiptDraft(person: MoneyPerson, file: File) {
       category: string;
       date: string | null;
       note: string;
+      sourceType?: string;
       confidence: number;
     };
+  };
+}
+
+export async function apiSetFeatureFlags(
+  userId: string,
+  features: { money: boolean; rewards: boolean; diary: boolean },
+) {
+  const res = await fetch(`${apiBase()}/admin/features`, {
+    method: "PUT",
+    headers: {
+      "Content-Type": "application/json",
+      ...authHeader(),
+    },
+    body: JSON.stringify({ userId, features }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not update features");
+  return data as {
+    ok: boolean;
+    userId: string;
+    role: "arin" | "emon";
+    features: { money: boolean; rewards: boolean; diary: boolean };
   };
 }
 
@@ -663,6 +700,11 @@ export type EmonDashboardPerson = {
   weekStars: number;
   monthEarned: number;
   wallet: PointsWallet;
+  features?: {
+    money: boolean;
+    rewards: boolean;
+    diary: boolean;
+  };
   today: {
     hasPlan: boolean;
     done: number;
