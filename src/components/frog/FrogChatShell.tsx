@@ -113,9 +113,18 @@ export function FrogChatShell({
   const fileRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const recognitionRef = useRef<{ stop: () => void } | null>(null);
-  const desktop = mode === "page";
+  const [isWide, setIsWide] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const sync = () => setIsWide(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
+  /** Permanent history rail only on desktop page shell — not overlay, not phone. */
+  const showRail = mode === "page" && isWide;
   const drawerRef = useFocusTrap(
-    historyOpen && !desktop,
+    historyOpen && !showRail,
     () => setHistoryOpen(false),
   );
 
@@ -502,14 +511,14 @@ export function FrogChatShell({
 
   const historyPanel = (
     <aside
-      ref={!desktop ? drawerRef : undefined}
+      ref={!showRail ? drawerRef : undefined}
       className={[
-        "flex h-full w-full flex-col border-lavender-soft/70 bg-sidebar",
-        desktop
-          ? "w-[16.5rem] shrink-0 border-r"
-          : "relative z-10 w-[min(20rem,88vw)] border-r shadow-soft",
+        "flex h-full min-h-0 flex-col border-lavender-soft/70 bg-sidebar",
+        showRail
+          ? "w-[16.5rem] max-w-[16.5rem] shrink-0 border-r"
+          : "relative z-10 w-[min(20rem,88vw)] shrink-0 border-r shadow-soft",
       ].join(" ")}
-      role={desktop ? "navigation" : "dialog"}
+      role={showRail ? "navigation" : "dialog"}
       aria-label="Chat history"
     >
       <div className="flex items-center justify-between gap-2 border-b border-lavender-soft/60 px-3 py-3">
@@ -640,17 +649,17 @@ export function FrogChatShell({
   const shell = (
     <div
       className={[
-        "relative flex min-h-0 flex-1 bg-ivory",
+        "relative flex min-h-0 w-full min-w-0 flex-1 flex-row bg-ivory",
         mode === "overlay"
-          ? "h-full w-full"
+          ? "h-full"
           : "min-h-[calc(100dvh-8rem)] overflow-hidden rounded-[1.35rem] border border-lavender-soft/70 bg-white/70 shadow-soft lg:min-h-[calc(100dvh-6rem)]",
       ].join(" ")}
     >
-      {desktop ? historyPanel : null}
+      {showRail ? historyPanel : null}
 
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
         <header className="flex shrink-0 flex-wrap items-center gap-2 border-b border-lavender-soft/60 px-3 py-3 sm:px-4">
-          {!desktop ? (
+          {!showRail ? (
             <button
               type="button"
               className="flex h-10 w-10 items-center justify-center rounded-xl text-lavender-deep transition hover:bg-lavender-soft/80"
@@ -980,7 +989,7 @@ export function FrogChatShell({
         </div>
       </div>
 
-      {!desktop && historyOpen ? (
+      {!showRail && historyOpen ? (
         <div className="absolute inset-0 z-20 flex">
           <button
             type="button"
@@ -1000,7 +1009,11 @@ export function FrogChatShell({
     );
   }
 
-  return <div className="relative flex min-h-[calc(100dvh-8rem)]">{shell}</div>;
+  return (
+    <div className="relative flex w-full min-w-0 min-h-[calc(100dvh-8rem)]">
+      {shell}
+    </div>
+  );
 }
 
 function HistoryIcon() {
