@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { FrogMarkdown } from "@/components/frog/FrogMarkdown";
 import { PipMascotGif } from "@/components/illustrations/PipMascot";
 import { Button } from "@/components/ui/Button";
 import { useFocusTrap } from "@/hooks/useFocusTrap";
@@ -277,16 +278,36 @@ export function FrogChatShell({
               <li
                 key={m.id}
                 className={[
-                  "max-w-[92%] whitespace-pre-wrap rounded-2xl px-3.5 py-3 text-sm leading-relaxed sm:max-w-[85%]",
+                  "group relative max-w-[94%] rounded-2xl px-3.5 py-3 sm:max-w-[88%]",
                   m.role === "user"
-                    ? "ml-auto bg-lavender text-white"
-                    : "mr-auto border border-lavender-soft/80 bg-white text-ink",
+                    ? "ml-auto whitespace-pre-wrap bg-lavender text-sm leading-relaxed text-white"
+                    : "mr-auto w-full border border-lavender-soft/80 bg-white text-ink shadow-card sm:w-auto sm:min-w-[min(100%,28rem)]",
                 ].join(" ")}
               >
-                {m.content || (m.pending ? "…" : "")}
-                {m.pending && m.content ? (
-                  <span className="ml-0.5 inline-block h-3 w-1 animate-pulse bg-lavender-mid align-middle" />
-                ) : null}
+                {m.role === "assistant" ? (
+                  m.content ? (
+                    <>
+                      <FrogMarkdown content={m.content} />
+                      {m.pending ? (
+                        <span className="mt-1 inline-block h-3 w-1 animate-pulse bg-lavender-mid align-middle" />
+                      ) : (
+                        <button
+                          type="button"
+                          className="mt-2 text-[11px] font-semibold text-lavender-deep opacity-70 transition hover:opacity-100"
+                          onClick={() =>
+                            void navigator.clipboard.writeText(m.content)
+                          }
+                        >
+                          Copy
+                        </button>
+                      )}
+                    </>
+                  ) : (
+                    <span className="text-sm text-ink-muted">…</span>
+                  )
+                ) : (
+                  m.content || (m.pending ? "…" : "")
+                )}
               </li>
             ))}
             <div ref={bottomRef} />

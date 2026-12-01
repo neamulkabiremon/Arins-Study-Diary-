@@ -1,0 +1,111 @@
+"use client";
+
+import type { Components } from "react-markdown";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+
+const components: Components = {
+  h1: ({ children }) => (
+    <h1 className="mb-2 mt-3 font-display text-xl text-lavender-deep first:mt-0">
+      {children}
+    </h1>
+  ),
+  h2: ({ children }) => (
+    <h2 className="mb-2 mt-3 font-display text-lg text-lavender-deep first:mt-0">
+      {children}
+    </h2>
+  ),
+  h3: ({ children }) => (
+    <h3 className="mb-1.5 mt-2.5 text-base font-semibold text-ink first:mt-0">
+      {children}
+    </h3>
+  ),
+  p: ({ children }) => (
+    <p className="mb-2.5 text-[0.9375rem] leading-relaxed text-ink last:mb-0">
+      {children}
+    </p>
+  ),
+  ul: ({ children }) => (
+    <ul className="mb-2.5 list-disc space-y-1 pl-5 text-[0.9375rem] text-ink last:mb-0">
+      {children}
+    </ul>
+  ),
+  ol: ({ children }) => (
+    <ol className="mb-2.5 list-decimal space-y-1 pl-5 text-[0.9375rem] text-ink last:mb-0">
+      {children}
+    </ol>
+  ),
+  li: ({ children }) => <li className="leading-relaxed">{children}</li>,
+  strong: ({ children }) => (
+    <strong className="font-semibold text-ink">{children}</strong>
+  ),
+  em: ({ children }) => <em className="italic text-ink">{children}</em>,
+  a: ({ href, children }) => (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="font-medium text-lavender underline underline-offset-2"
+    >
+      {children}
+    </a>
+  ),
+  blockquote: ({ children }) => (
+    <blockquote className="my-2.5 border-l-[3px] border-lavender-mid bg-lavender-soft/40 px-3 py-2 text-ink-muted">
+      {children}
+    </blockquote>
+  ),
+  hr: () => <hr className="my-3 border-lavender-soft/80" />,
+  table: ({ children }) => (
+    <div className="my-3 w-full overflow-x-auto rounded-xl border border-lavender-soft/80">
+      <table className="w-full min-w-[16rem] border-collapse text-left text-sm">
+        {children}
+      </table>
+    </div>
+  ),
+  thead: ({ children }) => (
+    <thead className="bg-lavender-soft/70 text-lavender-deep">{children}</thead>
+  ),
+  th: ({ children }) => (
+    <th className="border-b border-lavender-soft/80 px-3 py-2 font-semibold">
+      {children}
+    </th>
+  ),
+  td: ({ children }) => (
+    <td className="border-b border-lavender-soft/50 px-3 py-2 align-top text-ink">
+      {children}
+    </td>
+  ),
+  tr: ({ children }) => <tr className="even:bg-ivory/60">{children}</tr>,
+  code: ({ className, children }) => {
+    const isBlock = Boolean(className?.includes("language-"));
+    if (isBlock) {
+      return (
+        <code className="block whitespace-pre font-mono text-[0.8125rem] leading-relaxed text-ink">
+          {children}
+        </code>
+      );
+    }
+    return (
+      <code className="rounded-md bg-lavender-soft/70 px-1.5 py-0.5 font-mono text-[0.8125rem] text-lavender-deep">
+        {children}
+      </code>
+    );
+  },
+  pre: ({ children }) => (
+    <pre className="my-2.5 overflow-x-auto rounded-xl bg-ivory-deep/80 p-3 last:mb-0">
+      {children}
+    </pre>
+  ),
+};
+
+export function FrogMarkdown({ content }: { content: string }) {
+  if (!content.trim()) return null;
+  return (
+    <div className="frog-md max-w-none">
+      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
+        {content}
+      </ReactMarkdown>
+    </div>
+  );
+}
