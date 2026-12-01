@@ -78,6 +78,13 @@ import {
   handleListFrogConversations,
   handleRenameFrogConversation,
 } from "./routes/frog.js";
+import {
+  handleCreateFrogProject,
+  handleDeleteFrogProject,
+  handleGetFrogProject,
+  handleListFrogProjects,
+  handleUpdateFrogProject,
+} from "./routes/frog-projects.js";
 
 async function route(event: APIGatewayProxyEventV2) {
   const method = getMethod(event);
@@ -250,6 +257,21 @@ async function route(event: APIGatewayProxyEventV2) {
   }
   if (method === "POST" && path === "/focus") {
     return handleFocus(event);
+  }
+  if (method === "GET" && path === "/frog/projects") {
+    return handleListFrogProjects(event);
+  }
+  if (method === "POST" && path === "/frog/projects") {
+    return handleCreateFrogProject(event);
+  }
+  if (method === "GET" && path.startsWith("/frog/projects/")) {
+    return handleGetFrogProject(event, path.slice("/frog/projects/".length));
+  }
+  if (method === "PATCH" && path.startsWith("/frog/projects/")) {
+    return handleUpdateFrogProject(event, path.slice("/frog/projects/".length));
+  }
+  if (method === "DELETE" && path.startsWith("/frog/projects/")) {
+    return handleDeleteFrogProject(event, path.slice("/frog/projects/".length));
   }
   if (method === "GET" && path === "/frog/conversations") {
     return handleListFrogConversations(event);

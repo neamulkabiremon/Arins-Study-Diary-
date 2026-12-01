@@ -63,8 +63,16 @@ function modeExtra(mode: FrogMode): string {
 export function buildFrogSystem(opts: {
   mode?: FrogMode;
   diaryContext?: string | null;
+  projectName?: string | null;
+  projectInstructions?: string | null;
 }): string {
   let sys = BASE_SYSTEM + modeExtra(opts.mode ?? "general");
+  if (opts.projectName?.trim() || opts.projectInstructions?.trim()) {
+    sys += `\n\nProject context: "${(opts.projectName || "Untitled").trim()}"`;
+    if (opts.projectInstructions?.trim()) {
+      sys += `\nFollow these project instructions carefully:\n${opts.projectInstructions.trim().slice(0, 8000)}`;
+    }
+  }
   if (opts.diaryContext?.trim()) {
     sys += `\n\nOptional diary snapshot (use only if relevant; do not invent beyond this):\n${opts.diaryContext.trim().slice(0, 6000)}`;
   }
@@ -147,7 +155,12 @@ export function stripFrogActions(raw: string): {
 
 export async function completeFrogReply(
   history: FrogTurn[],
-  opts: { mode?: FrogMode; diaryContext?: string | null } = {},
+  opts: {
+    mode?: FrogMode;
+    diaryContext?: string | null;
+    projectName?: string | null;
+    projectInstructions?: string | null;
+  } = {},
 ): Promise<string> {
   const client = new BedrockRuntimeClient({});
   const response = await client.send(
@@ -178,7 +191,12 @@ export async function completeFrogReply(
 
 export async function* streamFrogReply(
   history: FrogTurn[],
-  opts: { mode?: FrogMode; diaryContext?: string | null } = {},
+  opts: {
+    mode?: FrogMode;
+    diaryContext?: string | null;
+    projectName?: string | null;
+    projectInstructions?: string | null;
+  } = {},
 ): AsyncGenerator<string> {
   const client = new BedrockRuntimeClient({});
   const response = await client.send(

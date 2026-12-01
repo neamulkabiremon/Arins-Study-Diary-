@@ -235,8 +235,23 @@ export interface FrogChatMessage {
 export interface FrogConversationDoc {
   _id?: ObjectId;
   ownerId: string;
+  /** Optional ChatGPT-style project container */
+  projectId?: string | null;
   title: string;
   messages: FrogChatMessage[];
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface FrogProjectDoc {
+  _id?: ObjectId;
+  ownerId: string;
+  name: string;
+  /** Custom instructions injected into Frog AI system prompt */
+  instructions: string;
+  pinned: boolean;
+  /** Optional emoji/short mark for the list */
+  icon?: string | null;
   createdAt: Date;
   updatedAt: Date;
 }

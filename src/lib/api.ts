@@ -1065,6 +1065,7 @@ export type FrogMessageDto = {
 export type FrogConversationDto = {
   id: string;
   title: string;
+  projectId?: string | null;
   createdAt: string;
   updatedAt: string;
   messageCount: number;
@@ -1072,8 +1073,82 @@ export type FrogConversationDto = {
   messages?: FrogMessageDto[];
 };
 
-export async function apiListFrogConversations() {
-  const res = await fetch(`${apiBase()}/frog/conversations`, {
+export type FrogProjectDto = {
+  id: string;
+  name: string;
+  instructions: string;
+  pinned: boolean;
+  icon: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export async function apiListFrogProjects() {
+  const res = await fetch(`${apiBase()}/frog/projects`, {
+    headers: { ...authHeader() },
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not load projects");
+  return data as { projects: FrogProjectDto[] };
+}
+
+export async function apiCreateFrogProject(input: {
+  name: string;
+  instructions?: string;
+  icon?: string;
+  pinned?: boolean;
+}) {
+  const res = await fetch(`${apiBase()}/frog/projects`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...authHeader(),
+    },
+    body: JSON.stringify(input),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not create project");
+  return data as { project: FrogProjectDto };
+}
+
+export async function apiUpdateFrogProject(
+  id: string,
+  input: {
+    name?: string;
+    instructions?: string | null;
+    icon?: string | null;
+    pinned?: boolean;
+  },
+) {
+  const res = await fetch(`${apiBase()}/frog/projects/${id}`, {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+      ...authHeader(),
+    },
+    body: JSON.stringify(input),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not update project");
+  return data as { project: FrogProjectDto };
+}
+
+export async function apiDeleteFrogProject(id: string) {
+  const res = await fetch(`${apiBase()}/frog/projects/${id}`, {
+    method: "DELETE",
+    headers: { ...authHeader() },
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not delete project");
+  return data as { ok: boolean; id: string };
+}
+
+export async function apiListFrogConversations(projectId?: string | null) {
+  const q =
+    projectId === undefined || projectId === null
+      ? ""
+      : `?projectId=${encodeURIComponent(projectId)}`;
+  const res = await fetch(`${apiBase()}/frog/conversations${q}`, {
     headers: { ...authHeader() },
   });
   const data = await res.json();
@@ -1081,14 +1156,20 @@ export async function apiListFrogConversations() {
   return data as { conversations: FrogConversationDto[] };
 }
 
-export async function apiCreateFrogConversation(title?: string) {
+export async function apiCreateFrogConversation(opts?: {
+  title?: string;
+  projectId?: string | null;
+}) {
   const res = await fetch(`${apiBase()}/frog/conversations`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       ...authHeader(),
     },
-    body: JSON.stringify(title ? { title } : {}),
+    body: JSON.stringify({
+      ...(opts?.title ? { title: opts.title } : {}),
+      ...(opts?.projectId ? { projectId: opts.projectId } : {}),
+    }),
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error ?? "Could not start chat");
@@ -1145,6 +1226,7 @@ export type FrogAppliedAction = {
 
 export type FrogChatRequest = {
   conversationId?: string | null;
+  projectId?: string | null;
   message: string;
   attachments?: FrogChatAttachment[];
   temporary?: boolean;
@@ -1160,6 +1242,7 @@ export type FrogChatHandlers = {
   onMeta?: (meta: {
     conversationId: string;
     title: string;
+    projectId?: string | null;
     userMessage: FrogMessageDto;
     temporary?: boolean;
   }) => void;
@@ -1167,6 +1250,7 @@ export type FrogChatHandlers = {
   onDone?: (done: {
     conversationId: string;
     title: string;
+    projectId?: string | null;
     message: FrogMessageDto;
     userMessage?: FrogMessageDto;
     temporary?: boolean;

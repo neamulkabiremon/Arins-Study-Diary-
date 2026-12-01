@@ -3,6 +3,7 @@ import type {
   DailyPlanDoc,
   EncouragementDoc,
   FrogConversationDoc,
+  FrogProjectDoc,
   MoneyBudgetDoc,
   MoneyTransactionDoc,
   RewardClaimDoc,
@@ -115,7 +116,12 @@ async function ensureIndexes(database: Db) {
     .createIndexes([
       { key: { ownerId: 1, updatedAt: -1 } },
       { key: { ownerId: 1, createdAt: -1 } },
+      { key: { ownerId: 1, projectId: 1, updatedAt: -1 } },
     ]);
+  await database.collection<FrogProjectDoc>("frog_projects").createIndexes([
+    { key: { ownerId: 1, pinned: -1, updatedAt: -1 } },
+    { key: { ownerId: 1, name: 1 } },
+  ]);
 }
 
 export async function users(): Promise<Collection<UserDoc>> {
@@ -159,6 +165,10 @@ export async function frogConversations(): Promise<
   Collection<FrogConversationDoc>
 > {
   return (await getDb()).collection<FrogConversationDoc>("frog_conversations");
+}
+
+export async function frogProjects(): Promise<Collection<FrogProjectDoc>> {
+  return (await getDb()).collection<FrogProjectDoc>("frog_projects");
 }
 
 export { ObjectId };

@@ -13,7 +13,7 @@ import {
 } from "../bedrock/frog-chat.js";
 import { dhakaTomorrowString } from "../dates.js";
 import { corsHeaders, json, parseJsonBody } from "../http.js";
-import { frogConversations, ObjectId, plans } from "../mongo.js";
+import { frogConversations, frogProjects, ObjectId, plans } from "../mongo.js";
 import type {
   FrogChatMessage,
   FrogConversationDoc,
@@ -30,6 +30,7 @@ const attachmentSchema = z.object({
 
 const chatBodySchema = z.object({
   conversationId: z.string().optional().nullable(),
+  projectId: z.string().optional().nullable(),
   message: z.string().max(12_000).default(""),
   attachments: z.array(attachmentSchema).max(4).optional(),
   temporary: z.boolean().optional(),
@@ -42,6 +43,11 @@ const chatBodySchema = z.object({
 
 const renameSchema = z.object({
   title: z.string().trim().min(1).max(120),
+});
+
+const createConversationSchema = z.object({
+  title: z.string().trim().min(1).max(120).optional(),
+  projectId: z.string().optional().nullable(),
 });
 
 const TAG_SET = new Set<string>([
@@ -71,6 +77,7 @@ function serializeConversation(
   return {
     id: String(doc._id),
     title: doc.title,
+    projectId: doc.projectId ?? null,
     createdAt: doc.createdAt.toISOString(),
     updatedAt: doc.updatedAt.toISOString(),
     messageCount: doc.messages.length,
@@ -83,6 +90,19 @@ function serializeConversation(
       ? { messages: doc.messages.map(serializeMessage) }
       : {}),
   };
+}
+
+async function loadOwnedProject(ownerId: string, projectId: string | null | undefined) {
+  if (!projectId) return null;
+  if (!ObjectId.isValid(projectId)) {
+    throw Object.assign(new Error("Project not found"), { statusCode: 404 });
+  }
+  const col = await frogProjects();
+  const doc = await col.findOne({ _id: new ObjectId(projectId), ownerId });
+  if (!doc) {
+    throw Object.assign(new Error("Project not found"), { statusCode: 404 });
+  }
+  return doc;
 }
 
 function titleFromMessage(message: string) {
@@ -113,8 +133,15 @@ export async function handleListFrogConversations(
 ) {
   const user = await requireUser(event);
   const col = await frogConversations();
+  const projectId = event.queryStringParameters?.projectId;
+  const filter: Record<string, unknown> = { ownerId: user.id };
+  if (projectId === "none") {
+    filter.$or = [{ projectId: null }, { projectId: { $exists: false } }];
+  } else if (projectId) {
+    filter.projectId = projectId;
+  }
   const rows = await col
-    .find({ ownerId: user.id })
+    .find(filter)
     .sort({ updatedAt: -1 })
     .limit(80)
     .toArray();
@@ -129,15 +156,14 @@ export async function handleCreateFrogConversation(
   event: APIGatewayProxyEventV2,
 ) {
   const user = await requireUser(event);
-  const body = parseJsonBody<{ title?: string }>(event);
-  const title =
-    typeof body?.title === "string" && body.title.trim()
-      ? body.title.trim().slice(0, 120)
-      : "New chat";
+  const body = createConversationSchema.parse(parseJsonBody(event) ?? {});
+  const title = body.title?.trim() || "New chat";
+  const project = await loadOwnedProject(user.id, body.projectId);
   const now = new Date();
   const col = await frogConversations();
   const result = await col.insertOne({
     ownerId: user.id,
+    projectId: project ? String(project._id) : null,
     title,
     messages: [],
     createdAt: now,
@@ -150,6 +176,7 @@ export async function handleCreateFrogConversation(
         {
           _id: result.insertedId,
           ownerId: user.id,
+          projectId: project ? String(project._id) : null,
           title,
           messages: [],
           createdAt: now,
@@ -210,6 +237,9 @@ type PreparedChat = {
   userId: string;
   col: Awaited<ReturnType<typeof frogConversations>> | null;
   conversationId: ObjectId | null;
+  projectId: string | null;
+  projectName: string | null;
+  projectInstructions: string | null;
   title: string;
   history: FrogTurn[];
   userMessage: FrogChatMessage;
@@ -259,11 +289,22 @@ async function prepareChat(
     attachments: attachments.length ? attachments : undefined,
   };
 
+  async function projectFields(projectId: string | null | undefined) {
+    const project = await loadOwnedProject(user.id, projectId);
+    return {
+      projectId: project ? String(project._id) : null,
+      projectName: project?.name ?? null,
+      projectInstructions: project?.instructions ?? null,
+    };
+  }
+
   if (temporary) {
+    const pf = await projectFields(body.projectId);
     return {
       userId: user.id,
       col: null,
       conversationId: null,
+      ...pf,
       title: titleFromMessage(displayContent),
       history: [userTurn],
       userMessage,
@@ -298,10 +339,12 @@ async function prepareChat(
       { _id: doc._id },
       { $set: { messages: msgs, updatedAt: now } },
     );
+    const pf = await projectFields(doc.projectId ?? body.projectId);
     return {
       userId: user.id,
       col,
       conversationId: doc._id!,
+      ...pf,
       title: doc.title,
       history,
       userMessage: lastUser,
@@ -335,10 +378,12 @@ async function prepareChat(
       { _id: doc._id },
       { $set: { messages: kept, updatedAt: now } },
     );
+    const pf = await projectFields(doc.projectId ?? body.projectId);
     return {
       userId: user.id,
       col,
       conversationId: doc._id!,
+      ...pf,
       title: doc.title === "New chat" ? titleFromMessage(displayContent) : doc.title,
       history,
       userMessage: edited,
@@ -360,10 +405,12 @@ async function prepareChat(
       })),
       userTurn,
     ];
+    const pf = await projectFields(doc.projectId ?? body.projectId);
     return {
       userId: user.id,
       col,
       conversationId: doc._id!,
+      ...pf,
       title: doc.title,
       history,
       userMessage,
@@ -376,9 +423,11 @@ async function prepareChat(
     };
   }
 
+  const pf = await projectFields(body.projectId);
   const title = titleFromMessage(displayContent);
   const insert = await col.insertOne({
     ownerId: user.id,
+    projectId: pf.projectId,
     title,
     messages: [],
     createdAt: now,
@@ -388,6 +437,7 @@ async function prepareChat(
     userId: user.id,
     col,
     conversationId: insert.insertedId,
+    ...pf,
     title,
     history: [userTurn],
     userMessage,
@@ -560,6 +610,7 @@ async function finishReply(prepared: PreparedChat, rawAssistant: string) {
       ? String(prepared.conversationId)
       : `temp-${assistantMessage.id}`,
     title: prepared.title,
+    projectId: prepared.projectId,
     message: serializeMessage(assistantMessage),
     userMessage: serializeMessage(prepared.userMessage),
     temporary: prepared.temporary,
@@ -567,13 +618,19 @@ async function finishReply(prepared: PreparedChat, rawAssistant: string) {
   };
 }
 
+function frogReplyOpts(prepared: PreparedChat) {
+  return {
+    mode: prepared.mode,
+    diaryContext: prepared.diaryContext,
+    projectName: prepared.projectName,
+    projectInstructions: prepared.projectInstructions,
+  };
+}
+
 /** Lambda-safe buffered chat. */
 export async function handleFrogChat(event: APIGatewayProxyEventV2) {
   const prepared = await prepareChat(event);
-  const raw = await completeFrogReply(prepared.history, {
-    mode: prepared.mode,
-    diaryContext: prepared.diaryContext,
-  });
+  const raw = await completeFrogReply(prepared.history, frogReplyOpts(prepared));
   const result = await finishReply(prepared, raw);
   return json(200, result, event);
 }
@@ -605,15 +662,16 @@ export async function streamFrogChatLocal(
         ? String(prepared.conversationId)
         : `temp-${prepared.userMessage.id}`,
       title: prepared.title,
+      projectId: prepared.projectId,
       userMessage: serializeMessage(prepared.userMessage),
       temporary: prepared.temporary,
     });
 
     let full = "";
-    for await (const token of streamFrogReply(prepared.history, {
-      mode: prepared.mode,
-      diaryContext: prepared.diaryContext,
-    })) {
+    for await (const token of streamFrogReply(
+      prepared.history,
+      frogReplyOpts(prepared),
+    )) {
       full += token;
       // Don't stream the actions block raw if we can avoid partial garbage —
       // still stream everything; client strips on done.
