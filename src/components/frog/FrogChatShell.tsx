@@ -107,12 +107,15 @@ export function FrogChatShell({
   const [actionsNote, setActionsNote] = useState<string | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
+  const [railCollapsed, setRailCollapsed] = useState(false);
 
   const bottomRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const recognitionRef = useRef<{ stop: () => void } | null>(null);
+  const dictateBaseRef = useRef("");
+  const dictateFinalRef = useRef("");
   const [isWide, setIsWide] = useState(false);
   useEffect(() => {
     const mq = window.matchMedia("(min-width: 1024px)");
@@ -121,12 +124,29 @@ export function FrogChatShell({
     mq.addEventListener("change", sync);
     return () => mq.removeEventListener("change", sync);
   }, []);
+  useEffect(() => {
+    try {
+      setRailCollapsed(localStorage.getItem("frog-rail-collapsed") === "1");
+    } catch {
+      /* ignore */
+    }
+  }, []);
   /** Permanent history rail only on desktop page shell — not overlay, not phone. */
-  const showRail = mode === "page" && isWide;
+  const canShowRail = mode === "page" && isWide;
+  const showRail = canShowRail && !railCollapsed;
   const drawerRef = useFocusTrap(
     historyOpen && !showRail,
     () => setHistoryOpen(false),
   );
+
+  function setCollapsed(next: boolean) {
+    setRailCollapsed(next);
+    try {
+      localStorage.setItem("frog-rail-collapsed", next ? "1" : "0");
+    } catch {
+      /* ignore */
+    }
+  }
 
   const diaryContext = useMemo(() => {
     const plan = diary.todayPlan;
@@ -281,21 +301,42 @@ export function FrogChatShell({
       setListening(false);
       return;
     }
+    dictateBaseRef.current = draft.trim();
+    dictateFinalRef.current = "";
     const rec = new SR();
-    rec.continuous = false;
+    rec.continuous = true;
     rec.interimResults = true;
     rec.lang = "en-US";
     rec.onresult = (ev: SpeechRecognitionEvent) => {
-      let text = "";
+      let interim = "";
       for (let i = ev.resultIndex; i < ev.results.length; i++) {
-        text += ev.results[i]![0]!.transcript;
+        const row = ev.results[i]!;
+        const piece = row[0]?.transcript ?? "";
+        if (row.isFinal) {
+          dictateFinalRef.current = `${dictateFinalRef.current} ${piece}`.trim();
+        } else {
+          interim += piece;
+        }
       }
-      setDraft((d) => (d ? `${d.trim()} ${text}` : text));
+      const parts = [
+        dictateBaseRef.current,
+        dictateFinalRef.current,
+        interim.trim(),
+      ].filter(Boolean);
+      setDraft(parts.join(" "));
     };
     rec.onerror = () => setListening(false);
-    rec.onend = () => setListening(false);
+    rec.onend = () => {
+      // Commit finals only — drop dangling interim duplicates.
+      const parts = [dictateBaseRef.current, dictateFinalRef.current].filter(
+        Boolean,
+      );
+      setDraft(parts.join(" "));
+      setListening(false);
+    };
     recognitionRef.current = rec;
     setListening(true);
+    setError(null);
     rec.start();
   }
 
@@ -523,31 +564,55 @@ export function FrogChatShell({
     >
       <div className="flex items-center justify-between gap-2 border-b border-lavender-soft/60 px-3 py-3">
         <p className="font-display text-lavender-deep">Chats</p>
-        <Button
-          variant="primary"
-          className="!px-3 !py-1.5 text-xs"
-          onClick={() => {
-            void (async () => {
-              if (temporary) {
-                startNewChat();
-                return;
-              }
-              try {
-                const { conversation } = await apiCreateFrogConversation();
-                setConversations((prev) => [conversation, ...prev]);
-                startNewChat();
-                setActiveId(conversation.id);
-                setTitle(conversation.title);
-              } catch (err) {
-                setError(
-                  err instanceof Error ? err.message : "Could not create chat",
-                );
-              }
-            })();
-          }}
-        >
-          New chat
-        </Button>
+        <div className="flex items-center gap-1.5">
+          <Button
+            variant="primary"
+            className="!px-3 !py-1.5 text-xs"
+            onClick={() => {
+              void (async () => {
+                if (temporary) {
+                  startNewChat();
+                  return;
+                }
+                try {
+                  const { conversation } = await apiCreateFrogConversation();
+                  setConversations((prev) => [conversation, ...prev]);
+                  startNewChat();
+                  setActiveId(conversation.id);
+                  setTitle(conversation.title);
+                } catch (err) {
+                  setError(
+                    err instanceof Error
+                      ? err.message
+                      : "Could not create chat",
+                  );
+                }
+              })();
+            }}
+          >
+            New chat
+          </Button>
+          {canShowRail ? (
+            <button
+              type="button"
+              className="flex h-8 w-8 items-center justify-center rounded-xl text-lavender-deep hover:bg-white/80"
+              aria-label="Minimize chat history"
+              title="Minimize history"
+              onClick={() => setCollapsed(true)}
+            >
+              <CollapseIcon />
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="flex h-8 w-8 items-center justify-center rounded-xl text-lavender-deep hover:bg-white/80"
+              aria-label="Close chat history"
+              onClick={() => setHistoryOpen(false)}
+            >
+              <CollapseIcon />
+            </button>
+          )}
+        </div>
       </div>
       <div className="border-b border-lavender-soft/50 px-2 py-2">
         <input
@@ -663,12 +728,27 @@ export function FrogChatShell({
             <button
               type="button"
               className="flex h-10 w-10 items-center justify-center rounded-xl text-lavender-deep transition hover:bg-lavender-soft/80"
-              aria-label="Chat history"
-              onClick={() => setHistoryOpen(true)}
+              aria-label={
+                canShowRail ? "Expand chat history" : "Chat history"
+              }
+              title={canShowRail ? "Show history" : "Chat history"}
+              onClick={() => {
+                if (canShowRail) setCollapsed(false);
+                else setHistoryOpen(true);
+              }}
             >
               <HistoryIcon />
             </button>
-          ) : null}
+          ) : (
+            <button
+              type="button"
+              className="flex h-10 w-10 items-center justify-center rounded-xl text-lavender-deep transition hover:bg-lavender-soft/80 lg:hidden"
+              aria-label="Minimize chat history"
+              onClick={() => setCollapsed(true)}
+            >
+              <CollapseIcon />
+            </button>
+          )}
           <div className="min-w-0 flex-1">
             <p className="truncate font-display text-base text-lavender-deep sm:text-lg">
               {title}
@@ -956,12 +1036,13 @@ export function FrogChatShell({
               type="button"
               className={[
                 "flex h-10 w-10 items-center justify-center rounded-xl text-lavender-deep hover:bg-lavender-soft/70",
-                listening ? "bg-action-soft text-action" : "",
+                listening ? "bg-action-soft text-action ring-2 ring-action/40" : "",
               ].join(" ")}
-              aria-label="Dictate"
+              aria-label={listening ? "Stop dictation" : "Dictate"}
+              title={listening ? "Stop listening" : "Dictate"}
               onClick={toggleDictate}
             >
-              Mic
+              <MicIcon listening={listening} />
             </button>
             {sending ? (
               <Button
@@ -1029,6 +1110,45 @@ function HistoryIcon() {
   );
 }
 
+function CollapseIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" aria-hidden>
+      <path
+        d="M15 6 9 12l6 6"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function MicIcon({ listening }: { listening?: boolean }) {
+  return (
+    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" aria-hidden>
+      <rect
+        x="9"
+        y="3.5"
+        width="6"
+        height="11"
+        rx="3"
+        stroke="currentColor"
+        strokeWidth="1.8"
+      />
+      <path
+        d="M6.5 11.5a5.5 5.5 0 0 0 11 0M12 17v3.5M9 20.5h6"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+      {listening ? (
+        <circle cx="18.5" cy="6.5" r="2" fill="currentColor" />
+      ) : null}
+    </svg>
+  );
+}
+
 /* Minimal SpeechRecognition typings for browsers that expose it */
 type SpeechRecognition = {
   continuous: boolean;
@@ -1042,5 +1162,5 @@ type SpeechRecognition = {
 };
 type SpeechRecognitionEvent = {
   resultIndex: number;
-  results: ArrayLike<{ 0: { transcript: string } }>;
+  results: ArrayLike<{ 0: { transcript: string }; isFinal: boolean }>;
 };
