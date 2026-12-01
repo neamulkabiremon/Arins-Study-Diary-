@@ -1218,6 +1218,76 @@ export type FrogChatAttachment = {
 
 export type FrogChatMode = "general" | "study" | "french" | "code";
 
+export type FrogModelTier = "auto" | "light" | "balanced" | "strong" | "max";
+
+export type FrogModelUsed = {
+  requested: FrogModelTier;
+  tier: Exclude<FrogModelTier, "auto">;
+  family: string;
+  label: string;
+  costLabel: string;
+  modelId: string;
+};
+
+export type FrogModelTierInfo = {
+  id: FrogModelTier;
+  family: string;
+  label: string;
+  blurb: string;
+  costLabel: string;
+  approxInPerMTok: number | null;
+  approxOutPerMTok: number | null;
+};
+
+/** Client-side catalog (mirrors backend) for instant picker UI. */
+export const FROG_MODEL_TIERS: FrogModelTierInfo[] = [
+  {
+    id: "auto",
+    family: "Frog",
+    label: "Auto",
+    blurb: "Picks Light → Max from your message",
+    costLabel: "varies",
+    approxInPerMTok: null,
+    approxOutPerMTok: null,
+  },
+  {
+    id: "light",
+    family: "Claude Haiku",
+    label: "Light",
+    blurb: "Fast & cheap — short answers, simple drills",
+    costLabel: "$",
+    approxInPerMTok: 0.8,
+    approxOutPerMTok: 4,
+  },
+  {
+    id: "balanced",
+    family: "Claude Sonnet",
+    label: "Balanced",
+    blurb: "Everyday chat — study, French, most coding",
+    costLabel: "$$",
+    approxInPerMTok: 3,
+    approxOutPerMTok: 15,
+  },
+  {
+    id: "strong",
+    family: "Claude Sonnet",
+    label: "Strong",
+    blurb: "Harder reasoning — multi-step, tougher code",
+    costLabel: "$$$",
+    approxInPerMTok: 3,
+    approxOutPerMTok: 15,
+  },
+  {
+    id: "max",
+    family: "Claude Opus",
+    label: "Max",
+    blurb: "Top brain — deep debug, hard exams",
+    costLabel: "$$$$",
+    approxInPerMTok: 15,
+    approxOutPerMTok: 75,
+  },
+];
+
 export type FrogAppliedAction = {
   type: string;
   ok: boolean;
@@ -1233,6 +1303,7 @@ export type FrogChatRequest = {
   regenerate?: boolean;
   editMessageId?: string | null;
   mode?: FrogChatMode;
+  modelTier?: FrogModelTier;
   useDiaryContext?: boolean;
   diaryContext?: string | null;
 };
@@ -1245,6 +1316,7 @@ export type FrogChatHandlers = {
     projectId?: string | null;
     userMessage: FrogMessageDto;
     temporary?: boolean;
+    model?: FrogModelUsed;
   }) => void;
   onToken?: (text: string) => void;
   onDone?: (done: {
@@ -1255,6 +1327,7 @@ export type FrogChatHandlers = {
     userMessage?: FrogMessageDto;
     temporary?: boolean;
     actions?: FrogAppliedAction[];
+    model?: FrogModelUsed;
   }) => void;
 };
 
@@ -1315,6 +1388,7 @@ export async function apiFrogChat(
               title: string;
               userMessage: FrogMessageDto;
               temporary?: boolean;
+              model?: FrogModelUsed;
             },
           );
         } else if (currentEvent === "token") {
@@ -1328,6 +1402,7 @@ export async function apiFrogChat(
               message: FrogMessageDto;
               temporary?: boolean;
               actions?: FrogAppliedAction[];
+              model?: FrogModelUsed;
             },
           );
         } else if (currentEvent === "error") {
@@ -1347,12 +1422,14 @@ export async function apiFrogChat(
     userMessage: FrogMessageDto;
     temporary?: boolean;
     actions?: FrogAppliedAction[];
+    model?: FrogModelUsed;
   };
   handlers.onMeta?.({
     conversationId: data.conversationId,
     title: data.title,
     userMessage: data.userMessage,
     temporary: data.temporary,
+    model: data.model,
   });
   handlers.onToken?.(data.message.content);
   handlers.onDone?.({
@@ -1362,5 +1439,6 @@ export async function apiFrogChat(
     userMessage: data.userMessage,
     temporary: data.temporary,
     actions: data.actions,
+    model: data.model,
   });
 }

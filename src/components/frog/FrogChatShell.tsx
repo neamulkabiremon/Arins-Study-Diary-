@@ -19,12 +19,15 @@ import {
   apiListFrogProjects,
   apiRenameFrogConversation,
   apiUpdateFrogProject,
+  FROG_MODEL_TIERS,
   hasApiBaseUrl,
   type FrogAppliedAction,
   type FrogChatAttachment,
   type FrogChatMode,
   type FrogConversationDto,
   type FrogMessageDto,
+  type FrogModelTier,
+  type FrogModelUsed,
   type FrogProjectDto,
 } from "@/lib/api";
 import { useDiary } from "@/lib/diary-store";
@@ -105,6 +108,11 @@ export function FrogChatShell({
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [chatMode, setChatMode] = useState<FrogChatMode>("general");
+  const [modelTier, setModelTier] = useState<FrogModelTier>("auto");
+  const [modelPickerOpen, setModelPickerOpen] = useState(false);
+  const [lastModelUsed, setLastModelUsed] = useState<FrogModelUsed | null>(
+    null,
+  );
   const [temporary, setTemporary] = useState(false);
   const [useDiaryContext, setUseDiaryContext] = useState(false);
   const [files, setFiles] = useState<PendingFile[]>([]);
@@ -145,9 +153,30 @@ export function FrogChatShell({
   useEffect(() => {
     try {
       setRailCollapsed(localStorage.getItem("frog-rail-collapsed") === "1");
+      const saved = localStorage.getItem("frog-model-tier");
+      if (
+        saved === "auto" ||
+        saved === "light" ||
+        saved === "balanced" ||
+        saved === "strong" ||
+        saved === "max"
+      ) {
+        setModelTier(saved);
+      }
     } catch {
       /* ignore */
     }
+  }, []);
+
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.key.toLowerCase() === "m" && e.shiftKey && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        setModelPickerOpen((v) => !v);
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, []);
   /** Permanent history rail only on desktop page shell — not overlay, not phone. */
   const canShowRail = mode === "page" && isWide;
@@ -182,6 +211,13 @@ export function FrogChatShell({
     () => projects.find((p) => p.id === activeProjectId) ?? null,
     [projects, activeProjectId],
   );
+
+  const selectedModelInfo = useMemo(
+    () => FROG_MODEL_TIERS.find((t) => t.id === modelTier) ?? FROG_MODEL_TIERS[0]!,
+    [modelTier],
+  );
+
+  const modelSliderIndex = FROG_MODEL_TIERS.findIndex((t) => t.id === modelTier);
 
   const pinnedProjects = useMemo(
     () => projects.filter((p) => p.pinned),
@@ -604,6 +640,7 @@ export function FrogChatShell({
           regenerate: opts.regenerate,
           editMessageId: opts.editMessageId,
           mode: chatMode,
+          modelTier,
           useDiaryContext,
           diaryContext: useDiaryContext ? diaryContext : null,
         },
@@ -613,6 +650,7 @@ export function FrogChatShell({
             if (!temporary) setActiveId(meta.conversationId);
             if (meta.projectId) setActiveProjectId(meta.projectId);
             setTitle(meta.title);
+            if (meta.model) setLastModelUsed(meta.model);
             if (tempUser) {
               setMessages((prev) => {
                 const next = [...prev];
@@ -641,6 +679,7 @@ export function FrogChatShell({
             if (!temporary && !done.temporary) {
               setActiveId(done.conversationId);
             }
+            if (done.model) setLastModelUsed(done.model);
             setTitle(done.title);
             setMessages((prev) => {
               const next = [...prev];
@@ -1191,7 +1230,7 @@ export function FrogChatShell({
                         {m.pending ? (
                           <span className="mt-1 inline-block h-3 w-1 animate-pulse bg-lavender-mid align-middle" />
                         ) : (
-                          <div className="mt-2 flex flex-wrap gap-2">
+                          <div className="mt-2 flex flex-wrap items-center gap-2">
                             <button
                               type="button"
                               className="text-[11px] font-semibold text-lavender-deep opacity-80 hover:opacity-100"
@@ -1210,6 +1249,13 @@ export function FrogChatShell({
                               >
                                 Try again
                               </button>
+                            ) : null}
+                            {lastAssistant?.id === m.id && lastModelUsed ? (
+                              <span className="text-[10px] font-semibold text-ink-muted">
+                                {lastModelUsed.requested === "auto" ? "Auto → " : ""}
+                                {lastModelUsed.family} {lastModelUsed.label} ·{" "}
+                                {lastModelUsed.costLabel}
+                              </span>
                             ) : null}
                           </div>
                         )}
@@ -1307,86 +1353,190 @@ export function FrogChatShell({
             </ul>
           ) : null}
 
-          <div className="relative mx-auto flex max-w-2xl items-end gap-2 rounded-[1.35rem] border border-lavender-mid/40 bg-ivory px-2 py-2 shadow-card sm:px-3">
-            <div className="relative">
+          <div className="relative mx-auto max-w-2xl rounded-[1.35rem] border border-lavender-mid/40 bg-ivory px-2 py-2 shadow-card sm:px-3">
+            <div className="flex items-end gap-2">
+              <div className="relative">
+                <button
+                  type="button"
+                  className="flex h-10 w-10 items-center justify-center rounded-xl text-lavender-deep hover:bg-lavender-soft/70"
+                  aria-label="Attach"
+                  onClick={() => {
+                    setModelPickerOpen(false);
+                    setPlusOpen((v) => !v);
+                  }}
+                >
+                  +
+                </button>
+                {plusOpen ? (
+                  <div className="absolute bottom-12 left-0 z-10 min-w-[11rem] rounded-2xl border border-lavender-soft bg-white p-2 shadow-soft">
+                    <button
+                      type="button"
+                      className="block w-full rounded-xl px-3 py-2 text-left text-sm hover:bg-lavender-soft/50"
+                      onClick={() => fileRef.current?.click()}
+                    >
+                      Photos & files
+                    </button>
+                    <p className="px-3 pb-1 text-[10px] text-ink-muted">
+                      Images, txt, md, csv, code
+                    </p>
+                  </div>
+                ) : null}
+              </div>
+              <input
+                ref={fileRef}
+                type="file"
+                className="hidden"
+                accept="image/*,.txt,.md,.csv,.json,.py,.js,.ts,.tsx,.css,.html"
+                multiple
+                onChange={(e) => {
+                  void onPickFiles(e.target.files);
+                  e.target.value = "";
+                }}
+              />
+              <textarea
+                ref={textareaRef}
+                rows={1}
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={onKeyDown}
+                placeholder="Ask anything — or “add tomorrow: …”"
+                disabled={sending}
+                className="max-h-36 min-h-[2.5rem] flex-1 resize-none bg-transparent py-2 text-sm text-ink outline-none placeholder:text-ink-muted"
+              />
+            </div>
+
+            <div className="mt-1 flex items-center gap-2 px-1 pb-0.5">
+              <div className="relative min-w-0 flex-1">
+                {modelPickerOpen ? (
+                  <div className="absolute bottom-[calc(100%+0.4rem)] left-0 z-20 w-[min(18rem,calc(100vw-3rem))] rounded-2xl border border-lavender-soft/80 bg-[#2a2438]/95 p-3 text-white shadow-soft backdrop-blur-md">
+                    <div className="flex items-center gap-2">
+                      <BoltIcon />
+                      <p className="min-w-0 flex-1 truncate text-sm font-semibold">
+                        {selectedModelInfo.family}{" "}
+                        <span className="font-medium text-white/55">
+                          {selectedModelInfo.label}
+                        </span>
+                      </p>
+                      <span className="text-[10px] font-bold text-lavender-soft">
+                        {selectedModelInfo.costLabel}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-[11px] leading-snug text-white/55">
+                      {selectedModelInfo.blurb}
+                      {selectedModelInfo.approxInPerMTok != null ? (
+                        <>
+                          {" "}
+                          · ~$
+                          {selectedModelInfo.approxInPerMTok}/
+                          {selectedModelInfo.approxOutPerMTok} per 1M tok
+                        </>
+                      ) : null}
+                    </p>
+                    <div className="mt-3 px-1">
+                      <input
+                        type="range"
+                        min={0}
+                        max={FROG_MODEL_TIERS.length - 1}
+                        step={1}
+                        value={Math.max(0, modelSliderIndex)}
+                        aria-label="Model tier"
+                        className="frog-model-slider w-full"
+                        style={
+                          {
+                            "--frog-slider-fill": `${
+                              (Math.max(0, modelSliderIndex) /
+                                Math.max(1, FROG_MODEL_TIERS.length - 1)) *
+                              100
+                            }%`,
+                          } as React.CSSProperties
+                        }
+                        onChange={(e) => {
+                          const next =
+                            FROG_MODEL_TIERS[Number(e.target.value)]?.id ??
+                            "auto";
+                          setModelTier(next);
+                          try {
+                            localStorage.setItem("frog-model-tier", next);
+                          } catch {
+                            /* ignore */
+                          }
+                        }}
+                      />
+                      <div className="mt-1 flex justify-between px-0.5 text-[9px] font-semibold uppercase tracking-wide text-white/40">
+                        {FROG_MODEL_TIERS.map((t) => (
+                          <span
+                            key={t.id}
+                            className={
+                              t.id === modelTier ? "text-lavender-soft" : ""
+                            }
+                          >
+                            {t.label === "Balanced" ? "Bal" : t.label.slice(0, 3)}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                ) : null}
+                <button
+                  type="button"
+                  className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-lavender-soft/70 bg-white/80 px-2.5 py-1 text-[11px] font-semibold text-lavender-deep hover:bg-white"
+                  aria-expanded={modelPickerOpen}
+                  aria-label="Select model"
+                  title="Select model (Ctrl+Shift+M)"
+                  onClick={() => {
+                    setPlusOpen(false);
+                    setModelPickerOpen((v) => !v);
+                  }}
+                >
+                  <BoltIcon className="text-lavender" />
+                  <span className="truncate">
+                    {modelTier === "auto"
+                      ? lastModelUsed
+                        ? `Auto · ${lastModelUsed.family} ${lastModelUsed.label}`
+                        : "Select model"
+                      : `${selectedModelInfo.family} ${selectedModelInfo.label}`}
+                  </span>
+                  <kbd className="hidden rounded bg-lavender-soft/70 px-1 py-0.5 text-[9px] font-bold text-lavender-deep sm:inline">
+                    ⌃⇧M
+                  </kbd>
+                </button>
+              </div>
               <button
                 type="button"
-                className="flex h-10 w-10 items-center justify-center rounded-xl text-lavender-deep hover:bg-lavender-soft/70"
-                aria-label="Attach"
-                onClick={() => setPlusOpen((v) => !v)}
+                className={[
+                  "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-lavender-deep hover:bg-lavender-soft/70",
+                  listening
+                    ? "bg-action-soft text-action ring-2 ring-action/40"
+                    : "",
+                ].join(" ")}
+                aria-label={listening ? "Stop dictation" : "Dictate"}
+                title={listening ? "Stop listening" : "Dictate"}
+                onClick={toggleDictate}
               >
-                +
+                <MicIcon listening={listening} />
               </button>
-              {plusOpen ? (
-                <div className="absolute bottom-12 left-0 z-10 min-w-[11rem] rounded-2xl border border-lavender-soft bg-white p-2 shadow-soft">
-                  <button
-                    type="button"
-                    className="block w-full rounded-xl px-3 py-2 text-left text-sm hover:bg-lavender-soft/50"
-                    onClick={() => fileRef.current?.click()}
-                  >
-                    Photos & files
-                  </button>
-                  <p className="px-3 pb-1 text-[10px] text-ink-muted">
-                    Images, txt, md, csv, code
-                  </p>
-                </div>
-              ) : null}
+              {sending ? (
+                <Button
+                  variant="secondary"
+                  className="!rounded-xl !px-4 !py-2"
+                  onClick={stopGenerating}
+                >
+                  Stop
+                </Button>
+              ) : (
+                <Button
+                  variant="primary"
+                  className="!rounded-xl !px-4 !py-2"
+                  disabled={!draft.trim() && files.length === 0}
+                  onClick={() => void sendMessage()}
+                >
+                  Send
+                </Button>
+              )}
             </div>
-            <input
-              ref={fileRef}
-              type="file"
-              className="hidden"
-              accept="image/*,.txt,.md,.csv,.json,.py,.js,.ts,.tsx,.css,.html"
-              multiple
-              onChange={(e) => {
-                void onPickFiles(e.target.files);
-                e.target.value = "";
-              }}
-            />
-            <textarea
-              ref={textareaRef}
-              rows={1}
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={onKeyDown}
-              placeholder="Ask anything — or “add tomorrow: …”"
-              disabled={sending}
-              className="max-h-36 min-h-[2.5rem] flex-1 resize-none bg-transparent py-2 text-sm text-ink outline-none placeholder:text-ink-muted"
-            />
-            <button
-              type="button"
-              className={[
-                "flex h-10 w-10 items-center justify-center rounded-xl text-lavender-deep hover:bg-lavender-soft/70",
-                listening ? "bg-action-soft text-action ring-2 ring-action/40" : "",
-              ].join(" ")}
-              aria-label={listening ? "Stop dictation" : "Dictate"}
-              title={listening ? "Stop listening" : "Dictate"}
-              onClick={toggleDictate}
-            >
-              <MicIcon listening={listening} />
-            </button>
-            {sending ? (
-              <Button
-                variant="secondary"
-                className="!rounded-xl !px-4 !py-2"
-                onClick={stopGenerating}
-              >
-                Stop
-              </Button>
-            ) : (
-              <Button
-                variant="primary"
-                className="!rounded-xl !px-4 !py-2"
-                disabled={!draft.trim() && files.length === 0}
-                onClick={() => void sendMessage()}
-              >
-                Send
-              </Button>
-            )}
           </div>
           <p className="mt-2 text-center text-[10px] text-ink-muted">
-            Enter send · Shift+Enter newline · Temp skips history · Today feeds
-            diary context
+            Enter send · ⌃⇧M model · Auto routes Light→Max · Temp skips history
           </p>
         </div>
       </div>
@@ -1546,6 +1696,19 @@ function CollapseIcon() {
         strokeLinecap="round"
         strokeLinejoin="round"
       />
+    </svg>
+  );
+}
+
+function BoltIcon({ className = "" }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className={`h-3.5 w-3.5 shrink-0 ${className}`}
+      fill="currentColor"
+      aria-hidden
+    >
+      <path d="M13 2 4 14h7l-1 8 10-14h-7l0-6z" />
     </svg>
   );
 }

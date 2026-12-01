@@ -11,6 +11,14 @@ import {
   type FrogMode,
   type FrogTurn,
 } from "../bedrock/frog-chat.js";
+import {
+  frogModelPublicInfo,
+  listFrogModelsForClient,
+  parseFrogModelTier,
+  resolveFrogModelId,
+  routeFrogModelTier,
+  type FrogModelTier,
+} from "../bedrock/frog-models.js";
 import { dhakaTomorrowString } from "../dates.js";
 import { corsHeaders, json, parseJsonBody } from "../http.js";
 import { frogConversations, frogProjects, ObjectId, plans } from "../mongo.js";
@@ -37,6 +45,9 @@ const chatBodySchema = z.object({
   regenerate: z.boolean().optional(),
   editMessageId: z.string().optional().nullable(),
   mode: z.enum(["general", "study", "french", "code"]).optional(),
+  modelTier: z
+    .enum(["auto", "light", "balanced", "strong", "max"])
+    .optional(),
   useDiaryContext: z.boolean().optional(),
   diaryContext: z.string().max(8000).optional().nullable(),
 });
@@ -250,6 +261,12 @@ type PreparedChat = {
   diaryContext: string | null;
   /** When regenerating, replace last assistant instead of pushing user+assistant */
   replaceAssistantOnly: boolean;
+  modelRequested: FrogModelTier;
+  modelTier: Exclude<FrogModelTier, "auto">;
+  modelId: string;
+  modelFamily: string;
+  modelLabel: string;
+  modelCostLabel: string;
 };
 
 async function prepareChat(
@@ -289,6 +306,28 @@ async function prepareChat(
     attachments: attachments.length ? attachments : undefined,
   };
 
+  const modelRequested = parseFrogModelTier(body.modelTier);
+  function pickModel(routeMessage: string) {
+    const resolved =
+      modelRequested === "auto"
+        ? routeFrogModelTier({
+            message: routeMessage,
+            hasAttachments: attachments.length > 0,
+            mode,
+            regenerate: Boolean(body.regenerate),
+          })
+        : modelRequested;
+    const info = frogModelPublicInfo(resolved);
+    return {
+      modelRequested,
+      modelTier: resolved,
+      modelId: resolveFrogModelId(resolved),
+      modelFamily: info.family,
+      modelLabel: info.label,
+      modelCostLabel: info.costLabel,
+    };
+  }
+
   async function projectFields(projectId: string | null | undefined) {
     const project = await loadOwnedProject(user.id, projectId);
     return {
@@ -314,6 +353,7 @@ async function prepareChat(
       mode,
       diaryContext,
       replaceAssistantOnly: false,
+      ...pickModel(message || displayContent),
     };
   }
 
@@ -354,6 +394,7 @@ async function prepareChat(
       mode,
       diaryContext,
       replaceAssistantOnly: true,
+      ...pickModel(lastUser.content),
     };
   }
 
@@ -393,6 +434,7 @@ async function prepareChat(
       mode,
       diaryContext,
       replaceAssistantOnly: false,
+      ...pickModel(message || displayContent),
     };
   }
 
@@ -420,6 +462,7 @@ async function prepareChat(
       mode,
       diaryContext,
       replaceAssistantOnly: false,
+      ...pickModel(message || displayContent),
     };
   }
 
@@ -447,7 +490,13 @@ async function prepareChat(
     mode,
     diaryContext,
     replaceAssistantOnly: false,
+    ...pickModel(message || displayContent),
   };
+}
+
+export async function handleListFrogModels(event: APIGatewayProxyEventV2) {
+  await requireUser(event);
+  return json(200, listFrogModelsForClient(), event);
 }
 
 async function addTomorrowTask(
@@ -615,22 +664,57 @@ async function finishReply(prepared: PreparedChat, rawAssistant: string) {
     userMessage: serializeMessage(prepared.userMessage),
     temporary: prepared.temporary,
     actions,
+    model: {
+      requested: prepared.modelRequested,
+      tier: prepared.modelTier,
+      family: prepared.modelFamily,
+      label: prepared.modelLabel,
+      costLabel: prepared.modelCostLabel,
+      modelId: prepared.modelId,
+    },
   };
 }
 
 function frogReplyOpts(prepared: PreparedChat) {
+  const maxTokens =
+    prepared.modelTier === "max"
+      ? 8192
+      : prepared.modelTier === "strong"
+        ? 6144
+        : 4096;
   return {
     mode: prepared.mode,
     diaryContext: prepared.diaryContext,
     projectName: prepared.projectName,
     projectInstructions: prepared.projectInstructions,
+    modelId: prepared.modelId,
+    maxTokens,
   };
+}
+
+async function runModelWithFallback(prepared: PreparedChat) {
+  const opts = frogReplyOpts(prepared);
+  try {
+    return await completeFrogReply(prepared.history, opts);
+  } catch (err) {
+    // Opus / newer IDs may be disabled on the account — fall back to Strong.
+    if (prepared.modelTier === "max") {
+      const strong = frogModelPublicInfo("strong");
+      prepared.modelTier = "strong";
+      prepared.modelId = strong.modelId;
+      prepared.modelFamily = strong.family;
+      prepared.modelLabel = strong.label;
+      prepared.modelCostLabel = strong.costLabel;
+      return completeFrogReply(prepared.history, frogReplyOpts(prepared));
+    }
+    throw err;
+  }
 }
 
 /** Lambda-safe buffered chat. */
 export async function handleFrogChat(event: APIGatewayProxyEventV2) {
   const prepared = await prepareChat(event);
-  const raw = await completeFrogReply(prepared.history, frogReplyOpts(prepared));
+  const raw = await runModelWithFallback(prepared);
   const result = await finishReply(prepared, raw);
   return json(200, result, event);
 }
@@ -665,17 +749,58 @@ export async function streamFrogChatLocal(
       projectId: prepared.projectId,
       userMessage: serializeMessage(prepared.userMessage),
       temporary: prepared.temporary,
+      model: {
+        requested: prepared.modelRequested,
+        tier: prepared.modelTier,
+        family: prepared.modelFamily,
+        label: prepared.modelLabel,
+        costLabel: prepared.modelCostLabel,
+        modelId: prepared.modelId,
+      },
     });
 
     let full = "";
-    for await (const token of streamFrogReply(
-      prepared.history,
-      frogReplyOpts(prepared),
-    )) {
-      full += token;
-      // Don't stream the actions block raw if we can avoid partial garbage —
-      // still stream everything; client strips on done.
-      writeSse(res, "token", { text: token });
+    try {
+      for await (const token of streamFrogReply(
+        prepared.history,
+        frogReplyOpts(prepared),
+      )) {
+        full += token;
+        writeSse(res, "token", { text: token });
+      }
+    } catch (streamErr) {
+      if (prepared.modelTier !== "max" || full.length > 0) throw streamErr;
+      const strong = frogModelPublicInfo("strong");
+      prepared.modelTier = "strong";
+      prepared.modelId = strong.modelId;
+      prepared.modelFamily = strong.family;
+      prepared.modelLabel = strong.label;
+      prepared.modelCostLabel = strong.costLabel;
+      writeSse(res, "meta", {
+        conversationId: prepared.conversationId
+          ? String(prepared.conversationId)
+          : `temp-${prepared.userMessage.id}`,
+        title: prepared.title,
+        projectId: prepared.projectId,
+        userMessage: serializeMessage(prepared.userMessage),
+        temporary: prepared.temporary,
+        model: {
+          requested: prepared.modelRequested,
+          tier: prepared.modelTier,
+          family: prepared.modelFamily,
+          label: prepared.modelLabel,
+          costLabel: prepared.modelCostLabel,
+          modelId: prepared.modelId,
+        },
+        note: "Fell back from Max to Strong",
+      });
+      for await (const token of streamFrogReply(
+        prepared.history,
+        frogReplyOpts(prepared),
+      )) {
+        full += token;
+        writeSse(res, "token", { text: token });
+      }
     }
 
     if (!full.trim()) throw new Error("Frog AI returned an empty reply");

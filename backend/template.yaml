@@ -80,7 +80,11 @@ Globals:
         EMON_EMAIL: !Ref EmonEmail
         EMON_PASSWORD: !Ref EmonPassword
         BEDROCK_MODEL_ID: !Ref BedrockModelId
+        BEDROCK_CHAT_MODEL_ID: !Ref BedrockModelId
         BEDROCK_MAIL_MODEL_ID: !Ref BedrockMailModelId
+        BEDROCK_HAIKU_MODEL_ID: !Ref BedrockMailModelId
+        BEDROCK_STRONG_MODEL_ID: !Ref BedrockModelId
+        BEDROCK_OPUS_MODEL_ID: us.anthropic.claude-opus-4-1-20250805-v1:0
         MAIL_AI: !Ref MailAi
         ALLOWED_ORIGIN: !Ref AllowedOrigin
         SMTP_HOST: !Ref SmtpHost

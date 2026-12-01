@@ -346,3 +346,39 @@
     animation: none;
   }
 }
+
+/* Frog model tier slider (ChatGPT / Cursor-style picker) */
+.frog-model-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 0.35rem;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    #7c6cff 0%,
+    #7c6cff var(--frog-slider-fill, 50%),
+    rgba(255, 255, 255, 0.18) var(--frog-slider-fill, 50%),
+    rgba(255, 255, 255, 0.18) 100%
+  );
+  outline: none;
+}
+.frog-model-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 1.15rem;
+  height: 1.15rem;
+  border-radius: 999px;
+  background: #fff;
+  border: 2px solid #7c6cff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+}
+.frog-model-slider::-moz-range-thumb {
+  width: 1.15rem;
+  height: 1.15rem;
+  border-radius: 999px;
+  background: #fff;
+  border: 2px solid #7c6cff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+}

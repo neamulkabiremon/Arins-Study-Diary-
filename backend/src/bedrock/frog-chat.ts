@@ -79,7 +79,7 @@ export function buildFrogSystem(opts: {
   return sys;
 }
 
-function modelId() {
+function defaultModelId() {
   return (
     process.env.BEDROCK_CHAT_MODEL_ID ||
     process.env.BEDROCK_MODEL_ID ||
@@ -160,17 +160,19 @@ export async function completeFrogReply(
     diaryContext?: string | null;
     projectName?: string | null;
     projectInstructions?: string | null;
+    modelId?: string | null;
+    maxTokens?: number;
   } = {},
 ): Promise<string> {
   const client = new BedrockRuntimeClient({});
   const response = await client.send(
     new InvokeModelCommand({
-      modelId: modelId(),
+      modelId: opts.modelId || defaultModelId(),
       contentType: "application/json",
       accept: "application/json",
       body: JSON.stringify({
         anthropic_version: "bedrock-2023-05-31",
-        max_tokens: 4096,
+        max_tokens: opts.maxTokens ?? 4096,
         temperature: 0.7,
         system: buildFrogSystem(opts),
         messages: toAnthropicMessages(history),
@@ -196,17 +198,19 @@ export async function* streamFrogReply(
     diaryContext?: string | null;
     projectName?: string | null;
     projectInstructions?: string | null;
+    modelId?: string | null;
+    maxTokens?: number;
   } = {},
 ): AsyncGenerator<string> {
   const client = new BedrockRuntimeClient({});
   const response = await client.send(
     new InvokeModelWithResponseStreamCommand({
-      modelId: modelId(),
+      modelId: opts.modelId || defaultModelId(),
       contentType: "application/json",
       accept: "application/json",
       body: JSON.stringify({
         anthropic_version: "bedrock-2023-05-31",
-        max_tokens: 4096,
+        max_tokens: opts.maxTokens ?? 4096,
         temperature: 0.7,
         system: buildFrogSystem(opts),
         messages: toAnthropicMessages(history),

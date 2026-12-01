@@ -76,6 +76,7 @@ import {
   handleFrogChat,
   handleGetFrogConversation,
   handleListFrogConversations,
+  handleListFrogModels,
   handleRenameFrogConversation,
 } from "./routes/frog.js";
 import {
@@ -257,6 +258,9 @@ async function route(event: APIGatewayProxyEventV2) {
   }
   if (method === "POST" && path === "/focus") {
     return handleFocus(event);
+  }
+  if (method === "GET" && path === "/frog/models") {
+    return handleListFrogModels(event);
   }
   if (method === "GET" && path === "/frog/projects") {
     return handleListFrogProjects(event);
