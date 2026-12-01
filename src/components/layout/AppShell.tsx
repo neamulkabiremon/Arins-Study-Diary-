@@ -77,11 +77,11 @@ export function AppShell({
             <div className="flex min-w-0 items-center gap-2 lg:invisible">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src="/pip-mark.svg"
+                src="/mascot/pip-hop.gif"
                 alt=""
-                width={28}
-                height={28}
-                className="h-7 w-7 shrink-0 rounded-lg"
+                width={32}
+                height={32}
+                className="h-8 w-8 shrink-0 object-contain"
               />
               <p className="font-display text-base text-lavender-deep lg:text-lg">
                 Study Diary

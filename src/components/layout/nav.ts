@@ -16,6 +16,13 @@ export const NAV_ITEMS = [
     feature: "diary" as const satisfies NavFeature,
   },
   {
+    href: "/frog",
+    label: "Frog AI",
+    short: "Frog",
+    icon: "frog" as const,
+    feature: "diary" as const satisfies NavFeature,
+  },
+  {
     href: "/together",
     label: "Together",
     short: "Us",

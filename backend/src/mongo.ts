@@ -2,6 +2,7 @@ import { MongoClient, type Db, type Collection, GridFSBucket, ObjectId } from "m
 import type {
   DailyPlanDoc,
   EncouragementDoc,
+  FrogConversationDoc,
   MoneyBudgetDoc,
   MoneyTransactionDoc,
   RewardClaimDoc,
@@ -109,6 +110,12 @@ async function ensureIndexes(database: Db) {
     { key: { person: 1, monthKey: 1, category: 1 }, unique: true },
     { key: { person: 1, monthKey: 1 } },
   ]);
+  await database
+    .collection<FrogConversationDoc>("frog_conversations")
+    .createIndexes([
+      { key: { ownerId: 1, updatedAt: -1 } },
+      { key: { ownerId: 1, createdAt: -1 } },
+    ]);
 }
 
 export async function users(): Promise<Collection<UserDoc>> {
@@ -146,6 +153,12 @@ export async function moneyTransactions(): Promise<Collection<MoneyTransactionDo
 
 export async function moneyBudgets(): Promise<Collection<MoneyBudgetDoc>> {
   return (await getDb()).collection<MoneyBudgetDoc>("money_budgets");
+}
+
+export async function frogConversations(): Promise<
+  Collection<FrogConversationDoc>
+> {
+  return (await getDb()).collection<FrogConversationDoc>("frog_conversations");
 }
 
 export { ObjectId };

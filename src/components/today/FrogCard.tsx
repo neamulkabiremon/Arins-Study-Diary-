@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Frog } from "@/components/illustrations/Frog";
+import { FrogAiEntryButton } from "@/components/frog/FrogFloatingRoom";
+import { PipMascotGif } from "@/components/illustrations/PipMascot";
 import { Button } from "@/components/ui/Button";
 import { Tag } from "@/components/ui/Tag";
 import { apiFocus, hasApiBaseUrl } from "@/lib/api";
@@ -149,7 +150,7 @@ export function FrogCard({
         className="rounded-[1.35rem] border border-lavender-mid/30 bg-gradient-to-br from-lavender-soft to-[#e4d7f2] p-5 shadow-soft sm:p-6"
       >
         <div className="mb-3 flex items-center gap-2.5">
-          <Frog className="h-10 w-10" />
+          <PipMascotGif size="sm" />
           <h2
             id="frog-heading"
             className="font-display text-lg text-lavender-deep"
@@ -178,8 +179,8 @@ export function FrogCard({
         className="rounded-[1.5rem] border border-lavender-mid/30 bg-gradient-to-br from-[#efe6f8] via-lavender-soft to-[#e2d4f0] p-5 shadow-soft sm:p-7"
       >
         <div className="mb-4 flex items-center gap-2.5">
-          <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/70 shadow-card">
-            <Frog className="h-9 w-9" />
+          <span className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-2xl bg-white/70 shadow-card">
+            <PipMascotGif size="sm" />
           </span>
           <h2
             id="frog-heading"
@@ -288,7 +289,7 @@ export function FrogCard({
 
       {dnd && focusEndsAt && leftSec > 0 ? (
         <div className="fixed inset-0 z-[80] flex flex-col items-center justify-center bg-[#1a1424]/92 px-6 text-center text-white backdrop-blur-sm">
-          <Frog className="h-16 w-16" />
+          <PipMascotGif size="lg" className="!h-28 !w-28" />
           <p className="mt-4 text-xs font-semibold uppercase tracking-[0.16em] text-lavender-soft">
             Focus · Pip is watching the clock
           </p>
@@ -299,13 +300,18 @@ export function FrogCard({
             {mm}:{ss}
           </p>
           <p className="mt-4 max-w-sm text-sm text-white/70">{startHint}</p>
-          <Button
-            variant="secondary"
-            className="mt-8"
-            onClick={() => void clearFocus()}
-          >
-            Leave focus room
-          </Button>
+          <div className="mt-8 flex flex-col items-center gap-3">
+            <FrogAiEntryButton
+              className="!border-white/30 !bg-white/15 !text-white hover:!bg-white/25"
+              label="Ask Frog AI"
+            />
+            <Button
+              variant="secondary"
+              onClick={() => void clearFocus()}
+            >
+              Leave focus room
+            </Button>
+          </div>
         </div>
       ) : null}
     </>

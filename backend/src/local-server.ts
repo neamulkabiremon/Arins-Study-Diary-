@@ -89,6 +89,39 @@ const server = createServer(async (req: IncomingMessage, res: ServerResponse) =>
   try {
     const body = await readBody(req);
     const event = await toEvent(req, body);
+    const method = (req.method || "GET").toUpperCase();
+    const host = req.headers.host || `localhost:${PORT}`;
+    const url = new URL(req.url || "/", `http://${host}`);
+    const path = url.pathname.replace(/\/+$/, "") || "/";
+
+    if (method === "OPTIONS") {
+      res.statusCode = 204;
+      res.setHeader(
+        "Access-Control-Allow-Origin",
+        process.env.ALLOWED_ORIGIN || "*",
+      );
+      res.setHeader(
+        "Access-Control-Allow-Headers",
+        "Authorization,Content-Type",
+      );
+      res.setHeader(
+        "Access-Control-Allow-Methods",
+        "GET,POST,PUT,PATCH,DELETE,OPTIONS",
+      );
+      res.end();
+      return;
+    }
+
+    // True SSE for Frog AI while developing locally (Lambda uses buffered JSON).
+    const wantsStream =
+      (req.headers.accept || "").includes("text/event-stream") ||
+      url.searchParams.get("stream") === "1";
+    if (method === "POST" && path === "/frog/chat" && wantsStream) {
+      const { streamFrogChatLocal } = await import("./routes/frog.js");
+      await streamFrogChatLocal(event, res);
+      return;
+    }
+
     const result = await handler(event, {} as never, () => undefined);
 
     if (!result || typeof result === "string") {
@@ -105,7 +138,10 @@ const server = createServer(async (req: IncomingMessage, res: ServerResponse) =>
     if (!res.getHeader("Access-Control-Allow-Origin")) {
       res.setHeader("Access-Control-Allow-Origin", process.env.ALLOWED_ORIGIN || "*");
       res.setHeader("Access-Control-Allow-Headers", "Authorization,Content-Type");
-      res.setHeader("Access-Control-Allow-Methods", "GET,POST,PATCH,OPTIONS");
+      res.setHeader(
+        "Access-Control-Allow-Methods",
+        "GET,POST,PUT,PATCH,DELETE,OPTIONS",
+      );
     }
     res.end(result.body ?? "");
   } catch (err) {

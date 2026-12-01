@@ -16,6 +16,21 @@ const BRAND = {
   accent: "#c4a0e8",
 };
 
+function diaryBaseUrl(override?: string | null) {
+  return (
+    override ||
+    process.env.DIARY_APP_URL ||
+    "https://arins-study-diary.vercel.app"
+  ).replace(/\/+$/, "");
+}
+
+/** Hosted hop GIF (Vercel public/) — works in most mail clients. */
+function pipHeroHtml(opts?: { size?: number; diaryUrl?: string | null }) {
+  const size = opts?.size ?? 96;
+  const src = `${diaryBaseUrl(opts?.diaryUrl)}/mascot/pip-mail.gif`;
+  return `<img src="${src}" width="${size}" height="${size}" alt="Pip" style="display:block;margin:8px auto 10px;border:0;outline:none;max-width:${size}px;height:auto;" />`;
+}
+
 function wrap(body: string, footerNote?: string) {
   return `<!DOCTYPE html>
 <html lang="en">
@@ -260,7 +275,7 @@ Open Today: ${todayUrl}
   const html = wrap(
     `
     ${ctaButtonHtml(todayUrl, buttonLabel)}
-    <p style="margin:22px 0 6px;font-size:48px;line-height:1;text-align:center;">🐸</p>
+    ${pipHeroHtml({ diaryUrl, size: 104 })}
     <p style="margin:0 0 8px;font-size:15px;color:${BRAND.muted};text-align:center;">${escapeHtml(greeting)}</p>
     <h1 style="margin:0 0 12px;font-size:26px;line-height:1.25;font-weight:700;color:${BRAND.ink};text-align:center;">
       ${escapeHtml(bangla || hook)}
@@ -427,7 +442,7 @@ ${buttonLabel}: ${primaryUrl}
     `
     ${ctaButtonHtml(primaryUrl, buttonLabel)}
     <p style="margin:16px 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:11px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:${BRAND.lavender};text-align:center;">${escapeHtml(eyebrow)}</p>
-    <p style="margin:12px 0 6px;font-size:48px;line-height:1;text-align:center;">🐸</p>
+    ${pipHeroHtml({ diaryUrl: opts.diaryUrl, size: 104 })}
     <p style="margin:0 0 8px;font-size:15px;color:${BRAND.muted};text-align:center;">${escapeHtml(greeting)}</p>
     <h1 style="margin:0 0 10px;font-size:26px;line-height:1.25;color:${BRAND.ink};text-align:center;">
       ${escapeHtml(bangla || (done === total && total > 0 ? "আজ পুরো লিস্ট শেষ!" : "আজকের লিস্ট কেমন গেল?"))}
@@ -501,7 +516,7 @@ ${buttonLabel}: ${rewardsUrl}
   const html = wrap(
     `
     ${ctaButtonHtml(rewardsUrl, buttonLabel)}
-    <p style="margin:20px 0 6px;font-size:48px;line-height:1;text-align:center;">🐸✨</p>
+    ${pipHeroHtml({ diaryUrl, size: 112 })}
     <p style="margin:0 0 8px;font-size:15px;color:${BRAND.muted};text-align:center;">${escapeHtml(greeting)}</p>
     <h1 style="margin:0 0 10px;font-size:28px;line-height:1.2;color:${BRAND.ink};text-align:center;">
       ${escapeHtml(bangla || `Congrats, ${who}`)}

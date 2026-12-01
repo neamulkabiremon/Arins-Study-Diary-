@@ -224,3 +224,19 @@ export interface MoneyBudgetDoc {
   createdAt: Date;
   updatedAt: Date;
 }
+
+export interface FrogChatMessage {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  createdAt: Date;
+}
+
+export interface FrogConversationDoc {
+  _id?: ObjectId;
+  ownerId: string;
+  title: string;
+  messages: FrogChatMessage[];
+  createdAt: Date;
+  updatedAt: Date;
+}

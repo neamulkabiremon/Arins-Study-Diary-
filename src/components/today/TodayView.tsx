@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { FrogAiEntryButton } from "@/components/frog/FrogFloatingRoom";
 import { DayCompleteModal } from "@/components/today/DayCompleteModal";
 import { FrogCard } from "@/components/today/FrogCard";
 import { HandwrittenPlanCard } from "@/components/today/HandwrittenPlanCard";
@@ -175,9 +176,14 @@ export function TodayView() {
         </div>
       ) : !todayPlan ? (
         <div className="rounded-[1.5rem] bg-gradient-to-br from-lavender-soft/50 via-card to-[#fff8f1] px-5 py-9 text-center shadow-card">
-          <p className="text-4xl" aria-hidden>
-            🐸
-          </p>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/mascot/pip-hop.gif"
+            alt=""
+            width={96}
+            height={96}
+            className="mx-auto h-24 w-24 object-contain"
+          />
           <p className="mt-3 font-display text-xl text-lavender-deep">
             No plan for today yet
           </p>
@@ -211,6 +217,10 @@ export function TodayView() {
               task={frog}
               onSetCompleted={setTaskCompleted}
               moodHint={frogEmptyHint}
+            />
+            <FrogAiEntryButton
+              className="w-full sm:w-auto"
+              label="Open Frog AI room"
             />
 
             <div className="grid min-w-0 gap-2.5 sm:grid-cols-2 sm:items-start">

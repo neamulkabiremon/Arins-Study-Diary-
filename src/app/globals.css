@@ -317,3 +317,32 @@
   border-radius: 999px;
   background: #9b7bb8;
 }
+
+/* Duolingo-style Pip hop (SVG mascot) */
+.pip-mascot-hop {
+  transform-origin: bottom center;
+  animation: pip-hop 1.15s ease-in-out infinite;
+}
+@keyframes pip-hop {
+  0%,
+  100% {
+    transform: translateY(0) scale(1, 1) rotate(0deg);
+  }
+  18% {
+    transform: translateY(4px) scale(1.06, 0.92) rotate(-2deg);
+  }
+  40% {
+    transform: translateY(-14px) scale(0.96, 1.05) rotate(4deg);
+  }
+  62% {
+    transform: translateY(-6px) scale(1, 1) rotate(-2deg);
+  }
+  78% {
+    transform: translateY(2px) scale(1.03, 0.96) rotate(1deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pip-mascot-hop {
+    animation: none;
+  }
+}

@@ -70,6 +70,14 @@ import {
   handleUpsertRoutine,
   handleWeeklyReview,
 } from "./routes/productivity.js";
+import {
+  handleCreateFrogConversation,
+  handleDeleteFrogConversation,
+  handleFrogChat,
+  handleGetFrogConversation,
+  handleListFrogConversations,
+  handleRenameFrogConversation,
+} from "./routes/frog.js";
 
 async function route(event: APIGatewayProxyEventV2) {
   const method = getMethod(event);
@@ -242,6 +250,33 @@ async function route(event: APIGatewayProxyEventV2) {
   }
   if (method === "POST" && path === "/focus") {
     return handleFocus(event);
+  }
+  if (method === "GET" && path === "/frog/conversations") {
+    return handleListFrogConversations(event);
+  }
+  if (method === "POST" && path === "/frog/conversations") {
+    return handleCreateFrogConversation(event);
+  }
+  if (method === "GET" && path.startsWith("/frog/conversations/")) {
+    return handleGetFrogConversation(
+      event,
+      path.slice("/frog/conversations/".length),
+    );
+  }
+  if (method === "PATCH" && path.startsWith("/frog/conversations/")) {
+    return handleRenameFrogConversation(
+      event,
+      path.slice("/frog/conversations/".length),
+    );
+  }
+  if (method === "DELETE" && path.startsWith("/frog/conversations/")) {
+    return handleDeleteFrogConversation(
+      event,
+      path.slice("/frog/conversations/".length),
+    );
+  }
+  if (method === "POST" && path === "/frog/chat") {
+    return handleFrogChat(event);
   }
   if (method === "GET" && path === "/wishlist") {
     return handleListWishlist(event);

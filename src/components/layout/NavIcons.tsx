@@ -52,6 +52,26 @@ export function NavIconSvg({
       </svg>
     );
   }
+  if (name === "frog") {
+    return (
+      <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden>
+        <circle cx="9" cy="10" r="1.2" fill="currentColor" />
+        <circle cx="15" cy="10" r="1.2" fill="currentColor" />
+        <path
+          d="M5.5 11c0-3.2 2.9-5.5 6.5-5.5s6.5 2.3 6.5 5.5c0 2.4-1.4 4.1-3.2 5.3v2.7H8.7v-2.7C6.9 15.1 5.5 13.4 5.5 11z"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M8.5 18.5h7"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+        />
+      </svg>
+    );
+  }
   if (name === "admin") {
     return (
       <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden>

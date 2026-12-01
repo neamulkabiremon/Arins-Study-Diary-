@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { AuthGate } from "@/components/AuthGate";
+import { FrogRoomProvider } from "@/components/frog/FrogFloatingRoom";
 import { DiaryProvider } from "@/lib/diary-store";
 
 export function Providers({
@@ -13,7 +14,9 @@ export function Providers({
 }) {
   return (
     <AuthGate>
-      <DiaryProvider demoMode={demoMode}>{children}</DiaryProvider>
+      <DiaryProvider demoMode={demoMode}>
+        <FrogRoomProvider>{children}</FrogRoomProvider>
+      </DiaryProvider>
     </AuthGate>
   );
 }

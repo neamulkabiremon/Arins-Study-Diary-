@@ -1054,3 +1054,187 @@ export async function apiExport(kind: "tasks" | "money", month?: string, person?
 export function hasApiBaseUrl(): boolean {
   return Boolean(process.env.NEXT_PUBLIC_API_BASE_URL);
 }
+
+export type FrogMessageDto = {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  createdAt: string;
+};
+
+export type FrogConversationDto = {
+  id: string;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+  messageCount: number;
+  preview: string;
+  messages?: FrogMessageDto[];
+};
+
+export async function apiListFrogConversations() {
+  const res = await fetch(`${apiBase()}/frog/conversations`, {
+    headers: { ...authHeader() },
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not load chats");
+  return data as { conversations: FrogConversationDto[] };
+}
+
+export async function apiCreateFrogConversation(title?: string) {
+  const res = await fetch(`${apiBase()}/frog/conversations`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...authHeader(),
+    },
+    body: JSON.stringify(title ? { title } : {}),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not start chat");
+  return data as { conversation: FrogConversationDto };
+}
+
+export async function apiGetFrogConversation(id: string) {
+  const res = await fetch(`${apiBase()}/frog/conversations/${id}`, {
+    headers: { ...authHeader() },
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not open chat");
+  return data as { conversation: FrogConversationDto };
+}
+
+export async function apiRenameFrogConversation(id: string, title: string) {
+  const res = await fetch(`${apiBase()}/frog/conversations/${id}`, {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+      ...authHeader(),
+    },
+    body: JSON.stringify({ title }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not rename chat");
+  return data as { conversation: FrogConversationDto };
+}
+
+export async function apiDeleteFrogConversation(id: string) {
+  const res = await fetch(`${apiBase()}/frog/conversations/${id}`, {
+    method: "DELETE",
+    headers: { ...authHeader() },
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not delete chat");
+  return data as { ok: boolean; id: string };
+}
+
+export type FrogChatHandlers = {
+  onMeta?: (meta: {
+    conversationId: string;
+    title: string;
+    userMessage: FrogMessageDto;
+  }) => void;
+  onToken?: (text: string) => void;
+  onDone?: (done: {
+    conversationId: string;
+    title: string;
+    message: FrogMessageDto;
+  }) => void;
+};
+
+/** Prefer SSE locally; fall back to buffered JSON (Lambda). */
+export async function apiFrogChat(
+  body: { conversationId?: string | null; message: string },
+  handlers: FrogChatHandlers = {},
+) {
+  const res = await fetch(`${apiBase()}/frog/chat?stream=1`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "text/event-stream, application/json",
+      ...authHeader(),
+    },
+    body: JSON.stringify(body),
+  });
+
+  const contentType = res.headers.get("content-type") || "";
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(
+      (data as { error?: string }).error ?? "Frog AI could not reply",
+    );
+  }
+
+  if (contentType.includes("text/event-stream") && res.body) {
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let currentEvent = "message";
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const parts = buffer.split("\n");
+      buffer = parts.pop() ?? "";
+      for (const line of parts) {
+        if (line.startsWith("event:")) {
+          currentEvent = line.slice(6).trim();
+          continue;
+        }
+        if (!line.startsWith("data:")) continue;
+        const raw = line.slice(5).trim();
+        if (!raw) continue;
+        let payload: unknown;
+        try {
+          payload = JSON.parse(raw);
+        } catch {
+          continue;
+        }
+        if (currentEvent === "meta") {
+          handlers.onMeta?.(
+            payload as {
+              conversationId: string;
+              title: string;
+              userMessage: FrogMessageDto;
+            },
+          );
+        } else if (currentEvent === "token") {
+          const text = (payload as { text?: string }).text;
+          if (text) handlers.onToken?.(text);
+        } else if (currentEvent === "done") {
+          handlers.onDone?.(
+            payload as {
+              conversationId: string;
+              title: string;
+              message: FrogMessageDto;
+            },
+          );
+        } else if (currentEvent === "error") {
+          throw new Error(
+            (payload as { error?: string }).error ?? "Frog AI stream error",
+          );
+        }
+      }
+    }
+    return;
+  }
+
+  const data = (await res.json()) as {
+    conversationId: string;
+    title: string;
+    message: FrogMessageDto;
+    userMessage: FrogMessageDto;
+  };
+  handlers.onMeta?.({
+    conversationId: data.conversationId,
+    title: data.title,
+    userMessage: data.userMessage,
+  });
+  handlers.onToken?.(data.message.content);
+  handlers.onDone?.({
+    conversationId: data.conversationId,
+    title: data.title,
+    message: data.message,
+  });
+}
