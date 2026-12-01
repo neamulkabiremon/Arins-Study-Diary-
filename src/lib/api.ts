@@ -1128,23 +1128,55 @@ export async function apiDeleteFrogConversation(id: string) {
   return data as { ok: boolean; id: string };
 }
 
+export type FrogChatAttachment = {
+  kind: "image" | "text";
+  name: string;
+  mimeType?: string;
+  data: string;
+};
+
+export type FrogChatMode = "general" | "study" | "french" | "code";
+
+export type FrogAppliedAction = {
+  type: string;
+  ok: boolean;
+  detail: string;
+};
+
+export type FrogChatRequest = {
+  conversationId?: string | null;
+  message: string;
+  attachments?: FrogChatAttachment[];
+  temporary?: boolean;
+  regenerate?: boolean;
+  editMessageId?: string | null;
+  mode?: FrogChatMode;
+  useDiaryContext?: boolean;
+  diaryContext?: string | null;
+};
+
 export type FrogChatHandlers = {
+  signal?: AbortSignal;
   onMeta?: (meta: {
     conversationId: string;
     title: string;
     userMessage: FrogMessageDto;
+    temporary?: boolean;
   }) => void;
   onToken?: (text: string) => void;
   onDone?: (done: {
     conversationId: string;
     title: string;
     message: FrogMessageDto;
+    userMessage?: FrogMessageDto;
+    temporary?: boolean;
+    actions?: FrogAppliedAction[];
   }) => void;
 };
 
 /** Prefer SSE locally; fall back to buffered JSON (Lambda). */
 export async function apiFrogChat(
-  body: { conversationId?: string | null; message: string },
+  body: FrogChatRequest,
   handlers: FrogChatHandlers = {},
 ) {
   const res = await fetch(`${apiBase()}/frog/chat?stream=1`, {
@@ -1155,6 +1187,7 @@ export async function apiFrogChat(
       ...authHeader(),
     },
     body: JSON.stringify(body),
+    signal: handlers.signal,
   });
 
   const contentType = res.headers.get("content-type") || "";
@@ -1197,6 +1230,7 @@ export async function apiFrogChat(
               conversationId: string;
               title: string;
               userMessage: FrogMessageDto;
+              temporary?: boolean;
             },
           );
         } else if (currentEvent === "token") {
@@ -1208,6 +1242,8 @@ export async function apiFrogChat(
               conversationId: string;
               title: string;
               message: FrogMessageDto;
+              temporary?: boolean;
+              actions?: FrogAppliedAction[];
             },
           );
         } else if (currentEvent === "error") {
@@ -1225,16 +1261,22 @@ export async function apiFrogChat(
     title: string;
     message: FrogMessageDto;
     userMessage: FrogMessageDto;
+    temporary?: boolean;
+    actions?: FrogAppliedAction[];
   };
   handlers.onMeta?.({
     conversationId: data.conversationId,
     title: data.title,
     userMessage: data.userMessage,
+    temporary: data.temporary,
   });
   handlers.onToken?.(data.message.content);
   handlers.onDone?.({
     conversationId: data.conversationId,
     title: data.title,
     message: data.message,
+    userMessage: data.userMessage,
+    temporary: data.temporary,
+    actions: data.actions,
   });
 }

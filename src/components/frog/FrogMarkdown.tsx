@@ -1,8 +1,34 @@
 "use client";
 
+import { useState } from "react";
 import type { Components } from "react-markdown";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+
+function CodeBlock({ children }: { children: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="relative my-2.5">
+      <button
+        type="button"
+        className="absolute right-2 top-2 rounded-lg bg-white/90 px-2 py-1 text-[10px] font-semibold text-lavender-deep shadow-card"
+        onClick={() => {
+          void navigator.clipboard.writeText(children).then(() => {
+            setCopied(true);
+            window.setTimeout(() => setCopied(false), 1200);
+          });
+        }}
+      >
+        {copied ? "Copied" : "Copy"}
+      </button>
+      <pre className="overflow-x-auto rounded-xl bg-ivory-deep/80 p-3 pt-9">
+        <code className="block whitespace-pre font-mono text-[0.8125rem] leading-relaxed text-ink">
+          {children}
+        </code>
+      </pre>
+    </div>
+  );
+}
 
 const components: Components = {
   h1: ({ children }) => (
@@ -79,32 +105,34 @@ const components: Components = {
   tr: ({ children }) => <tr className="even:bg-ivory/60">{children}</tr>,
   code: ({ className, children }) => {
     const isBlock = Boolean(className?.includes("language-"));
-    if (isBlock) {
-      return (
-        <code className="block whitespace-pre font-mono text-[0.8125rem] leading-relaxed text-ink">
-          {children}
-        </code>
-      );
-    }
+    const text = String(children).replace(/\n$/, "");
+    if (isBlock) return <CodeBlock>{text}</CodeBlock>;
     return (
       <code className="rounded-md bg-lavender-soft/70 px-1.5 py-0.5 font-mono text-[0.8125rem] text-lavender-deep">
         {children}
       </code>
     );
   },
-  pre: ({ children }) => (
-    <pre className="my-2.5 overflow-x-auto rounded-xl bg-ivory-deep/80 p-3 last:mb-0">
-      {children}
-    </pre>
-  ),
+  pre: ({ children }) => <>{children}</>,
 };
 
+/** Hide incomplete action markers while streaming. */
+export function stripPartialFrogActions(raw: string): string {
+  const start = raw.indexOf("<!--FROG_ACTIONS");
+  if (start >= 0) return raw.slice(0, start).trimEnd();
+  return raw;
+}
+
 export function FrogMarkdown({ content }: { content: string }) {
-  if (!content.trim()) return null;
+  const cleaned = stripPartialFrogActions(content).replace(
+    /<!--FROG_ACTIONS[\s\S]*?FROG_ACTIONS-->/gi,
+    "",
+  );
+  if (!cleaned.trim()) return null;
   return (
     <div className="frog-md max-w-none">
       <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
-        {content}
+        {cleaned}
       </ReactMarkdown>
     </div>
   );

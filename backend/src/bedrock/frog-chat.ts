@@ -4,23 +4,72 @@ import {
   InvokeModelWithResponseStreamCommand,
 } from "@aws-sdk/client-bedrock-runtime";
 
-const FROG_SYSTEM = `You are Frog AI — a ChatGPT-quality general assistant inside Arin's Study Diary (Pip vibes: warm, sharp, never preachy).
+export type FrogMode = "general" | "study" | "french" | "code";
 
-Mission: help with studying, languages, coding, planning, writing, life admin — anything.
+export type FrogAttachment = {
+  kind: "image" | "text";
+  name: string;
+  mimeType?: string;
+  /** base64 for image, raw text for text files */
+  data: string;
+};
 
-How to write (match ChatGPT structure):
+export type FrogTurn = {
+  role: "user" | "assistant";
+  content: string;
+  attachments?: FrogAttachment[];
+};
+
+const BASE_SYSTEM = `You are Frog AI — a ChatGPT-quality assistant inside Arin's Study Diary (Pip: warm, sharp, never preachy).
+
+How to write:
 - Lead with a short clear answer, then details.
-- Use Markdown that renders cleanly: ## headings, bullet lists, numbered steps, **bold** for key terms, tables only when comparing rows help.
-- For language practice: short lesson → compact table or bullets → one interactive prompt the user can reply to.
-- For explanations: steps or bullets, not a wall of text.
-- Prefer scannable sections over long prose. Keep paragraphs short.
-- Match the user's language (English / Bangla / French / mixed).
-- Do not invent diary facts you were not given.
-- Skip decorative emoji spam; at most one if it truly helps.
+- Use clean Markdown: ## headings, bullets, numbered steps, **bold**, tables when comparing helps.
+- Prefer scannable sections. Match the user's language (English / Bangla / French / mixed).
+- Skip emoji spam (at most one if useful).
 - When unsure, say so once and ask one clarifying question.
-- End practice / tutoring replies with a clear next action for the user.`;
 
-export type FrogTurn = { role: "user" | "assistant"; content: string };
+Diary plan actions (important):
+When the user asks you to add, attach, schedule, or put something on tomorrow's plan / checklist / Frog, you MUST:
+1) Confirm briefly in normal Markdown what you added.
+2) End your reply with EXACTLY this hidden block (no backticks around it):
+
+<!--FROG_ACTIONS
+{"actions":[{"type":"add_tomorrow_task","title":"6:30–8:00 Math revision","tags":["HSC","Engineering"],"isFrog":false,"firstFiveMinutes":"Open notebook to yesterday's page"}]}
+FROG_ACTIONS-->
+
+Rules for actions:
+- type is only "add_tomorrow_task" for now.
+- title should include time range when the user gave one.
+- tags: only from HSC, Medical, Engineering, Work, Gym, Language, Reading, Personal.
+- isFrog: true only if they want it as Today's/Tomorrow's Frog (hardest task).
+- You may emit multiple actions in the array.
+- Never invent actions the user did not request.
+- Strip nothing else — the app removes the FROG_ACTIONS block before display.`;
+
+function modeExtra(mode: FrogMode): string {
+  switch (mode) {
+    case "study":
+      return `\nMode: STUDY — exam-focused explanations, spaced practice, first-five-minute starts.`;
+    case "french":
+      return `\nMode: FRENCH — short lessons, compact tables, then one interactive prompt for the user to reply in French.`;
+    case "code":
+      return `\nMode: CODE — correct, runnable examples; fenced code blocks with language tags; brief explanations.`;
+    default:
+      return `\nMode: GENERAL — ChatGPT-style helpful assistant.`;
+  }
+}
+
+export function buildFrogSystem(opts: {
+  mode?: FrogMode;
+  diaryContext?: string | null;
+}): string {
+  let sys = BASE_SYSTEM + modeExtra(opts.mode ?? "general");
+  if (opts.diaryContext?.trim()) {
+    sys += `\n\nOptional diary snapshot (use only if relevant; do not invent beyond this):\n${opts.diaryContext.trim().slice(0, 6000)}`;
+  }
+  return sys;
+}
 
 function modelId() {
   return (
@@ -30,18 +79,75 @@ function modelId() {
   );
 }
 
-function toAnthropicMessages(history: FrogTurn[]) {
-  return history
-    .filter((m) => m.content.trim().length > 0)
-    .map((m) => ({
-      role: m.role,
-      content: [{ type: "text" as const, text: m.content }],
-    }));
+function mediaType(
+  mime?: string,
+): "image/jpeg" | "image/png" | "image/webp" | "image/gif" {
+  const m = (mime || "").toLowerCase();
+  if (m === "image/png") return "image/png";
+  if (m === "image/webp") return "image/webp";
+  if (m === "image/gif") return "image/gif";
+  return "image/jpeg";
 }
 
-/** Non-streaming complete reply (Lambda-safe). */
+type AnthropicContent =
+  | { type: "text"; text: string }
+  | {
+      type: "image";
+      source: {
+        type: "base64";
+        media_type: "image/jpeg" | "image/png" | "image/webp" | "image/gif";
+        data: string;
+      };
+    };
+
+function turnToContent(turn: FrogTurn): AnthropicContent[] {
+  const parts: AnthropicContent[] = [];
+  const atts = turn.attachments ?? [];
+  for (const a of atts) {
+    if (a.kind === "image" && a.data) {
+      parts.push({
+        type: "image",
+        source: {
+          type: "base64",
+          media_type: mediaType(a.mimeType),
+          data: a.data.replace(/^data:image\/\w+;base64,/, ""),
+        },
+      });
+    } else if (a.kind === "text" && a.data) {
+      parts.push({
+        type: "text",
+        text: `Attached file "${a.name}":\n${a.data.slice(0, 80_000)}`,
+      });
+    }
+  }
+  const text = turn.content.trim();
+  if (text) parts.push({ type: "text", text });
+  if (parts.length === 0) parts.push({ type: "text", text: "(empty)" });
+  return parts;
+}
+
+function toAnthropicMessages(history: FrogTurn[]) {
+  return history.map((m) => ({
+    role: m.role,
+    content: turnToContent(m),
+  }));
+}
+
+export function stripFrogActions(raw: string): {
+  text: string;
+  actionsJson: string | null;
+} {
+  const re = /<!--FROG_ACTIONS\s*([\s\S]*?)\s*FROG_ACTIONS-->/i;
+  const match = re.exec(raw);
+  if (!match) return { text: raw.trim(), actionsJson: null };
+  const actionsJson = match[1]?.trim() ?? null;
+  const text = raw.replace(re, "").trim();
+  return { text, actionsJson };
+}
+
 export async function completeFrogReply(
   history: FrogTurn[],
+  opts: { mode?: FrogMode; diaryContext?: string | null } = {},
 ): Promise<string> {
   const client = new BedrockRuntimeClient({});
   const response = await client.send(
@@ -53,7 +159,7 @@ export async function completeFrogReply(
         anthropic_version: "bedrock-2023-05-31",
         max_tokens: 4096,
         temperature: 0.7,
-        system: FROG_SYSTEM,
+        system: buildFrogSystem(opts),
         messages: toAnthropicMessages(history),
       }),
     }),
@@ -70,9 +176,9 @@ export async function completeFrogReply(
   return text;
 }
 
-/** Token stream for local SSE. */
 export async function* streamFrogReply(
   history: FrogTurn[],
+  opts: { mode?: FrogMode; diaryContext?: string | null } = {},
 ): AsyncGenerator<string> {
   const client = new BedrockRuntimeClient({});
   const response = await client.send(
@@ -84,15 +190,13 @@ export async function* streamFrogReply(
         anthropic_version: "bedrock-2023-05-31",
         max_tokens: 4096,
         temperature: 0.7,
-        system: FROG_SYSTEM,
+        system: buildFrogSystem(opts),
         messages: toAnthropicMessages(history),
       }),
     }),
   );
 
-  if (!response.body) {
-    throw new Error("Frog AI stream was empty");
-  }
+  if (!response.body) throw new Error("Frog AI stream was empty");
 
   for await (const event of response.body) {
     const chunk = event.chunk;

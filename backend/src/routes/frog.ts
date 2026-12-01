@@ -6,20 +6,54 @@ import { requireUser } from "../auth.js";
 import {
   completeFrogReply,
   streamFrogReply,
+  stripFrogActions,
+  type FrogAttachment,
+  type FrogMode,
   type FrogTurn,
 } from "../bedrock/frog-chat.js";
+import { dhakaTomorrowString } from "../dates.js";
 import { corsHeaders, json, parseJsonBody } from "../http.js";
-import { frogConversations, ObjectId } from "../mongo.js";
-import type { FrogChatMessage, FrogConversationDoc } from "../types.js";
+import { frogConversations, ObjectId, plans } from "../mongo.js";
+import type {
+  FrogChatMessage,
+  FrogConversationDoc,
+  StudyTaskDoc,
+  TaskTag,
+} from "../types.js";
+
+const attachmentSchema = z.object({
+  kind: z.enum(["image", "text"]),
+  name: z.string().trim().min(1).max(200),
+  mimeType: z.string().max(100).optional(),
+  data: z.string().min(1).max(7_000_000),
+});
 
 const chatBodySchema = z.object({
   conversationId: z.string().optional().nullable(),
-  message: z.string().trim().min(1).max(12_000),
+  message: z.string().max(12_000).default(""),
+  attachments: z.array(attachmentSchema).max(4).optional(),
+  temporary: z.boolean().optional(),
+  regenerate: z.boolean().optional(),
+  editMessageId: z.string().optional().nullable(),
+  mode: z.enum(["general", "study", "french", "code"]).optional(),
+  useDiaryContext: z.boolean().optional(),
+  diaryContext: z.string().max(8000).optional().nullable(),
 });
 
 const renameSchema = z.object({
   title: z.string().trim().min(1).max(120),
 });
+
+const TAG_SET = new Set<string>([
+  "HSC",
+  "Medical",
+  "Engineering",
+  "Work",
+  "Gym",
+  "Language",
+  "Reading",
+  "Personal",
+]);
 
 function serializeMessage(m: FrogChatMessage) {
   return {
@@ -53,6 +87,7 @@ function serializeConversation(
 
 function titleFromMessage(message: string) {
   const cleaned = message.replace(/\s+/g, " ").trim();
+  if (!cleaned) return "New chat";
   if (cleaned.length <= 48) return cleaned;
   return `${cleaned.slice(0, 45)}…`;
 }
@@ -148,10 +183,7 @@ export async function handleRenameFrogConversation(
   const { title } = renameSchema.parse(parseJsonBody(event));
   const { col, doc } = await loadOwnedConversation(user.id, id);
   const now = new Date();
-  await col.updateOne(
-    { _id: doc._id },
-    { $set: { title, updatedAt: now } },
-  );
+  await col.updateOne({ _id: doc._id }, { $set: { title, updatedAt: now } });
   return json(
     200,
     {
@@ -175,50 +207,176 @@ export async function handleDeleteFrogConversation(
 }
 
 type PreparedChat = {
-  col: Awaited<ReturnType<typeof frogConversations>>;
-  conversationId: ObjectId;
+  userId: string;
+  col: Awaited<ReturnType<typeof frogConversations>> | null;
+  conversationId: ObjectId | null;
   title: string;
   history: FrogTurn[];
   userMessage: FrogChatMessage;
   isNew: boolean;
+  temporary: boolean;
+  regenerate: boolean;
+  mode: FrogMode;
+  diaryContext: string | null;
+  /** When regenerating, replace last assistant instead of pushing user+assistant */
+  replaceAssistantOnly: boolean;
 };
 
 async function prepareChat(
   event: APIGatewayProxyEventV2,
 ): Promise<PreparedChat> {
   const user = await requireUser(event);
-  const { conversationId, message } = chatBodySchema.parse(
-    parseJsonBody(event),
-  );
-  const col = await frogConversations();
+  const body = chatBodySchema.parse(parseJsonBody(event));
+  const message = (body.message ?? "").trim();
+  const attachments = (body.attachments ?? []) as FrogAttachment[];
+  if (!message && attachments.length === 0 && !body.regenerate) {
+    throw Object.assign(new Error("Message or attachment required"), {
+      statusCode: 400,
+    });
+  }
+
+  const mode = (body.mode ?? "general") as FrogMode;
+  const diaryContext =
+    body.useDiaryContext && body.diaryContext ? body.diaryContext : null;
+  const temporary = Boolean(body.temporary);
   const now = new Date();
+  const displayContent =
+    message ||
+    (attachments.length
+      ? `[Attached ${attachments.map((a) => a.name).join(", ")}]`
+      : "");
+
   const userMessage: FrogChatMessage = {
     id: randomUUID(),
     role: "user",
-    content: message,
+    content: displayContent,
     createdAt: now,
   };
 
-  if (conversationId) {
-    const { doc } = await loadOwnedConversation(user.id, conversationId);
+  const userTurn: FrogTurn = {
+    role: "user",
+    content: message || "Please look at the attachment(s).",
+    attachments: attachments.length ? attachments : undefined,
+  };
+
+  if (temporary) {
+    return {
+      userId: user.id,
+      col: null,
+      conversationId: null,
+      title: titleFromMessage(displayContent),
+      history: [userTurn],
+      userMessage,
+      isNew: true,
+      temporary: true,
+      regenerate: false,
+      mode,
+      diaryContext,
+      replaceAssistantOnly: false,
+    };
+  }
+
+  const col = await frogConversations();
+
+  if (body.regenerate && body.conversationId) {
+    const { doc } = await loadOwnedConversation(user.id, body.conversationId);
+    const msgs = [...doc.messages];
+    while (msgs.length && msgs[msgs.length - 1]!.role === "assistant") {
+      msgs.pop();
+    }
+    const lastUser = [...msgs].reverse().find((m) => m.role === "user");
+    if (!lastUser) {
+      throw Object.assign(new Error("Nothing to regenerate"), {
+        statusCode: 400,
+      });
+    }
+    const history: FrogTurn[] = msgs.map((m) => ({
+      role: m.role,
+      content: m.content,
+    }));
+    await col.updateOne(
+      { _id: doc._id },
+      { $set: { messages: msgs, updatedAt: now } },
+    );
+    return {
+      userId: user.id,
+      col,
+      conversationId: doc._id!,
+      title: doc.title,
+      history,
+      userMessage: lastUser,
+      isNew: false,
+      temporary: false,
+      regenerate: true,
+      mode,
+      diaryContext,
+      replaceAssistantOnly: true,
+    };
+  }
+
+  if (body.editMessageId && body.conversationId) {
+    const { doc } = await loadOwnedConversation(user.id, body.conversationId);
+    const idx = doc.messages.findIndex((m) => m.id === body.editMessageId);
+    if (idx < 0 || doc.messages[idx]!.role !== "user") {
+      throw Object.assign(new Error("Message not found"), { statusCode: 404 });
+    }
+    const kept = doc.messages.slice(0, idx);
+    const edited: FrogChatMessage = {
+      id: doc.messages[idx]!.id,
+      role: "user",
+      content: displayContent,
+      createdAt: now,
+    };
+    const history: FrogTurn[] = [
+      ...kept.map((m) => ({ role: m.role, content: m.content })),
+      userTurn,
+    ];
+    await col.updateOne(
+      { _id: doc._id },
+      { $set: { messages: kept, updatedAt: now } },
+    );
+    return {
+      userId: user.id,
+      col,
+      conversationId: doc._id!,
+      title: doc.title === "New chat" ? titleFromMessage(displayContent) : doc.title,
+      history,
+      userMessage: edited,
+      isNew: false,
+      temporary: false,
+      regenerate: false,
+      mode,
+      diaryContext,
+      replaceAssistantOnly: false,
+    };
+  }
+
+  if (body.conversationId) {
+    const { doc } = await loadOwnedConversation(user.id, body.conversationId);
     const history: FrogTurn[] = [
       ...doc.messages.map((m) => ({
         role: m.role,
         content: m.content,
       })),
-      { role: "user", content: message },
+      userTurn,
     ];
     return {
+      userId: user.id,
       col,
       conversationId: doc._id!,
       title: doc.title,
       history,
       userMessage,
       isNew: false,
+      temporary: false,
+      regenerate: false,
+      mode,
+      diaryContext,
+      replaceAssistantOnly: false,
     };
   }
 
-  const title = titleFromMessage(message);
+  const title = titleFromMessage(displayContent);
   const insert = await col.insertOne({
     ownerId: user.id,
     title,
@@ -227,13 +385,130 @@ async function prepareChat(
     updatedAt: now,
   });
   return {
+    userId: user.id,
     col,
     conversationId: insert.insertedId,
     title,
-    history: [{ role: "user", content: message }],
+    history: [userTurn],
     userMessage,
     isNew: true,
+    temporary: false,
+    regenerate: false,
+    mode,
+    diaryContext,
+    replaceAssistantOnly: false,
   };
+}
+
+async function addTomorrowTask(
+  ownerId: string,
+  opts: {
+    title: string;
+    tags?: string[];
+    isFrog?: boolean;
+    firstFiveMinutes?: string | null;
+  },
+) {
+  const planDate = dhakaTomorrowString();
+  const col = await plans();
+  const existing = await col.findOne({ ownerId, planDate });
+  const now = new Date();
+  const tags = (opts.tags ?? ["Personal"])
+    .filter((t) => TAG_SET.has(t))
+    .slice(0, 5) as TaskTag[];
+  const newTask: StudyTaskDoc = {
+    id: randomUUID(),
+    title: opts.title.trim().slice(0, 200),
+    tags: tags.length ? tags : (["Personal"] as TaskTag[]),
+    isFrog: Boolean(opts.isFrog),
+    firstFiveMinutes: opts.firstFiveMinutes ?? null,
+    completed: false,
+    completedAt: null,
+    uncertain: false,
+    sortOrder: existing?.tasks?.length ?? 0,
+  };
+  let tasks = [...(existing?.tasks ?? [])];
+  if (newTask.isFrog) {
+    tasks = tasks.map((t) => ({ ...t, isFrog: false }));
+  } else if (tasks.length === 0) {
+    newTask.isFrog = true;
+  }
+  tasks.push(newTask);
+  tasks = tasks.map((t, i) => ({ ...t, sortOrder: i }));
+  await col.updateOne(
+    { ownerId, planDate },
+    {
+      $set: {
+        ownerId,
+        planDate,
+        confirmed: true,
+        tasks,
+        updatedAt: now,
+        photoFileId: existing?.photoFileId ?? null,
+      },
+      $setOnInsert: { createdAt: now },
+    },
+    { upsert: true },
+  );
+  return { planDate, task: newTask };
+}
+
+type AppliedAction = {
+  type: string;
+  ok: boolean;
+  detail: string;
+};
+
+async function runFrogActions(
+  userId: string,
+  actionsJson: string | null,
+): Promise<AppliedAction[]> {
+  if (!actionsJson) return [];
+  let parsed: { actions?: unknown };
+  try {
+    parsed = JSON.parse(actionsJson) as { actions?: unknown };
+  } catch {
+    return [{ type: "parse", ok: false, detail: "Could not parse actions" }];
+  }
+  const list = Array.isArray(parsed.actions) ? parsed.actions : [];
+  const applied: AppliedAction[] = [];
+  for (const raw of list.slice(0, 8)) {
+    const a = raw as {
+      type?: string;
+      title?: string;
+      tags?: string[];
+      isFrog?: boolean;
+      firstFiveMinutes?: string | null;
+    };
+    if (a.type !== "add_tomorrow_task" || !a.title?.trim()) {
+      applied.push({
+        type: String(a.type || "unknown"),
+        ok: false,
+        detail: "Unsupported or empty action",
+      });
+      continue;
+    }
+    try {
+      const result = await addTomorrowTask(userId, {
+        title: a.title,
+        tags: a.tags,
+        isFrog: a.isFrog,
+        firstFiveMinutes: a.firstFiveMinutes,
+      });
+      applied.push({
+        type: "add_tomorrow_task",
+        ok: true,
+        detail: `Added to ${result.planDate}: ${result.task.title}`,
+      });
+    } catch (err) {
+      applied.push({
+        type: "add_tomorrow_task",
+        ok: false,
+        detail: err instanceof Error ? err.message : "Failed",
+      });
+    }
+  }
+  return applied;
 }
 
 async function persistAssistant(
@@ -247,47 +522,66 @@ async function persistAssistant(
     content: assistantText,
     createdAt: now,
   };
-  await prepared.col.updateOne(
-    { _id: prepared.conversationId },
-    {
-      $push: { messages: { $each: [prepared.userMessage, assistantMessage] } },
-      $set: {
-        updatedAt: now,
-        ...(prepared.isNew ? { title: prepared.title } : {}),
+  if (prepared.temporary || !prepared.col || !prepared.conversationId) {
+    return assistantMessage;
+  }
+  if (prepared.replaceAssistantOnly) {
+    await prepared.col.updateOne(
+      { _id: prepared.conversationId },
+      {
+        $push: { messages: assistantMessage },
+        $set: { updatedAt: now },
       },
-    },
-  );
+    );
+  } else {
+    await prepared.col.updateOne(
+      { _id: prepared.conversationId },
+      {
+        $push: {
+          messages: { $each: [prepared.userMessage, assistantMessage] },
+        },
+        $set: {
+          updatedAt: now,
+          ...(prepared.isNew ? { title: prepared.title } : {}),
+        },
+      },
+    );
+  }
   return assistantMessage;
+}
+
+async function finishReply(prepared: PreparedChat, rawAssistant: string) {
+  const { text, actionsJson } = stripFrogActions(rawAssistant);
+  const display = text || rawAssistant.trim();
+  const actions = await runFrogActions(prepared.userId, actionsJson);
+  const assistantMessage = await persistAssistant(prepared, display);
+  return {
+    conversationId: prepared.conversationId
+      ? String(prepared.conversationId)
+      : `temp-${assistantMessage.id}`,
+    title: prepared.title,
+    message: serializeMessage(assistantMessage),
+    userMessage: serializeMessage(prepared.userMessage),
+    temporary: prepared.temporary,
+    actions,
+  };
 }
 
 /** Lambda-safe buffered chat. */
 export async function handleFrogChat(event: APIGatewayProxyEventV2) {
   const prepared = await prepareChat(event);
-  const assistantText = await completeFrogReply(prepared.history);
-  const assistantMessage = await persistAssistant(prepared, assistantText);
-  return json(
-    200,
-    {
-      conversationId: String(prepared.conversationId),
-      title: prepared.title,
-      message: serializeMessage(assistantMessage),
-      userMessage: serializeMessage(prepared.userMessage),
-    },
-    event,
-  );
+  const raw = await completeFrogReply(prepared.history, {
+    mode: prepared.mode,
+    diaryContext: prepared.diaryContext,
+  });
+  const result = await finishReply(prepared, raw);
+  return json(200, result, event);
 }
 
-function writeSse(
-  res: ServerResponse,
-  event: string,
-  data: unknown,
-) {
+function writeSse(res: ServerResponse, event: string, data: unknown) {
   res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 }
 
-/**
- * Local-only SSE stream. Writes CORS + SSE headers, streams tokens, persists at end.
- */
 export async function streamFrogChatLocal(
   event: APIGatewayProxyEventV2,
   res: ServerResponse,
@@ -307,27 +601,29 @@ export async function streamFrogChatLocal(
   try {
     const prepared = await prepareChat(event);
     writeSse(res, "meta", {
-      conversationId: String(prepared.conversationId),
+      conversationId: prepared.conversationId
+        ? String(prepared.conversationId)
+        : `temp-${prepared.userMessage.id}`,
       title: prepared.title,
       userMessage: serializeMessage(prepared.userMessage),
+      temporary: prepared.temporary,
     });
 
     let full = "";
-    for await (const token of streamFrogReply(prepared.history)) {
+    for await (const token of streamFrogReply(prepared.history, {
+      mode: prepared.mode,
+      diaryContext: prepared.diaryContext,
+    })) {
       full += token;
+      // Don't stream the actions block raw if we can avoid partial garbage —
+      // still stream everything; client strips on done.
       writeSse(res, "token", { text: token });
     }
 
-    if (!full.trim()) {
-      throw new Error("Frog AI returned an empty reply");
-    }
+    if (!full.trim()) throw new Error("Frog AI returned an empty reply");
 
-    const assistantMessage = await persistAssistant(prepared, full);
-    writeSse(res, "done", {
-      conversationId: String(prepared.conversationId),
-      title: prepared.title,
-      message: serializeMessage(assistantMessage),
-    });
+    const result = await finishReply(prepared, full);
+    writeSse(res, "done", result);
     res.end();
   } catch (err) {
     const statusCode =
