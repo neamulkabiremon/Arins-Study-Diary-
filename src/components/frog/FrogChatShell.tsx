@@ -5,6 +5,12 @@ import {
   FrogMarkdown,
   stripPartialFrogActions,
 } from "@/components/frog/FrogMarkdown";
+import {
+  FrogItemMenuPortal,
+  MoreDotsIcon,
+  useFrogItemMenu,
+  type FrogMenuAction,
+} from "@/components/frog/FrogItemMenu";
 import { PipMascotGif } from "@/components/illustrations/PipMascot";
 import { Button } from "@/components/ui/Button";
 import { useFocusTrap } from "@/hooks/useFocusTrap";
@@ -18,10 +24,10 @@ import {
   apiListFrogConversations,
   apiListFrogProjects,
   apiRenameFrogConversation,
+  apiUpdateFrogConversation,
   apiUpdateFrogProject,
   FROG_MODEL_TIERS,
   hasApiBaseUrl,
-  type FrogAppliedAction,
   type FrogChatAttachment,
   type FrogChatMode,
   type FrogConversationDto,
@@ -134,6 +140,8 @@ export function FrogChatShell({
     pinned: false,
   });
   const [projectSaving, setProjectSaving] = useState(false);
+  const [showArchived, setShowArchived] = useState(false);
+  const itemMenu = useFrogItemMenu();
 
   const bottomRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -256,17 +264,25 @@ export function FrogChatShell({
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    let rows = conversations;
+    let rows = conversations.filter((c) =>
+      showArchived ? Boolean(c.archived) : !c.archived,
+    );
     if (activeProjectId) {
       rows = rows.filter((c) => c.projectId === activeProjectId);
     }
-    if (!q) return rows;
-    return rows.filter(
-      (c) =>
-        c.title.toLowerCase().includes(q) ||
-        c.preview.toLowerCase().includes(q),
-    );
-  }, [conversations, search, activeProjectId]);
+    if (q) {
+      rows = rows.filter(
+        (c) =>
+          c.title.toLowerCase().includes(q) ||
+          c.preview.toLowerCase().includes(q),
+      );
+    }
+    return [...rows].sort((a, b) => {
+      const pin = Number(Boolean(b.pinned)) - Number(Boolean(a.pinned));
+      if (pin !== 0) return pin;
+      return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
+    });
+  }, [conversations, search, activeProjectId, showArchived]);
 
   const scrollToBottom = useCallback(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -284,7 +300,10 @@ export function FrogChatShell({
     }
     try {
       const [{ conversations: rows }, { projects: projectRows }] =
-        await Promise.all([apiListFrogConversations(), apiListFrogProjects()]);
+        await Promise.all([
+          apiListFrogConversations({ archived: showArchived }),
+          apiListFrogProjects(),
+        ]);
       setConversations(rows);
       setProjects(projectRows);
       setError(null);
@@ -293,7 +312,7 @@ export function FrogChatShell({
     } finally {
       setLoadingList(false);
     }
-  }, []);
+  }, [showArchived]);
 
   useEffect(() => {
     void refreshList();
@@ -474,6 +493,187 @@ export function FrogChatShell({
       if (activeId === id) startNewChat();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not delete");
+    }
+  }
+
+  async function patchConversation(
+    id: string,
+    input: {
+      title?: string;
+      pinned?: boolean;
+      archived?: boolean;
+      locked?: boolean;
+      projectId?: string | null;
+    },
+  ) {
+    const { conversation } = await apiUpdateFrogConversation(id, input);
+    setConversations((prev) => {
+      const next = prev.map((c) => (c.id === id ? { ...c, ...conversation } : c));
+      const shouldHide =
+        (Boolean(conversation.archived) && !showArchived) ||
+        (!conversation.archived && showArchived);
+      return shouldHide ? next.filter((c) => c.id !== id) : next;
+    });
+    if (conversation.archived && activeId === id && !showArchived) {
+      startNewChat();
+    }
+    return conversation;
+  }
+
+  function chatMenuActions(c: FrogConversationDto): FrogMenuAction[] {
+    return [
+      {
+        id: "pin",
+        label: c.pinned ? "Unpin" : "Pin",
+        shortcut: "P",
+        icon: "📌",
+      },
+      {
+        id: "rename",
+        label: "Rename",
+        shortcut: "R",
+        icon: "✏️",
+        disabled: Boolean(c.locked),
+      },
+      {
+        id: "share",
+        label: "Share",
+        icon: "↗",
+      },
+      {
+        id: "lock",
+        label: c.locked ? "Unlock" : "Lock",
+        icon: c.locked ? "🔓" : "🔒",
+      },
+      {
+        id: "move",
+        label: "Move to project",
+        icon: "📁",
+        disabled: Boolean(c.locked),
+        children: [
+          {
+            id: "move:none",
+            label: "No project",
+            icon: "💬",
+          },
+          ...projects.map((p) => ({
+            id: `move:${p.id}`,
+            label: p.name,
+            icon: p.icon || "📁",
+          })),
+        ],
+      },
+      {
+        id: "archive",
+        label: c.archived ? "Unarchive" : "Archive",
+        shortcut: "A",
+        icon: "📦",
+        disabled: Boolean(c.locked),
+      },
+      {
+        id: "delete",
+        label: "Delete",
+        icon: "🗑",
+        danger: true,
+        disabled: Boolean(c.locked),
+      },
+    ];
+  }
+
+  function projectMenuActions(p: FrogProjectDto): FrogMenuAction[] {
+    return [
+      {
+        id: "new-chat",
+        label: "New project chat",
+        icon: "✎",
+      },
+      {
+        id: "pin",
+        label: p.pinned ? "Unpin" : "Pin",
+        icon: "📌",
+      },
+      {
+        id: "share",
+        label: "Share",
+        icon: "↗",
+      },
+      {
+        id: "settings",
+        label: "Project settings",
+        icon: "⚙",
+      },
+      {
+        id: "delete",
+        label: "Delete",
+        icon: "🗑",
+        danger: true,
+      },
+    ];
+  }
+
+  async function runChatMenuAction(chatId: string, actionId: string) {
+    const c = conversations.find((x) => x.id === chatId);
+    if (!c) return;
+    itemMenu.closeMenu();
+    try {
+      if (actionId === "pin") {
+        await patchConversation(chatId, { pinned: !c.pinned });
+      } else if (actionId === "rename") {
+        setRenamingId(chatId);
+        setRenameDraft(c.title);
+      } else if (actionId === "share") {
+        const url = `${window.location.origin}/frog?c=${encodeURIComponent(chatId)}`;
+        await navigator.clipboard.writeText(url);
+        setActionsNote("Chat link copied");
+      } else if (actionId === "lock") {
+        await patchConversation(chatId, { locked: !c.locked });
+      } else if (actionId === "archive") {
+        await patchConversation(chatId, { archived: !c.archived });
+      } else if (actionId === "delete") {
+        if (window.confirm(`Delete “${c.title}”?`)) {
+          await handleDelete(chatId);
+        }
+      } else if (actionId === "move:none") {
+        await patchConversation(chatId, { projectId: null });
+      } else if (actionId.startsWith("move:")) {
+        const projectId = actionId.slice("move:".length);
+        await patchConversation(chatId, { projectId });
+        setActiveProjectId(projectId);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update chat");
+    }
+  }
+
+  async function runProjectMenuAction(projectId: string, actionId: string) {
+    const p = projects.find((x) => x.id === projectId);
+    if (!p) return;
+    itemMenu.closeMenu();
+    try {
+      if (actionId === "new-chat") {
+        openProject(p);
+        const { conversation } = await apiCreateFrogConversation({
+          projectId: p.id,
+        });
+        setConversations((prev) => [conversation, ...prev]);
+        setActiveId(conversation.id);
+        setTitle(conversation.title);
+        setMessages([]);
+      } else if (actionId === "pin") {
+        await togglePinProject(p);
+      } else if (actionId === "share") {
+        const url = `${window.location.origin}/frog?project=${encodeURIComponent(p.id)}`;
+        await navigator.clipboard.writeText(url);
+        setActionsNote("Project link copied");
+      } else if (actionId === "settings") {
+        openEditProject(p);
+      } else if (actionId === "delete") {
+        if (window.confirm(`Delete project “${p.name}”? Chats are kept.`)) {
+          await handleDeleteProject(p.id);
+        }
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update project");
     }
   }
 
@@ -868,23 +1068,64 @@ export function FrogChatShell({
                   Pinned
                 </p>
                 <ul className="flex flex-col gap-0.5">
-                  {pinnedProjects.map((p) => (
-                    <li key={`pin-${p.id}`}>
-                      <button
-                        type="button"
-                        onClick={() => openProject(p)}
-                        className={[
-                          "flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-sm transition",
-                          activeProjectId === p.id
-                            ? "bg-lavender text-white"
-                            : "hover:bg-white/80",
-                        ].join(" ")}
-                      >
-                        <span aria-hidden>{p.icon || "📁"}</span>
-                        <span className="truncate font-semibold">{p.name}</span>
-                      </button>
-                    </li>
-                  ))}
+                  {pinnedProjects.map((p) => {
+                    const lp = itemMenu.longPressHandlers({
+                      kind: "project",
+                      id: p.id,
+                      actions: () => projectMenuActions(p),
+                    });
+                    return (
+                      <li key={`pin-${p.id}`} className="group relative">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (lp.didLongPress()) return;
+                            openProject(p);
+                          }}
+                          onPointerDown={lp.onPointerDown}
+                          onPointerUp={lp.onPointerUp}
+                          onPointerCancel={lp.onPointerCancel}
+                          onPointerMove={lp.onPointerMove}
+                          onContextMenu={lp.onContextMenu}
+                          className={[
+                            "flex w-full items-center gap-2 rounded-xl px-2.5 py-2 pr-9 text-left text-sm transition select-none",
+                            activeProjectId === p.id
+                              ? "bg-lavender text-white"
+                              : "hover:bg-white/80",
+                          ].join(" ")}
+                        >
+                          <span aria-hidden>{p.icon || "📁"}</span>
+                          <span className="truncate font-semibold">{p.name}</span>
+                        </button>
+                        <button
+                          type="button"
+                          className={[
+                            "absolute right-1 top-1/2 z-[1] flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg",
+                            "opacity-100 sm:opacity-0 sm:group-hover:opacity-100",
+                            activeProjectId === p.id
+                              ? "text-white hover:bg-white/20"
+                              : "text-lavender-deep hover:bg-white",
+                          ].join(" ")}
+                          aria-label={`More options for ${p.name}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            const rect = (
+                              e.currentTarget as HTMLButtonElement
+                            ).getBoundingClientRect();
+                            itemMenu.openMenu({
+                              kind: "project",
+                              id: p.id,
+                              clientX: rect.right,
+                              clientY: rect.bottom,
+                              actions: projectMenuActions(p),
+                            });
+                          }}
+                        >
+                          <MoreDotsIcon />
+                        </button>
+                      </li>
+                    );
+                  })}
                 </ul>
               </section>
             ) : null}
@@ -908,48 +1149,71 @@ export function FrogChatShell({
                 </p>
               ) : (
                 <ul className="flex flex-col gap-0.5">
-                  {projectListVisible.map((p) => (
-                    <li key={p.id} className="group relative">
-                      <button
-                        type="button"
-                        onClick={() => openProject(p)}
-                        className={[
-                          "flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-sm transition",
-                          activeProjectId === p.id
-                            ? "bg-lavender text-white"
-                            : "hover:bg-white/80",
-                        ].join(" ")}
-                      >
-                        <span aria-hidden>{p.icon || "📁"}</span>
-                        <span className="min-w-0 flex-1 truncate font-semibold">
-                          {p.name}
-                        </span>
-                      </button>
-                      <div className="absolute right-1 top-1 hidden gap-1 group-hover:flex">
+                  {projectListVisible.map((p) => {
+                    const lp = itemMenu.longPressHandlers({
+                      kind: "project",
+                      id: p.id,
+                      actions: () => projectMenuActions(p),
+                    });
+                    return (
+                      <li key={p.id} className="group relative">
                         <button
                           type="button"
-                          className="rounded-md bg-white/95 px-1.5 py-0.5 text-[10px] font-semibold text-lavender-deep"
-                          title={p.pinned ? "Unpin" : "Pin"}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            void togglePinProject(p);
+                          onClick={() => {
+                            if (lp.didLongPress()) return;
+                            openProject(p);
                           }}
+                          onPointerDown={lp.onPointerDown}
+                          onPointerUp={lp.onPointerUp}
+                          onPointerCancel={lp.onPointerCancel}
+                          onPointerMove={lp.onPointerMove}
+                          onContextMenu={lp.onContextMenu}
+                          className={[
+                            "flex w-full items-center gap-2 rounded-xl px-2.5 py-2 pr-9 text-left text-sm transition select-none",
+                            activeProjectId === p.id
+                              ? "bg-lavender text-white"
+                              : "hover:bg-white/80",
+                          ].join(" ")}
                         >
-                          {p.pinned ? "Unpin" : "Pin"}
+                          <span aria-hidden>{p.icon || "📁"}</span>
+                          <span className="min-w-0 flex-1 truncate font-semibold">
+                            {p.name}
+                          </span>
+                          {p.pinned ? (
+                            <span className="text-[10px] opacity-70" aria-hidden>
+                              📌
+                            </span>
+                          ) : null}
                         </button>
                         <button
                           type="button"
-                          className="rounded-md bg-white/95 px-1.5 py-0.5 text-[10px] font-semibold text-lavender-deep"
+                          className={[
+                            "absolute right-1 top-1/2 z-[1] flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg",
+                            "opacity-100 sm:opacity-0 sm:group-hover:opacity-100",
+                            activeProjectId === p.id
+                              ? "text-white hover:bg-white/20"
+                              : "text-lavender-deep hover:bg-white",
+                          ].join(" ")}
+                          aria-label={`More options for ${p.name}`}
                           onClick={(e) => {
                             e.stopPropagation();
-                            openEditProject(p);
+                            const rect = (
+                              e.currentTarget as HTMLButtonElement
+                            ).getBoundingClientRect();
+                            itemMenu.openMenu({
+                              kind: "project",
+                              id: p.id,
+                              clientX: rect.right,
+                              clientY: rect.bottom,
+                              actions: projectMenuActions(p),
+                            });
                           }}
                         >
-                          Edit
+                          <MoreDotsIcon />
                         </button>
-                      </div>
-                    </li>
-                  ))}
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
               {projects.length > 5 ? (
@@ -964,104 +1228,147 @@ export function FrogChatShell({
             </section>
 
             <section>
-              <div className="flex items-center justify-between px-2 pb-1">
+              <div className="flex items-center justify-between gap-2 px-2 pb-1">
                 <p className="text-[10px] font-bold uppercase tracking-wide text-ink-muted">
-                  {activeProject ? `In ${activeProject.name}` : "Recents"}
+                  {showArchived
+                    ? "Archived"
+                    : activeProject
+                      ? `In ${activeProject.name}`
+                      : "Recents"}
                 </p>
-                {activeProject ? (
+                <div className="flex items-center gap-2">
                   <button
                     type="button"
                     className="text-[10px] font-semibold text-lavender-deep hover:underline"
-                    onClick={leaveProject}
+                    onClick={() => setShowArchived((v) => !v)}
                   >
-                    All chats
+                    {showArchived ? "Recents" : "Archive"}
                   </button>
-                ) : null}
+                  {activeProject && !showArchived ? (
+                    <button
+                      type="button"
+                      className="text-[10px] font-semibold text-lavender-deep hover:underline"
+                      onClick={leaveProject}
+                    >
+                      All
+                    </button>
+                  ) : null}
+                </div>
               </div>
               {filtered.length === 0 ? (
                 <p className="px-2 py-2 text-[11px] text-ink-muted">
-                  {activeProject
-                    ? "No chats in this project yet."
-                    : "No chats yet — ask Frog something."}
+                  {showArchived
+                    ? "No archived chats."
+                    : activeProject
+                      ? "No chats in this project yet."
+                      : "No chats yet — ask Frog something."}
                 </p>
               ) : (
                 <ul className="flex flex-col gap-1">
-                  {filtered.map((c) => (
-                    <li key={c.id} className="group relative">
-                      {renamingId === c.id ? (
-                        <form
-                          className="flex gap-1 p-1"
-                          onSubmit={(e) => {
-                            e.preventDefault();
-                            void saveRename(c.id);
-                          }}
-                        >
-                          <input
-                            autoFocus
-                            value={renameDraft}
-                            onChange={(e) => setRenameDraft(e.target.value)}
-                            className="min-w-0 flex-1 rounded-lg border border-lavender-mid px-2 py-1 text-sm"
-                          />
-                          <button
-                            type="submit"
-                            className="rounded-lg bg-lavender px-2 text-xs text-white"
+                  {filtered.map((c) => {
+                    const lp = itemMenu.longPressHandlers({
+                      kind: "chat",
+                      id: c.id,
+                      actions: () => chatMenuActions(c),
+                    });
+                    return (
+                      <li key={c.id} className="group relative">
+                        {renamingId === c.id ? (
+                          <form
+                            className="flex gap-1 p-1"
+                            onSubmit={(e) => {
+                              e.preventDefault();
+                              void saveRename(c.id);
+                            }}
                           >
-                            Save
-                          </button>
-                        </form>
-                      ) : (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => void openConversation(c.id)}
-                            className={[
-                              "w-full rounded-xl px-3 py-2.5 text-left transition",
-                              activeId === c.id
-                                ? "bg-lavender text-white"
-                                : "hover:bg-white/80",
-                            ].join(" ")}
-                          >
-                            <p className="truncate text-sm font-semibold">
-                              {c.title}
-                            </p>
-                            <p
+                            <input
+                              autoFocus
+                              value={renameDraft}
+                              onChange={(e) => setRenameDraft(e.target.value)}
+                              className="min-w-0 flex-1 rounded-lg border border-lavender-mid px-2 py-1 text-sm"
+                            />
+                            <button
+                              type="submit"
+                              className="rounded-lg bg-lavender px-2 text-xs text-white"
+                            >
+                              Save
+                            </button>
+                          </form>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (lp.didLongPress()) return;
+                                void openConversation(c.id);
+                              }}
+                              onPointerDown={lp.onPointerDown}
+                              onPointerUp={lp.onPointerUp}
+                              onPointerCancel={lp.onPointerCancel}
+                              onPointerMove={lp.onPointerMove}
+                              onContextMenu={lp.onContextMenu}
                               className={[
-                                "mt-0.5 truncate text-[11px]",
+                                "w-full rounded-xl px-3 py-2.5 pr-9 text-left transition select-none",
                                 activeId === c.id
-                                  ? "text-white/75"
-                                  : "text-ink-muted",
+                                  ? "bg-lavender text-white"
+                                  : "hover:bg-white/80",
                               ].join(" ")}
                             >
-                              {c.preview || "Empty chat"}
-                            </p>
-                          </button>
-                          <div className="absolute right-1 top-1 hidden gap-1 group-hover:flex">
-                            <button
-                              type="button"
-                              className="rounded-md bg-white/95 px-1.5 py-0.5 text-[10px] font-semibold text-lavender-deep"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setRenamingId(c.id);
-                                setRenameDraft(c.title);
-                              }}
-                            >
-                              Rename
+                              <p className="flex items-center gap-1 truncate text-sm font-semibold">
+                                {c.pinned ? (
+                                  <span className="shrink-0 text-[10px]" aria-hidden>
+                                    📌
+                                  </span>
+                                ) : null}
+                                {c.locked ? (
+                                  <span className="shrink-0 text-[10px]" aria-hidden>
+                                    🔒
+                                  </span>
+                                ) : null}
+                                <span className="truncate">{c.title}</span>
+                              </p>
+                              <p
+                                className={[
+                                  "mt-0.5 truncate text-[11px]",
+                                  activeId === c.id
+                                    ? "text-white/75"
+                                    : "text-ink-muted",
+                                ].join(" ")}
+                              >
+                                {c.preview || "Empty chat"}
+                              </p>
                             </button>
                             <button
                               type="button"
-                              className="rounded-md bg-white/95 px-1.5 py-0.5 text-[10px] font-semibold text-danger"
+                              className={[
+                                "absolute right-1 top-1.5 z-[1] flex h-7 w-7 items-center justify-center rounded-lg",
+                                "opacity-100 sm:opacity-0 sm:group-hover:opacity-100",
+                                activeId === c.id
+                                  ? "text-white hover:bg-white/20"
+                                  : "text-lavender-deep hover:bg-white",
+                              ].join(" ")}
+                              aria-label={`More options for ${c.title}`}
                               onClick={(e) => {
                                 e.stopPropagation();
-                                void handleDelete(c.id);
+                                const rect = (
+                                  e.currentTarget as HTMLButtonElement
+                                ).getBoundingClientRect();
+                                itemMenu.openMenu({
+                                  kind: "chat",
+                                  id: c.id,
+                                  clientX: rect.right,
+                                  clientY: rect.bottom,
+                                  actions: chatMenuActions(c),
+                                });
                               }}
                             >
-                              Del
+                              <MoreDotsIcon />
                             </button>
-                          </div>
-                        </>
-                      )}
-                    </li>
-                  ))}
+                          </>
+                        )}
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
             </section>
@@ -1692,6 +1999,22 @@ export function FrogChatShell({
           </div>
         </div>
       ) : null}
+
+      <FrogItemMenuPortal
+        menu={itemMenu.menu}
+        submenu={itemMenu.submenu}
+        onClose={itemMenu.closeMenu}
+        onOpenSubmenu={itemMenu.setSubmenu}
+        onBack={() => itemMenu.setSubmenu(null)}
+        onSelect={(actionId) => {
+          if (!itemMenu.menu) return;
+          if (itemMenu.menu.kind === "chat") {
+            void runChatMenuAction(itemMenu.menu.id, actionId);
+          } else {
+            void runProjectMenuAction(itemMenu.menu.id, actionId);
+          }
+        }}
+      />
     </div>
   );
 

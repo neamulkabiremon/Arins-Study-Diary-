@@ -52,8 +52,12 @@ const chatBodySchema = z.object({
   diaryContext: z.string().max(8000).optional().nullable(),
 });
 
-const renameSchema = z.object({
-  title: z.string().trim().min(1).max(120),
+const updateConversationSchema = z.object({
+  title: z.string().trim().min(1).max(120).optional(),
+  pinned: z.boolean().optional(),
+  archived: z.boolean().optional(),
+  locked: z.boolean().optional(),
+  projectId: z.string().nullable().optional(),
 });
 
 const createConversationSchema = z.object({
@@ -89,6 +93,9 @@ function serializeConversation(
     id: String(doc._id),
     title: doc.title,
     projectId: doc.projectId ?? null,
+    pinned: Boolean(doc.pinned),
+    archived: Boolean(doc.archived),
+    locked: Boolean(doc.locked),
     createdAt: doc.createdAt.toISOString(),
     updatedAt: doc.updatedAt.toISOString(),
     messageCount: doc.messages.length,
@@ -145,15 +152,27 @@ export async function handleListFrogConversations(
   const user = await requireUser(event);
   const col = await frogConversations();
   const projectId = event.queryStringParameters?.projectId;
+  const archivedParam = event.queryStringParameters?.archived;
   const filter: Record<string, unknown> = { ownerId: user.id };
+  if (archivedParam === "1" || archivedParam === "true") {
+    filter.archived = true;
+  } else {
+    filter.$and = [
+      {
+        $or: [{ archived: false }, { archived: { $exists: false } }],
+      },
+    ];
+  }
   if (projectId === "none") {
-    filter.$or = [{ projectId: null }, { projectId: { $exists: false } }];
+    (filter.$and as Record<string, unknown>[]).push({
+      $or: [{ projectId: null }, { projectId: { $exists: false } }],
+    });
   } else if (projectId) {
     filter.projectId = projectId;
   }
   const rows = await col
     .find(filter)
-    .sort({ updatedAt: -1 })
+    .sort({ pinned: -1, updatedAt: -1 })
     .limit(80)
     .toArray();
   return json(
@@ -217,16 +236,55 @@ export async function handleRenameFrogConversation(
   event: APIGatewayProxyEventV2,
   id: string,
 ) {
+  return handleUpdateFrogConversation(event, id);
+}
+
+export async function handleUpdateFrogConversation(
+  event: APIGatewayProxyEventV2,
+  id: string,
+) {
   const user = await requireUser(event);
-  const { title } = renameSchema.parse(parseJsonBody(event));
+  const body = updateConversationSchema.parse(parseJsonBody(event) ?? {});
   const { col, doc } = await loadOwnedConversation(user.id, id);
   const now = new Date();
-  await col.updateOne({ _id: doc._id }, { $set: { title, updatedAt: now } });
+
+  if (doc.locked) {
+    const onlyUnlock =
+      body.locked === false &&
+      body.title === undefined &&
+      body.pinned === undefined &&
+      body.archived === undefined &&
+      body.projectId === undefined;
+    if (!onlyUnlock) {
+      throw Object.assign(new Error("Chat is locked — unlock it first"), {
+        statusCode: 403,
+      });
+    }
+  }
+
+  const $set: Partial<FrogConversationDoc> = { updatedAt: now };
+  if (body.title !== undefined) $set.title = body.title;
+  if (body.pinned !== undefined) $set.pinned = body.pinned;
+  if (body.archived !== undefined) $set.archived = body.archived;
+  if (body.locked !== undefined) $set.locked = body.locked;
+  if (body.projectId !== undefined) {
+    if (body.projectId === null || body.projectId === "") {
+      $set.projectId = null;
+    } else {
+      const project = await loadOwnedProject(user.id, body.projectId);
+      if (!project) {
+        throw Object.assign(new Error("Project not found"), { statusCode: 404 });
+      }
+      $set.projectId = String(project._id);
+    }
+  }
+
+  await col.updateOne({ _id: doc._id }, { $set });
   return json(
     200,
     {
       conversation: serializeConversation(
-        { ...doc, title, updatedAt: now },
+        { ...doc, ...$set },
         { includeMessages: true },
       ),
     },
@@ -240,6 +298,11 @@ export async function handleDeleteFrogConversation(
 ) {
   const user = await requireUser(event);
   const { col, doc } = await loadOwnedConversation(user.id, id);
+  if (doc.locked) {
+    throw Object.assign(new Error("Chat is locked — unlock it first"), {
+      statusCode: 403,
+    });
+  }
   await col.deleteOne({ _id: doc._id });
   return json(200, { ok: true, id }, event);
 }

@@ -239,6 +239,12 @@ export interface FrogConversationDoc {
   projectId?: string | null;
   title: string;
   messages: FrogChatMessage[];
+  /** Pin above Recents */
+  pinned?: boolean;
+  /** Soft-hide from Recents until restored */
+  archived?: boolean;
+  /** Block rename/delete/move until unlocked */
+  locked?: boolean;
   createdAt: Date;
   updatedAt: Date;
 }

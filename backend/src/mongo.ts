@@ -117,6 +117,8 @@ async function ensureIndexes(database: Db) {
       { key: { ownerId: 1, updatedAt: -1 } },
       { key: { ownerId: 1, createdAt: -1 } },
       { key: { ownerId: 1, projectId: 1, updatedAt: -1 } },
+      { key: { ownerId: 1, pinned: -1, updatedAt: -1 } },
+      { key: { ownerId: 1, archived: 1, updatedAt: -1 } },
     ]);
   await database.collection<FrogProjectDoc>("frog_projects").createIndexes([
     { key: { ownerId: 1, pinned: -1, updatedAt: -1 } },

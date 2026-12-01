@@ -1066,6 +1066,9 @@ export type FrogConversationDto = {
   id: string;
   title: string;
   projectId?: string | null;
+  pinned?: boolean;
+  archived?: boolean;
+  locked?: boolean;
   createdAt: string;
   updatedAt: string;
   messageCount: number;
@@ -1143,14 +1146,20 @@ export async function apiDeleteFrogProject(id: string) {
   return data as { ok: boolean; id: string };
 }
 
-export async function apiListFrogConversations(projectId?: string | null) {
-  const q =
-    projectId === undefined || projectId === null
-      ? ""
-      : `?projectId=${encodeURIComponent(projectId)}`;
-  const res = await fetch(`${apiBase()}/frog/conversations${q}`, {
-    headers: { ...authHeader() },
-  });
+export async function apiListFrogConversations(opts?: {
+  projectId?: string | null;
+  archived?: boolean;
+}) {
+  const q = new URLSearchParams();
+  if (opts?.projectId) q.set("projectId", opts.projectId);
+  if (opts?.archived) q.set("archived", "1");
+  const qs = q.toString();
+  const res = await fetch(
+    `${apiBase()}/frog/conversations${qs ? `?${qs}` : ""}`,
+    {
+      headers: { ...authHeader() },
+    },
+  );
   const data = await res.json();
   if (!res.ok) throw new Error(data.error ?? "Could not load chats");
   return data as { conversations: FrogConversationDto[] };
@@ -1186,16 +1195,29 @@ export async function apiGetFrogConversation(id: string) {
 }
 
 export async function apiRenameFrogConversation(id: string, title: string) {
+  return apiUpdateFrogConversation(id, { title });
+}
+
+export async function apiUpdateFrogConversation(
+  id: string,
+  input: {
+    title?: string;
+    pinned?: boolean;
+    archived?: boolean;
+    locked?: boolean;
+    projectId?: string | null;
+  },
+) {
   const res = await fetch(`${apiBase()}/frog/conversations/${id}`, {
     method: "PATCH",
     headers: {
       "Content-Type": "application/json",
       ...authHeader(),
     },
-    body: JSON.stringify({ title }),
+    body: JSON.stringify(input),
   });
   const data = await res.json();
-  if (!res.ok) throw new Error(data.error ?? "Could not rename chat");
+  if (!res.ok) throw new Error(data.error ?? "Could not update chat");
   return data as { conversation: FrogConversationDto };
 }
 
