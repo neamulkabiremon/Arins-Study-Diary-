@@ -22,7 +22,7 @@ const DEFAULTS = {
   light:
     process.env.BEDROCK_HAIKU_MODEL_ID ||
     process.env.BEDROCK_MAIL_MODEL_ID ||
-    "us.anthropic.claude-3-5-haiku-20241022-v1:0",
+    "us.anthropic.claude-haiku-4-5-20251001-v1:0",
   balanced:
     process.env.BEDROCK_CHAT_MODEL_ID ||
     process.env.BEDROCK_MODEL_ID ||
@@ -34,7 +34,7 @@ const DEFAULTS = {
     "us.anthropic.claude-sonnet-4-6",
   max:
     process.env.BEDROCK_OPUS_MODEL_ID ||
-    "us.anthropic.claude-opus-4-1-20250805-v1:0",
+    "us.anthropic.claude-opus-4-5-20251101-v1:0",
 } as const;
 
 /** Slider order: Auto is index 0 on the client; these are the real engines. */

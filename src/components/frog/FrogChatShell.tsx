@@ -138,6 +138,7 @@ export function FrogChatShell({
   const bottomRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const modelPickerRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const recognitionRef = useRef<{ stop: () => void } | null>(null);
   const dictateBaseRef = useRef("");
@@ -174,10 +175,34 @@ export function FrogChatShell({
         e.preventDefault();
         setModelPickerOpen((v) => !v);
       }
+      if (e.key === "Escape") setModelPickerOpen(false);
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+
+  useEffect(() => {
+    if (!modelPickerOpen) return;
+    function onPointerDown(e: PointerEvent) {
+      const root = modelPickerRef.current;
+      if (!root) return;
+      if (e.target instanceof Node && !root.contains(e.target)) {
+        setModelPickerOpen(false);
+      }
+    }
+    // pointerdown so selection from slider/labels commits before close
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [modelPickerOpen]);
+
+  function chooseModelTier(next: FrogModelTier) {
+    setModelTier(next);
+    try {
+      localStorage.setItem("frog-model-tier", next);
+    } catch {
+      /* ignore */
+    }
+  }
   /** Permanent history rail only on desktop page shell — not overlay, not phone. */
   const canShowRail = mode === "page" && isWide;
   const showRail = canShowRail && !railCollapsed;
@@ -1406,9 +1431,14 @@ export function FrogChatShell({
             </div>
 
             <div className="mt-1 flex items-center gap-2 px-1 pb-0.5">
-              <div className="relative min-w-0 flex-1">
+              <div className="relative min-w-0 flex-1" ref={modelPickerRef}>
                 {modelPickerOpen ? (
-                  <div className="absolute bottom-[calc(100%+0.4rem)] left-0 z-20 w-[min(18rem,calc(100vw-3rem))] rounded-2xl border border-lavender-soft/80 bg-[#2a2438]/95 p-3 text-white shadow-soft backdrop-blur-md">
+                  <div
+                    role="dialog"
+                    aria-label="Select model"
+                    className="absolute bottom-[calc(100%+0.4rem)] left-0 z-20 w-[min(18rem,calc(100vw-3rem))] rounded-2xl border border-lavender-soft/80 bg-[#2a2438]/95 p-3 text-white shadow-soft backdrop-blur-md"
+                    onPointerDown={(e) => e.stopPropagation()}
+                  >
                     <div className="flex items-center gap-2">
                       <BoltIcon />
                       <p className="min-w-0 flex-1 truncate text-sm font-semibold">
@@ -1454,24 +1484,29 @@ export function FrogChatShell({
                           const next =
                             FROG_MODEL_TIERS[Number(e.target.value)]?.id ??
                             "auto";
-                          setModelTier(next);
-                          try {
-                            localStorage.setItem("frog-model-tier", next);
-                          } catch {
-                            /* ignore */
-                          }
+                          chooseModelTier(next);
+                        }}
+                        onPointerUp={() => {
+                          /* keep picker open until outside click */
                         }}
                       />
-                      <div className="mt-1 flex justify-between px-0.5 text-[9px] font-semibold uppercase tracking-wide text-white/40">
+                      <div className="mt-1 flex justify-between gap-0.5 px-0.5 text-[9px] font-semibold uppercase tracking-wide text-white/40">
                         {FROG_MODEL_TIERS.map((t) => (
-                          <span
+                          <button
                             key={t.id}
-                            className={
-                              t.id === modelTier ? "text-lavender-soft" : ""
-                            }
+                            type="button"
+                            className={[
+                              "rounded px-0.5 py-0.5 transition",
+                              t.id === modelTier
+                                ? "text-lavender-soft"
+                                : "hover:text-white/80",
+                            ].join(" ")}
+                            onClick={() => chooseModelTier(t.id)}
                           >
-                            {t.label === "Balanced" ? "Bal" : t.label.slice(0, 3)}
-                          </span>
+                            {t.label === "Balanced"
+                              ? "Bal"
+                              : t.label.slice(0, 3)}
+                          </button>
                         ))}
                       </div>
                     </div>

@@ -28,8 +28,8 @@ Parameters:
     Default: us.anthropic.claude-sonnet-4-6
   BedrockMailModelId:
     Type: String
-    Default: us.anthropic.claude-3-5-haiku-20241022-v1:0
-    Description: Cheaper model for high-frequency mail personalization
+    Default: us.anthropic.claude-haiku-4-5-20251001-v1:0
+    Description: Cheaper model for high-frequency mail personalization + Frog Light
   MailAi:
     Type: String
     Default: "true"
@@ -84,7 +84,7 @@ Globals:
         BEDROCK_MAIL_MODEL_ID: !Ref BedrockMailModelId
         BEDROCK_HAIKU_MODEL_ID: !Ref BedrockMailModelId
         BEDROCK_STRONG_MODEL_ID: !Ref BedrockModelId
-        BEDROCK_OPUS_MODEL_ID: us.anthropic.claude-opus-4-1-20250805-v1:0
+        BEDROCK_OPUS_MODEL_ID: "us.anthropic.claude-opus-4-5-20251101-v1:0"
         MAIL_AI: !Ref MailAi
         ALLOWED_ORIGIN: !Ref AllowedOrigin
         SMTP_HOST: !Ref SmtpHost

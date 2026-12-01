@@ -305,7 +305,7 @@ export async function handleBrainDump(event: APIGatewayProxyEventV2) {
   const modelId =
     process.env.BEDROCK_MAIL_MODEL_ID ||
     process.env.BEDROCK_MODEL_ID ||
-    "us.anthropic.claude-3-5-haiku-20241022-v1:0";
+    "us.anthropic.claude-haiku-4-5-20251001-v1:0";
 
   const system = `You turn a messy brain dump into a daily task list for a productivity app that fights procrastination.
 Return ONLY JSON: {"tasks":[{"title":"...","tags":["Personal"],"isFrogCandidate":false,"firstFiveMinutes":"...","uncertain":false,"confidence":0.8}],"notes":"..."}.

@@ -692,23 +692,47 @@ function frogReplyOpts(prepared: PreparedChat) {
   };
 }
 
+function applyModelTier(
+  prepared: PreparedChat,
+  tier: Exclude<FrogModelTier, "auto">,
+) {
+  const info = frogModelPublicInfo(tier);
+  prepared.modelTier = tier;
+  prepared.modelId = info.modelId;
+  prepared.modelFamily = info.family;
+  prepared.modelLabel = info.label;
+  prepared.modelCostLabel = info.costLabel;
+}
+
+function isModelUnavailableError(err: unknown) {
+  const msg = err instanceof Error ? err.message : String(err);
+  return /end of its life|does not exist|not authorized|AccessDenied|ValidationException|ResourceNotFound/i.test(
+    msg,
+  );
+}
+
+/** Prefer requested tier; on EOL/access errors cascade Light→Balanced, Max→Strong→Balanced. */
 async function runModelWithFallback(prepared: PreparedChat) {
-  const opts = frogReplyOpts(prepared);
-  try {
-    return await completeFrogReply(prepared.history, opts);
-  } catch (err) {
-    // Opus / newer IDs may be disabled on the account — fall back to Strong.
-    if (prepared.modelTier === "max") {
-      const strong = frogModelPublicInfo("strong");
-      prepared.modelTier = "strong";
-      prepared.modelId = strong.modelId;
-      prepared.modelFamily = strong.family;
-      prepared.modelLabel = strong.label;
-      prepared.modelCostLabel = strong.costLabel;
-      return completeFrogReply(prepared.history, frogReplyOpts(prepared));
+  const cascade: Exclude<FrogModelTier, "auto">[] =
+    prepared.modelTier === "max"
+      ? ["max", "strong", "balanced"]
+      : prepared.modelTier === "light"
+        ? ["light", "balanced"]
+        : prepared.modelTier === "strong"
+          ? ["strong", "balanced"]
+          : ["balanced"];
+
+  let lastErr: unknown;
+  for (const tier of cascade) {
+    applyModelTier(prepared, tier);
+    try {
+      return await completeFrogReply(prepared.history, frogReplyOpts(prepared));
+    } catch (err) {
+      lastErr = err;
+      if (!isModelUnavailableError(err)) throw err;
     }
-    throw err;
   }
+  throw lastErr instanceof Error ? lastErr : new Error("Frog model unavailable");
 }
 
 /** Lambda-safe buffered chat. */
@@ -741,67 +765,57 @@ export async function streamFrogChatLocal(
 
   try {
     const prepared = await prepareChat(event);
-    writeSse(res, "meta", {
-      conversationId: prepared.conversationId
-        ? String(prepared.conversationId)
-        : `temp-${prepared.userMessage.id}`,
-      title: prepared.title,
-      projectId: prepared.projectId,
-      userMessage: serializeMessage(prepared.userMessage),
-      temporary: prepared.temporary,
-      model: {
-        requested: prepared.modelRequested,
-        tier: prepared.modelTier,
-        family: prepared.modelFamily,
-        label: prepared.modelLabel,
-        costLabel: prepared.modelCostLabel,
-        modelId: prepared.modelId,
-      },
-    });
 
     let full = "";
-    try {
-      for await (const token of streamFrogReply(
-        prepared.history,
-        frogReplyOpts(prepared),
-      )) {
-        full += token;
-        writeSse(res, "token", { text: token });
-      }
-    } catch (streamErr) {
-      if (prepared.modelTier !== "max" || full.length > 0) throw streamErr;
-      const strong = frogModelPublicInfo("strong");
-      prepared.modelTier = "strong";
-      prepared.modelId = strong.modelId;
-      prepared.modelFamily = strong.family;
-      prepared.modelLabel = strong.label;
-      prepared.modelCostLabel = strong.costLabel;
-      writeSse(res, "meta", {
-        conversationId: prepared.conversationId
-          ? String(prepared.conversationId)
-          : `temp-${prepared.userMessage.id}`,
-        title: prepared.title,
-        projectId: prepared.projectId,
-        userMessage: serializeMessage(prepared.userMessage),
-        temporary: prepared.temporary,
-        model: {
-          requested: prepared.modelRequested,
-          tier: prepared.modelTier,
-          family: prepared.modelFamily,
-          label: prepared.modelLabel,
-          costLabel: prepared.modelCostLabel,
-          modelId: prepared.modelId,
-        },
-        note: "Fell back from Max to Strong",
-      });
-      for await (const token of streamFrogReply(
-        prepared.history,
-        frogReplyOpts(prepared),
-      )) {
-        full += token;
-        writeSse(res, "token", { text: token });
+    const streamCascade: Exclude<FrogModelTier, "auto">[] =
+      prepared.modelTier === "max"
+        ? ["max", "strong", "balanced"]
+        : prepared.modelTier === "light"
+          ? ["light", "balanced"]
+          : prepared.modelTier === "strong"
+            ? ["strong", "balanced"]
+            : ["balanced"];
+
+    let streamed = false;
+    let lastStreamErr: unknown;
+    for (const tier of streamCascade) {
+      applyModelTier(prepared, tier);
+      if (streamed) break;
+      try {
+        writeSse(res, "meta", {
+          conversationId: prepared.conversationId
+            ? String(prepared.conversationId)
+            : `temp-${prepared.userMessage.id}`,
+          title: prepared.title,
+          projectId: prepared.projectId,
+          userMessage: serializeMessage(prepared.userMessage),
+          temporary: prepared.temporary,
+          model: {
+            requested: prepared.modelRequested,
+            tier: prepared.modelTier,
+            family: prepared.modelFamily,
+            label: prepared.modelLabel,
+            costLabel: prepared.modelCostLabel,
+            modelId: prepared.modelId,
+          },
+        });
+        for await (const token of streamFrogReply(
+          prepared.history,
+          frogReplyOpts(prepared),
+        )) {
+          full += token;
+          streamed = true;
+          writeSse(res, "token", { text: token });
+        }
+        break;
+      } catch (streamErr) {
+        lastStreamErr = streamErr;
+        if (full.length > 0 || !isModelUnavailableError(streamErr)) {
+          throw streamErr;
+        }
       }
     }
+    if (!streamed && lastStreamErr) throw lastStreamErr;
 
     if (!full.trim()) throw new Error("Frog AI returned an empty reply");
 
