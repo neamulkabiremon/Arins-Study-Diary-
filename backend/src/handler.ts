@@ -75,6 +75,7 @@ import {
   handleDeleteFrogConversation,
   handleFrogChat,
   handleGetFrogConversation,
+  handleImproveFrogPrompt,
   handleListFrogConversations,
   handleListFrogModels,
   handleRenameFrogConversation,
@@ -303,6 +304,9 @@ async function route(event: APIGatewayProxyEventV2) {
   }
   if (method === "POST" && path === "/frog/chat") {
     return handleFrogChat(event);
+  }
+  if (method === "POST" && path === "/frog/improve-prompt") {
+    return handleImproveFrogPrompt(event);
   }
   if (method === "GET" && path === "/wishlist") {
     return handleListWishlist(event);

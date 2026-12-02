@@ -1355,6 +1355,29 @@ export type FrogChatHandlers = {
   }) => void;
 };
 
+/** Magic wand: rewrite selected prompt + short teaching tip. */
+export async function apiFrogImprovePrompt(body: {
+  text: string;
+  fullDraft?: string;
+  mode?: FrogChatMode;
+}): Promise<{ improved: string; tip: string }> {
+  const res = await fetch(`${apiBase()}/frog/improve-prompt`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...authHeader(),
+    },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(
+      (data as { error?: string }).error ?? "Could not improve prompt",
+    );
+  }
+  return data as { improved: string; tip: string };
+}
+
 /** Prefer SSE locally; fall back to buffered JSON (Lambda). */
 export async function apiFrogChat(
   body: FrogChatRequest,

@@ -12,6 +12,7 @@ import {
   type FrogTurn,
 } from "../bedrock/frog-chat.js";
 import { generateFrogImage } from "../bedrock/frog-image.js";
+import { improveFrogPrompt } from "../bedrock/frog-improve-prompt.js";
 import {
   frogModelPublicInfo,
   listFrogModelsForClient,
@@ -64,6 +65,12 @@ const updateConversationSchema = z.object({
 const createConversationSchema = z.object({
   title: z.string().trim().min(1).max(120).optional(),
   projectId: z.string().optional().nullable(),
+});
+
+const improvePromptSchema = z.object({
+  text: z.string().trim().min(1).max(4000),
+  fullDraft: z.string().max(6000).optional(),
+  mode: z.enum(["general", "study", "french", "code"]).optional(),
 });
 
 const TAG_SET = new Set<string>([
@@ -561,6 +568,23 @@ async function prepareChat(
 export async function handleListFrogModels(event: APIGatewayProxyEventV2) {
   await requireUser(event);
   return json(200, listFrogModelsForClient(), event);
+}
+
+/** Magic-wand: rewrite selected composer text + one prompt-engineering tip. */
+export async function handleImproveFrogPrompt(event: APIGatewayProxyEventV2) {
+  await requireUser(event);
+  const body = improvePromptSchema.parse(parseJsonBody(event));
+  try {
+    const result = await improveFrogPrompt({
+      text: body.text,
+      fullDraft: body.fullDraft,
+      mode: body.mode,
+    });
+    return json(200, result, event);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Improve failed";
+    return json(502, { error: message }, event);
+  }
 }
 
 async function addTomorrowTask(

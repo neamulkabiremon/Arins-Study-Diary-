@@ -25,6 +25,7 @@ import {
   apiDeleteFrogConversation,
   apiDeleteFrogProject,
   apiFrogChat,
+  apiFrogImprovePrompt,
   apiGetFrogConversation,
   apiListFrogConversations,
   apiListFrogProjects,
@@ -102,6 +103,12 @@ export function FrogChatShell({
   const [listening, setListening] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [actionsNote, setActionsNote] = useState<string | null>(null);
+  const [promptTip, setPromptTip] = useState<string | null>(null);
+  const [composerSel, setComposerSel] = useState<{
+    start: number;
+    end: number;
+  } | null>(null);
+  const [improvingPrompt, setImprovingPrompt] = useState(false);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
   const [railCollapsed, setRailCollapsed] = useState(false);
@@ -1003,12 +1010,72 @@ export function FrogChatShell({
     void runChat({ message: lastUser.content, regenerate: true });
   }
 
+  function syncComposerSelection() {
+    const el = textareaRef.current;
+    if (!el) {
+      setComposerSel(null);
+      return;
+    }
+    const start = el.selectionStart;
+    const end = el.selectionEnd;
+    if (end > start) setComposerSel({ start, end });
+    else setComposerSel(null);
+  }
+
+  async function improveSelectedPrompt() {
+    const el = textareaRef.current;
+    if (!el || improvingPrompt || sending) return;
+    const start = el.selectionStart;
+    const end = el.selectionEnd;
+    const selected = draft.slice(start, end).trim();
+    if (!selected) {
+      setError("Select the text you want Frog to improve.");
+      return;
+    }
+    if (!hasApiBaseUrl() || !isLoggedIn()) {
+      setError("Sign in with the API configured to use the magic wand.");
+      return;
+    }
+    setImprovingPrompt(true);
+    setError(null);
+    setPromptTip(null);
+    try {
+      const result = await apiFrogImprovePrompt({
+        text: selected,
+        fullDraft: draft,
+        mode: chatMode,
+      });
+      const next =
+        draft.slice(0, start) + result.improved + draft.slice(end);
+      setDraft(next);
+      setComposerSel(null);
+      setPromptTip(`🪄 ${result.tip}`);
+      window.setTimeout(() => {
+        const node = textareaRef.current;
+        if (!node) return;
+        node.focus();
+        const caret = start + result.improved.length;
+        node.setSelectionRange(start, caret);
+        setComposerSel({ start, end: caret });
+      }, 30);
+      window.setTimeout(() => setPromptTip(null), 12000);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not improve prompt");
+    } finally {
+      setImprovingPrompt(false);
+    }
+  }
+
   function onKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       void sendMessage();
     }
   }
+
+  const hasComposerSelection = Boolean(
+    composerSel && composerSel.end > composerSel.start,
+  );
 
   const empty = messages.length === 0;
   const lastAssistant = [...messages].reverse().find((m) => m.role === "assistant");
@@ -1662,6 +1729,15 @@ export function FrogChatShell({
           )}
         </div>
 
+        {promptTip ? (
+          <p
+            role="status"
+            className="shrink-0 border-t border-lavender-soft/70 bg-lavender-soft/50 px-4 py-2 text-center text-xs font-medium leading-snug text-lavender-deep"
+          >
+            {promptTip}
+          </p>
+        ) : null}
+
         {actionsNote ? (
           <p
             role="status"
@@ -1728,6 +1804,22 @@ export function FrogChatShell({
           ) : null}
 
           <div className="relative mx-auto max-w-2xl rounded-[1.35rem] border border-lavender-mid/40 bg-ivory px-2 py-2 shadow-card sm:px-3">
+            {hasComposerSelection || improvingPrompt ? (
+              <div className="absolute left-1/2 top-0 z-30 flex -translate-x-1/2 -translate-y-[calc(100%+0.4rem)] items-center gap-1 rounded-full border border-lavender-soft/80 bg-white px-1.5 py-1 shadow-soft">
+                <button
+                  type="button"
+                  disabled={improvingPrompt || sending}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => void improveSelectedPrompt()}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-lavender px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-60"
+                  aria-label="Improve selected prompt with AI"
+                  title="Rewrite selection into a stronger prompt"
+                >
+                  <span aria-hidden>{improvingPrompt ? "…" : "🪄"}</span>
+                  {improvingPrompt ? "Improving…" : "Improve prompt"}
+                </button>
+              </div>
+            ) : null}
             <div className="flex items-end gap-2">
               <div className="relative">
                 <button
@@ -1763,8 +1855,27 @@ export function FrogChatShell({
                     >
                       Generate image
                     </button>
+                    <button
+                      type="button"
+                      className="block w-full rounded-xl px-3 py-2 text-left text-sm hover:bg-lavender-soft/50"
+                      disabled={improvingPrompt || !draft.trim()}
+                      onClick={() => {
+                        setPlusOpen(false);
+                        const el = textareaRef.current;
+                        if (!el || !draft.trim()) {
+                          setError("Type a prompt first, then use 🪄.");
+                          return;
+                        }
+                        el.focus();
+                        el.setSelectionRange(0, draft.length);
+                        setComposerSel({ start: 0, end: draft.length });
+                        window.setTimeout(() => void improveSelectedPrompt(), 40);
+                      }}
+                    >
+                      🪄 Improve prompt
+                    </button>
                     <p className="px-3 pb-1 text-[10px] text-ink-muted">
-                      Images, PDF, DOCX, txt, code · paste works too
+                      Select text for 🪄 · images, PDF, DOCX, paste
                     </p>
                   </div>
                 ) : null}
@@ -1784,10 +1895,31 @@ export function FrogChatShell({
                 ref={textareaRef}
                 rows={1}
                 value={draft}
-                onChange={(e) => setDraft(e.target.value)}
+                onChange={(e) => {
+                  setDraft(e.target.value);
+                  window.requestAnimationFrame(syncComposerSelection);
+                }}
                 onKeyDown={onKeyDown}
+                onKeyUp={syncComposerSelection}
+                onSelect={syncComposerSelection}
+                onMouseUp={syncComposerSelection}
+                onBlur={() => {
+                  // Keep toolbar if improve is mid-flight; otherwise clear after a tick
+                  // so the wand click (mousedown preventDefault) still works.
+                  window.setTimeout(() => {
+                    if (improvingPrompt) return;
+                    const el = textareaRef.current;
+                    if (!el) {
+                      setComposerSel(null);
+                      return;
+                    }
+                    if (el.selectionStart === el.selectionEnd) {
+                      setComposerSel(null);
+                    }
+                  }, 180);
+                }}
                 onPaste={(e) => void onComposerPaste(e)}
-                placeholder="Ask anything — paste images/PDF, or “generate an image…”"
+                placeholder="Ask anything — select text for 🪄, or “generate an image…”"
                 disabled={sending}
                 className="max-h-36 min-h-[2.5rem] flex-1 resize-none bg-transparent py-2 text-sm text-ink outline-none placeholder:text-ink-muted"
               />
