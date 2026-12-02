@@ -58,6 +58,11 @@ Parameters:
     Type: String
     NoEcho: true
     Default: ""
+  StabilityApiKey:
+    Type: String
+    NoEcho: true
+    Default: ""
+    Description: Optional Stability AI platform API key (image gen when Bedrock Legacy blocks Ultra)
   DiaryAppUrl:
     Type: String
     Default: "https://arins-study-diary.vercel.app"
@@ -86,6 +91,8 @@ Globals:
         BEDROCK_STRONG_MODEL_ID: !Ref BedrockModelId
         BEDROCK_OPUS_MODEL_ID: "us.anthropic.claude-opus-4-5-20251101-v1:0"
         BEDROCK_IMAGE_MODEL_ID: "stability.stable-image-ultra-v1:1"
+        BEDROCK_IMAGE_REGION: us-west-2
+        STABILITY_API_KEY: !Ref StabilityApiKey
         MAIL_AI: !Ref MailAi
         ALLOWED_ORIGIN: !Ref AllowedOrigin
         SMTP_HOST: !Ref SmtpHost

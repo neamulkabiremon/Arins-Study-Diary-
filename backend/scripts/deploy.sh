@@ -73,7 +73,8 @@ sam deploy \
     "SmtpUser=${SMTP_USER:-}" \
     "SmtpPass=${SMTP_PASS:-}" \
     "SmtpFrom=${SMTP_FROM_EMAIL:-diary@neamulkabiremon.com}" \
-    "ReminderCronSecret=${REMINDER_CRON_SECRET:-}"
+    "ReminderCronSecret=${REMINDER_CRON_SECRET:-}" \
+    "StabilityApiKey=${STABILITY_API_KEY:-}"
 
 echo ""
 echo "API URL:"
