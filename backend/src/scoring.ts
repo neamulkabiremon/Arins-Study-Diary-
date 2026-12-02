@@ -1,9 +1,19 @@
 import type { StudyTaskDoc } from "./types.js";
 
+/** End-of-day: finish fewer than this many tasks → penalty (when plan had enough tasks). */
+export const LOW_COMPLETION_MIN_TASKS = 3;
+export const LOW_COMPLETION_PENALTY = 50;
+
 export function computeScore(tasks: StudyTaskDoc[]) {
   const totalCount = tasks.length;
   if (totalCount === 0) {
-    return { total: 0, studyStar: false, fullPlan: false };
+    return {
+      total: 0,
+      studyStar: false,
+      fullPlan: false,
+      completedCount: 0,
+      totalCount: 0,
+    };
   }
   const frog = tasks.find((t) => t.isFrog);
   const others = tasks.filter((t) => !t.isFrog);
@@ -22,5 +32,24 @@ export function computeScore(tasks: StudyTaskDoc[]) {
     total,
     studyStar: fullPlan,
     fullPlan,
+    completedCount,
+    totalCount,
+  };
+}
+
+/**
+ * Nightly / closed-day score. If the plan had ≥3 tasks and fewer than 3
+ * were completed → −50 points (applies to Arin & Emon).
+ */
+export function computeEndOfDayScore(tasks: StudyTaskDoc[]) {
+  const base = computeScore(tasks);
+  const applies =
+    base.totalCount >= LOW_COMPLETION_MIN_TASKS &&
+    base.completedCount < LOW_COMPLETION_MIN_TASKS;
+  const penalty = applies ? LOW_COMPLETION_PENALTY : 0;
+  return {
+    ...base,
+    penalty,
+    total: base.total - penalty,
   };
 }

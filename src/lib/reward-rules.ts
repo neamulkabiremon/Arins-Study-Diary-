@@ -3,6 +3,10 @@ import type { RewardChoice, UserRole } from "@/lib/types";
 /** Max points per perfect day (all tasks done). */
 export const POINTS_PER_PERFECT_DAY = 100;
 
+/** Nightly: fewer than 3 completed tasks (plan had ≥3) → −50 pts. */
+export const LOW_COMPLETION_MIN_TASKS = 3;
+export const LOW_COMPLETION_PENALTY = 50;
+
 /**
  * Top Emon date tier ≈ one full strong month: 30 × 100 = 3000.
  * Regular girlfriend dates stay separate — this is earned.

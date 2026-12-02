@@ -39,6 +39,10 @@ import {
 } from "@/lib/dates";
 import { maybeNotifyUpcomingTasks } from "@/lib/local-reminders";
 import { scoreFromPlan } from "@/lib/scoring";
+import {
+  celebrateMilestone,
+  type TaskCelebration,
+} from "@/lib/task-celebrate";
 import { isLoggedIn } from "@/lib/session";
 import { parseTaskStartMinutes } from "@/lib/task-time";
 import type {
@@ -199,6 +203,9 @@ interface DiaryContextValue {
   /** Prefer setTaskCompleted so iPad double-taps don't flip back. */
   setTaskCompleted: (taskId: string, completed: boolean) => void;
   toggleTask: (taskId: string) => void;
+  /** Soft celebrate toast after marking a task complete. */
+  taskCelebration: TaskCelebration | null;
+  clearTaskCelebration: () => void;
   refreshLive: () => Promise<void>;
   /** Last diary sync failure message (live mode). */
   syncError: string | null;
@@ -305,7 +312,10 @@ export function DiaryProvider({
   );
   const [notesReady, setNotesReady] = useState(demoMode);
   const [syncError, setSyncError] = useState<string | null>(null);
+  const [taskCelebration, setTaskCelebration] =
+    useState<TaskCelebration | null>(null);
   const notebookEditLockRef = useRef(0);
+  const clearTaskCelebration = useCallback(() => setTaskCelebration(null), []);
 
   // Recompute when `tick` bumps (midnight rollover while the app stays open)
   const todayDate = dhakaDateString();
@@ -707,25 +717,71 @@ export function DiaryProvider({
         if (!plan) return plan;
         const current = plan.tasks.find((t) => t.id === taskId);
         if (!current || current.completed === completed) return plan;
-        return {
+
+        const before = scoreFromPlan(plan);
+        const nextTasks = plan.tasks.map((t) =>
+          t.id !== taskId
+            ? t
+            : {
+                ...t,
+                completed,
+                completedAt: completed ? new Date().toISOString() : null,
+              },
+        );
+        const nextPlan = {
           ...plan,
-          tasks: plan.tasks.map((t) =>
-            t.id !== taskId
-              ? t
-              : {
-                  ...t,
-                  completed,
-                  completedAt: completed ? new Date().toISOString() : null,
-                },
-          ),
+          tasks: nextTasks,
           updatedAt: new Date().toISOString(),
         };
+        const after = scoreFromPlan(nextPlan);
+
+        if (completed) {
+          const done = nextTasks.filter((t) => t.completed).length;
+          const total = nextTasks.length;
+          setTaskCelebration({
+            id: `${taskId}-${Date.now()}`,
+            taskTitle: current.title,
+            isFrog: Boolean(current.isFrog),
+            delta: after.total - before.total,
+            scoreAfter: after.total,
+            completedCount: done,
+            totalCount: total,
+            milestone: celebrateMilestone(
+              done,
+              total,
+              Boolean(current.isFrog),
+              true,
+            ),
+          });
+        }
+
+        return nextPlan;
       });
 
       // Check → points up; uncheck → points down. Saved in Mongo.
       if (!demoMode && hasApiBaseUrl() && isLoggedIn()) {
         void apiToggleTask(taskId, completed)
           .then(async (res) => {
+            if (completed && res.score) {
+              setTaskCelebration((prev) => {
+                if (!prev || prev.taskTitle == null) return prev;
+                const done = res.score!.completedCount ?? prev.completedCount;
+                const total = res.score!.totalCount ?? prev.totalCount;
+                return {
+                  ...prev,
+                  delta: res.scoreDelta ?? prev.delta,
+                  scoreAfter: res.score!.total,
+                  completedCount: done,
+                  totalCount: total,
+                  milestone: celebrateMilestone(
+                    done,
+                    total,
+                    Boolean(res.isFrog ?? prev.isFrog),
+                    true,
+                  ),
+                };
+              });
+            }
             if (res.wallet) {
               writeWalletCache(res.wallet);
               setWalletReady(true);
@@ -1085,6 +1141,8 @@ export function DiaryProvider({
     notesReady,
     setTaskCompleted,
     toggleTask,
+    taskCelebration,
+    clearTaskCelebration,
     refreshLive,
     syncError,
     clearSyncError,

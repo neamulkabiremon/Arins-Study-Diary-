@@ -1,5 +1,9 @@
 import type { DailyPlan, ScoreBreakdown, StudyTask } from "./types";
 
+/** End-of-day: <3 completed (when plan had ≥3) → −50 pts. */
+export const LOW_COMPLETION_MIN_TASKS = 3;
+export const LOW_COMPLETION_PENALTY = 50;
+
 /**
  * Frog is worth 50 when other tasks exist; 100 when it is the only task.
  * Remaining 50 points split evenly across non-frog tasks.
@@ -76,6 +80,12 @@ export function scoreFromPlan(plan: DailyPlan | null): ScoreBreakdown {
 /** Display-rounded score out of 100. */
 export function displayScore(total: number): number {
   return Math.round(total);
+}
+
+/** True when tonight's close would apply the −50 low-completion penalty. */
+export function wouldApplyLowCompletionPenalty(tasks: StudyTask[]): boolean {
+  const done = tasks.filter((t) => t.completed).length;
+  return tasks.length >= LOW_COMPLETION_MIN_TASKS && done < LOW_COMPLETION_MIN_TASKS;
 }
 
 export function displayPoints(points: number): string {

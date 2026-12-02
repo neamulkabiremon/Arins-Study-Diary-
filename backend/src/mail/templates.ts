@@ -355,17 +355,26 @@ export function nightlyDigestEmail(opts: {
   personalized?: PersonalizedCopy | null;
   diaryUrl?: string | null;
   variant?: "nightly" | "midday";
+  dayScore?: number | null;
+  lowCompletionPenalty?: {
+    penalty: number;
+    minTasks: number;
+    completed: number;
+  } | null;
 }) {
   const who = opts.firstName;
   const copy = opts.personalized;
   const done = opts.tasks.filter((t) => t.completed).length;
   const total = opts.tasks.length;
   const frog = opts.tasks.find((t) => t.isFrog);
+  const penalty = opts.lowCompletionPenalty;
   const subject =
     copy?.subject ||
-    (done === total && total > 0
-      ? `${who}, full clear tonight ✨`
-      : `Tonight's wrap · ${done}/${total} done`);
+    (penalty
+      ? `${who}, soft wrap — −${penalty.penalty} for under ${penalty.minTasks} ✓`
+      : done === total && total > 0
+        ? `${who}, full clear tonight ✨`
+        : `Tonight's wrap · ${done}/${total} done`);
   const greeting = copy?.greeting || `Hey ${who},`;
   const hook =
     copy?.hook ||
@@ -388,6 +397,13 @@ export function nightlyDigestEmail(opts: {
   const primaryUrl = opts.variant === "midday" ? todayUrl : tomorrowUrl;
   const eyebrow =
     opts.variant === "midday" ? "Midday check-in · 4:00 PM" : "Evening wrap · 11:00 PM";
+  const penaltyLine = penalty
+    ? `Point note: only ${penalty.completed} task(s) done — −${penalty.penalty} pts tonight (need ${penalty.minTasks}+). Tomorrow is a fresh start 💜`
+    : null;
+  const scoreLine =
+    opts.dayScore != null
+      ? `Day score locked: ${Math.round(opts.dayScore)} pts`
+      : null;
 
   const listText = opts.tasks
     .map(
@@ -406,7 +422,7 @@ ${opts.planDate} · ${done}/${total} done${
 Frog: ${frog?.title ?? "(none marked)"} ${
     frog ? (frog.completed ? "✓" : "○") : ""
   }
-
+${scoreLine ? `\n${scoreLine}\n` : ""}${penaltyLine ? `\n${penaltyLine}\n` : ""}
 ${listText || "(no plan locked today)"}
 
 ${cta}
@@ -451,7 +467,17 @@ ${buttonLabel}: ${primaryUrl}
     ${streakStripHtml(opts.streak)}
     <p style="margin:0 0 10px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:13px;color:${BRAND.muted};text-align:center;">
       ${escapeHtml(opts.planDate)} · <strong style="color:${BRAND.lavenderDeep};">${done}/${total}</strong>
+      ${
+        opts.dayScore != null
+          ? ` · <strong style="color:${BRAND.lavenderDeep};">${Math.round(opts.dayScore)} pts</strong>`
+          : ""
+      }
     </p>
+    ${
+      penaltyLine
+        ? `<p style="margin:0 0 12px;padding:12px 14px;background:#fff4f0;border-radius:14px;border:1px solid #f0c4b8;font-size:14px;line-height:1.45;color:${BRAND.ink};text-align:center;">${escapeHtml(penaltyLine)}</p>`
+        : ""
+    }
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows}</table>
     ${
       question

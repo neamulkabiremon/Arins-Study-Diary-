@@ -407,7 +407,17 @@ export async function apiToggleTask(taskId: string, completed: boolean) {
   return data as {
     ok: boolean;
     planDate: string;
-    score?: { total: number; studyStar: boolean; fullPlan: boolean };
+    taskId?: string;
+    taskTitle?: string | null;
+    isFrog?: boolean;
+    scoreDelta?: number;
+    score?: {
+      total: number;
+      studyStar: boolean;
+      fullPlan: boolean;
+      completedCount?: number;
+      totalCount?: number;
+    };
     wallet?: PointsWallet;
   };
 }

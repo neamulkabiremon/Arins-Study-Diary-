@@ -48,8 +48,14 @@ export async function handleToggleTask(
   );
 
   // Recompute day score from ALL tasks — check raises pts, uncheck lowers pts
+  // (Nightly tick applies −50 if completed < 3; daytime stays live progress.)
+  const prevTasks = plan.tasks;
+  const scoreBefore = computeScore(prevTasks);
   const score = computeScore(tasks);
   const dayScore = Math.round(score.total * 100) / 100;
+  const scoreDelta =
+    Math.round((score.total - scoreBefore.total) * 100) / 100;
+  const toggled = tasks.find((t) => t.id === taskId);
   const awardCol = await awards();
   await awardCol.updateOne(
     { ownerId: user.id, awardDate: plan.planDate },
@@ -60,6 +66,7 @@ export async function handleToggleTask(
         score: dayScore,
         studyStar: score.studyStar,
         fullPlan: score.fullPlan,
+        lowCompletionPenalty: 0,
         updatedAt: new Date(),
       },
       $setOnInsert: { createdAt: new Date() },
@@ -94,7 +101,16 @@ export async function handleToggleTask(
       ok: true,
       planDate: plan.planDate,
       completed: parsed.completed,
-      score: { ...score, total: dayScore },
+      taskId,
+      taskTitle: toggled?.title ?? null,
+      isFrog: Boolean(toggled?.isFrog),
+      scoreDelta,
+      score: {
+        ...score,
+        total: dayScore,
+        completedCount: score.completedCount,
+        totalCount: score.totalCount,
+      },
       wallet,
     },
     event,

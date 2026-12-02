@@ -13,6 +13,7 @@ import { PlanProgress } from "@/components/today/PlanProgress";
 import { QuickAddTask } from "@/components/today/QuickAddTask";
 import { StreakWeek } from "@/components/today/StreakWeek";
 import { StudyChecklist } from "@/components/today/StudyChecklist";
+import { TaskCelebrateToast } from "@/components/today/TaskCelebrateToast";
 import { PartnerNoteCard } from "@/components/notes/PartnerNoteCard";
 import {
   dayCompleteMessage,
@@ -21,6 +22,11 @@ import {
 } from "@/lib/day-complete";
 import { dhakaGreeting, formatDhakaLong } from "@/lib/dates";
 import { useDiary } from "@/lib/diary-store";
+import {
+  LOW_COMPLETION_MIN_TASKS,
+  LOW_COMPLETION_PENALTY,
+  wouldApplyLowCompletionPenalty,
+} from "@/lib/scoring";
 import { getSessionUser } from "@/lib/session";
 import { sortTasksByStartTime } from "@/lib/task-time";
 
@@ -45,6 +51,8 @@ export function TodayView() {
     syncError,
     refreshLive,
     clearSyncError,
+    taskCelebration,
+    clearTaskCelebration,
   } = useDiary();
   const confirmedTomorrow = tomorrowDraft.confirmedPlan;
   // Only today's notebook — never borrow tomorrow's photo (that mixed Dec 1
@@ -74,6 +82,10 @@ export function TodayView() {
   const doneCount = todayPlan?.tasks.filter((t) => t.completed).length ?? 0;
   const totalCount = todayPlan?.tasks.length ?? 0;
   const walletPts = weekly.wallet.balance;
+  const lowCompletionRisk =
+    Boolean(todayPlan?.confirmed) &&
+    !allDone &&
+    wouldApplyLowCompletionPenalty(todayPlan?.tasks ?? []);
 
   useEffect(() => {
     setGreeting(dhakaGreeting());
@@ -159,6 +171,17 @@ export function TodayView() {
             Retry
           </button>
         </div>
+      ) : null}
+
+      {lowCompletionRisk ? (
+        <p
+          role="status"
+          className="rounded-2xl border border-amber-200/80 bg-amber-50 px-4 py-2.5 text-center text-xs font-semibold text-amber-900"
+        >
+          Need {LOW_COMPLETION_MIN_TASKS - doneCount} more ✓ by tonight — under{" "}
+          {LOW_COMPLETION_MIN_TASKS} completed tasks = −{LOW_COMPLETION_PENALTY}{" "}
+          pts at 11pm.
+        </p>
       ) : null}
 
       {hydrated && !mood ? (
@@ -267,6 +290,11 @@ export function TodayView() {
         body={msg.body}
         tomorrowTasks={confirmedTomorrow?.tasks ?? null}
         onClose={closeCelebrate}
+      />
+
+      <TaskCelebrateToast
+        celebration={taskCelebration}
+        onDismiss={clearTaskCelebration}
       />
     </div>
   );

@@ -2,7 +2,12 @@ import { formatInTimeZone } from "date-fns-tz";
 import { ObjectId, type Collection, type Document } from "mongodb";
 import { DHAKA_TZ, dhakaDateString } from "../dates.js";
 import { flagsFromUser } from "../feature-flags.js";
-import { getDb, plans, users } from "../mongo.js";
+import { awards, getDb, plans, users } from "../mongo.js";
+import {
+  computeEndOfDayScore,
+  LOW_COMPLETION_MIN_TASKS,
+  LOW_COMPLETION_PENALTY,
+} from "../scoring.js";
 import { computeStreak } from "../streak.js";
 import type { UserRole } from "../types.js";
 import { personalizeMail, type DayTaskFact } from "./personalize.js";
@@ -328,6 +333,27 @@ async function sendNightlyDigests(now: Date): Promise<{ sent: number }> {
     const missed = dayTasks.filter((t) => !t.completed).map((t) => t.title);
     const streak = await computeStreak(plan.ownerId, planDate);
 
+    // Close the day score: <3 completed (plan had ≥3) → −50 pts
+    const endScore = computeEndOfDayScore(plan.tasks ?? []);
+    const dayScore = Math.round(endScore.total * 100) / 100;
+    const awardCol = await awards();
+    await awardCol.updateOne(
+      { ownerId: plan.ownerId, awardDate: planDate },
+      {
+        $set: {
+          ownerId: plan.ownerId,
+          awardDate: planDate,
+          score: dayScore,
+          studyStar: endScore.studyStar,
+          fullPlan: endScore.fullPlan,
+          lowCompletionPenalty: endScore.penalty,
+          updatedAt: new Date(),
+        },
+        $setOnInsert: { createdAt: new Date() },
+      },
+      { upsert: true },
+    );
+
     const personalized = await personalizeMail({
       kind: "nightly",
       firstName: profile.firstName,
@@ -342,6 +368,7 @@ async function sendNightlyDigests(now: Date): Promise<{ sent: number }> {
       mood: profile.mood,
       partnerName: profile.partnerName,
       hourBd: hour,
+      pointsEarned: dayScore,
     });
 
     const mail = nightlyDigestEmail({
@@ -351,6 +378,15 @@ async function sendNightlyDigests(now: Date): Promise<{ sent: number }> {
       streak,
       personalized,
       diaryUrl: process.env.DIARY_APP_URL,
+      lowCompletionPenalty:
+        endScore.penalty > 0
+          ? {
+              penalty: LOW_COMPLETION_PENALTY,
+              minTasks: LOW_COMPLETION_MIN_TASKS,
+              completed: done,
+            }
+          : null,
+      dayScore,
     });
 
     const result = await sendMail({ to: profile.email, ...mail });
@@ -359,6 +395,8 @@ async function sendNightlyDigests(now: Date): Promise<{ sent: number }> {
       ok: result.ok,
       skipped: result.skipped ?? false,
       error: result.error ?? null,
+      dayScore,
+      lowCompletionPenalty: endScore.penalty,
     });
     if (result.ok) sent += 1;
   }
