@@ -8,6 +8,7 @@ import { MobileNav } from "./MobileNav";
 import { NavProgress } from "./NavProgress";
 import { OfflineBanner } from "./OfflineBanner";
 import { PageTransition } from "./PageTransition";
+import { PullToRefresh } from "./PullToRefresh";
 import { Sidebar } from "./Sidebar";
 
 export function AppShell({
@@ -95,7 +96,9 @@ export function AppShell({
           tabIndex={-1}
           className="mx-auto w-full min-w-0 max-w-6xl flex-1 px-4 pb-28 pt-5 sm:px-7 sm:pt-7 lg:pb-12"
         >
-          <PageTransition>{children}</PageTransition>
+          <PullToRefresh>
+            <PageTransition>{children}</PageTransition>
+          </PullToRefresh>
         </main>
         <MobileNav />
       </div>
