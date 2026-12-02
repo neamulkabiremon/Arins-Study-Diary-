@@ -389,6 +389,9 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
       /mongodb|timed out|ECONNREFUSED|Server selection/i.test(message)
         ? " MongoDB Atlas Network Access must allow 0.0.0.0/0 for Lambda."
         : "";
+    const promptTooLong = /prompt is too long|maximum context|too many tokens/i.test(
+      message,
+    );
     log.error("api.error", {
       message,
       statusCode,
@@ -399,8 +402,9 @@ export const handler: APIGatewayProxyHandlerV2 = async (event) => {
     return json(
       statusCode,
       {
-        error:
-          statusCode === 500
+        error: promptTooLong
+          ? "This chat got too long (often from generated images). Start a New chat and try again."
+          : statusCode === 500
             ? `Server error.${mongoHint}`
             : `${message}${mongoHint}`,
       },

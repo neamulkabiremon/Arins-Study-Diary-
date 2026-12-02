@@ -23,6 +23,12 @@ export type FrogImageResult = {
   modelId: string;
 };
 
+/** Prefer JPEG — much smaller in chat history / API payloads than PNG. */
+function outputFormat(): "jpeg" | "png" {
+  const v = (process.env.BEDROCK_IMAGE_OUTPUT || "jpeg").toLowerCase();
+  return v === "png" ? "png" : "jpeg";
+}
+
 /** Minimal RGB PNG (no deps) used as a soft Control Sketch canvas. */
 function solidPngBase64(
   width: number,
@@ -85,8 +91,10 @@ export async function generateFrogImage(opts: {
   const modelId = imageModelId();
   const client = new BedrockRuntimeClient({ region: imageRegion() });
   // Soft sky-ish canvas; low strength ⇒ mostly free generation from text.
-  const seed = solidPngBase64(768, 768, [200, 225, 240]);
+  // 512 keeps Control Sketch faster and responses smaller for API Gateway.
+  const seed = solidPngBase64(512, 512, [200, 225, 240]);
   const controlStrength = Number(process.env.BEDROCK_IMAGE_CONTROL_STRENGTH || "0.22");
+  const format = outputFormat();
 
   try {
     const response = await client.send(
@@ -98,7 +106,7 @@ export async function generateFrogImage(opts: {
           prompt,
           image: seed,
           control_strength: Math.min(1, Math.max(0.05, controlStrength)),
-          output_format: "png",
+          output_format: format,
         }),
       }),
     );
@@ -111,7 +119,11 @@ export async function generateFrogImage(opts: {
     if (reason) throw new Error(`Image generation filtered: ${reason}`);
     const base64 = parsed.images?.[0];
     if (!base64?.trim()) throw new Error("Image model returned no image");
-    return { base64: base64.trim(), mimeType: "image/png", modelId };
+    return {
+      base64: base64.trim(),
+      mimeType: format === "png" ? "image/png" : "image/jpeg",
+      modelId,
+    };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     if (/AccessDenied|not authorized|ResourceNotFound|Legacy|end of its life/i.test(msg)) {

@@ -20,6 +20,22 @@ export type FrogTurn = {
   attachments?: FrogAttachment[];
 };
 
+/**
+ * Drop huge data-URL images from model context so follow-up chats
+ * don't blow Claude's token limit (a single PNG base64 ≈ 1M+ tokens).
+ */
+export function sanitizeContentForModel(content: string): string {
+  return content
+    .replace(
+      /!\[[^\]]*]\(\s*data:image\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+/=\s]+\)/gi,
+      "![Generated image](omitted from model context)",
+    )
+    .replace(
+      /data:image\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+/=\s]{500,}/gi,
+      "[image data omitted]",
+    );
+}
+
 const BASE_SYSTEM = `You are Frog AI — a ChatGPT-quality daily assistant inside Arin's Study Diary (Pip: warm, sharp, never preachy).
 
 How to write:
@@ -138,16 +154,22 @@ function turnToContent(turn: FrogTurn): AnthropicContent[] {
       });
     }
   }
-  const text = turn.content.trim();
+  const text = sanitizeContentForModel(turn.content).trim();
   if (text) parts.push({ type: "text", text });
   if (parts.length === 0) parts.push({ type: "text", text: "(empty)" });
   return parts;
 }
 
 function toAnthropicMessages(history: FrogTurn[]) {
-  return history.map((m) => ({
+  // Keep recent turns only — long threads + images still need headroom.
+  const trimmed =
+    history.length > 40 ? history.slice(history.length - 40) : history;
+  return trimmed.map((m) => ({
     role: m.role,
-    content: turnToContent(m),
+    content: turnToContent({
+      ...m,
+      content: sanitizeContentForModel(m.content),
+    }),
   }));
 }
 
