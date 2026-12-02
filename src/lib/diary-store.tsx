@@ -69,6 +69,23 @@ async function withPhotoUrl(plan: DailyPlan | null): Promise<DailyPlan | null> {
   }
 }
 
+/** Keep the already-loaded notebook image when the path did not change. */
+function reusePhotoUrl(
+  next: DailyPlan | null,
+  prev: DailyPlan | null,
+): DailyPlan | null {
+  if (!next) return null;
+  if (next.photoUrl) return next;
+  if (
+    next.photoPath &&
+    prev?.photoPath === next.photoPath &&
+    prev.photoUrl
+  ) {
+    return { ...next, photoUrl: prev.photoUrl };
+  }
+  return next;
+}
+
 /** Today mirror often lacks photoPath — reuse tomorrow's linked notebook. */
 function withFallbackPhoto(
   today: DailyPlan | null,
@@ -315,7 +332,16 @@ export function DiaryProvider({
   const [taskCelebration, setTaskCelebration] =
     useState<TaskCelebration | null>(null);
   const notebookEditLockRef = useRef(0);
+  const todayPlanRef = useRef<DailyPlan | null>(null);
+  const confirmedTomorrowRef = useRef<DailyPlan | null>(null);
   const clearTaskCelebration = useCallback(() => setTaskCelebration(null), []);
+
+  useEffect(() => {
+    todayPlanRef.current = todayPlan;
+  }, [todayPlan]);
+  useEffect(() => {
+    confirmedTomorrowRef.current = confirmedTomorrow;
+  }, [confirmedTomorrow]);
 
   // Recompute when `tick` bumps (midnight rollover while the app stays open)
   const todayDate = dhakaDateString();
@@ -601,58 +627,78 @@ export function DiaryProvider({
   const refreshLive = useCallback(async () => {
     if (demoMode || !hasApiBaseUrl() || !isLoggedIn()) return;
     try {
-      const todayRes = await apiGetTodayPlan();
-      if (todayRes.plan) setTodayPlan(todayRes.plan);
+      // Parallel fetch — iPhone PWA felt slow when these ran one-by-one.
+      const settled = await Promise.allSettled([
+        apiGetTodayPlan(),
+        apiGetTomorrowPlan(),
+        apiGetWeekProgress(),
+      ]);
+      const todayRes =
+        settled[0].status === "fulfilled" ? settled[0].value : null;
+      const tomorrowRes =
+        settled[1].status === "fulfilled" ? settled[1].value : null;
+      const weekRes =
+        settled[2].status === "fulfilled" ? settled[2].value : null;
+
+      if (!todayRes) {
+        throw new Error("Could not load today");
+      }
+
+      // Reuse cached notebook images so pull-to-refresh doesn't re-download.
+      const todayQuick = withFallbackPhoto(
+        reusePhotoUrl(todayRes.plan, todayPlanRef.current),
+        reusePhotoUrl(tomorrowRes?.plan ?? null, confirmedTomorrowRef.current),
+      );
+      const tomorrowQuick = reusePhotoUrl(
+        tomorrowRes?.plan ?? null,
+        confirmedTomorrowRef.current,
+      );
+
+      if (todayQuick) setTodayPlan(todayQuick);
       else setTodayPlan(null);
       setStreak(todayRes.streak ?? 0);
       setMoodState(todayRes.mood ?? null);
       setSyncError(null);
 
-      const settled = await Promise.allSettled([
-        apiGetTomorrowPlan(),
-        apiGetWeekProgress(),
-      ]);
-      const tomorrowRes =
-        settled[0].status === "fulfilled" ? settled[0].value : null;
-      const weekRes =
-        settled[1].status === "fulfilled" ? settled[1].value : null;
-
-      const tomorrowBare = tomorrowRes?.plan ?? null;
       if (notebookEditLockRef.current === 0) {
-        if (tomorrowBare?.confirmed) setConfirmedTomorrow(tomorrowBare);
+        if (tomorrowQuick?.confirmed) setConfirmedTomorrow(tomorrowQuick);
         else if (tomorrowRes) setConfirmedTomorrow(null);
-        if (tomorrowBare && tomorrowBare.tasks.length > 0) {
-          setDraftTasks(planTasksToDrafts(tomorrowBare));
+        if (tomorrowQuick && tomorrowQuick.tasks.length > 0) {
+          setDraftTasks(planTasksToDrafts(tomorrowQuick));
         }
+        applyHydratedPhotos(todayQuick, tomorrowQuick);
       }
+
       if (weekRes) {
         const nextWeek = weekFromApi(weekRes);
         setWeekly(nextWeek);
         writeWalletCache(nextWeek.wallet);
         setWalletReady(true);
         setStreak(todayRes.streak ?? weekRes.streak ?? 0);
-      } else {
-        void apiGetWeekProgress()
-          .then((week) => {
-            const nextWeek = weekFromApi(week);
-            setWeekly(nextWeek);
-            writeWalletCache(nextWeek.wallet);
-            setWalletReady(true);
-            setStreak((s) => todayRes.streak ?? week.streak ?? s);
-          })
-          .catch(() => undefined);
+        if (weekRes.claim) setClaims([weekRes.claim]);
       }
 
-      const tomorrow = await withPhotoUrl(tomorrowBare);
-      const today = withFallbackPhoto(
-        await withPhotoUrl(todayRes.plan),
-        tomorrow,
-      );
-      if (today) setTodayPlan(today);
-      if (notebookEditLockRef.current === 0) {
-        if (tomorrow?.confirmed) setConfirmedTomorrow(tomorrow);
+      // Photos are optional — finish pull-to-refresh without waiting on them.
+      const needsPhoto = (p: DailyPlan | null) =>
+        Boolean(p?.photoPath && !p.photoUrl);
+      if (needsPhoto(todayQuick) || needsPhoto(tomorrowQuick)) {
+        void (async () => {
+          try {
+            const tomorrow = await withPhotoUrl(tomorrowQuick);
+            const today = withFallbackPhoto(
+              await withPhotoUrl(todayQuick),
+              tomorrow,
+            );
+            if (today) setTodayPlan(today);
+            if (notebookEditLockRef.current === 0) {
+              if (tomorrow?.confirmed) setConfirmedTomorrow(tomorrow);
+              applyHydratedPhotos(today, tomorrow);
+            }
+          } catch {
+            /* keep checklist as-is */
+          }
+        })();
       }
-      applyHydratedPhotos(today, tomorrow);
     } catch (err) {
       const msg =
         err instanceof Error ? err.message : "Could not refresh diary";
