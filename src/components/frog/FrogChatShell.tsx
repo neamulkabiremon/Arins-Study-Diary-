@@ -6,6 +6,11 @@ import {
   stripPartialFrogActions,
 } from "@/components/frog/FrogMarkdown";
 import {
+  contentHasEmbeddedImage,
+  FrogImageGenerating,
+  looksLikeImageRequest,
+} from "@/components/frog/FrogImageGenerating";
+import {
   FrogItemMenuPortal,
   MoreDotsIcon,
   useFrogItemMenu,
@@ -46,7 +51,11 @@ import {
 import { isLoggedIn } from "@/lib/session";
 
 type ShellMode = "page" | "overlay";
-type LocalMessage = FrogMessageDto & { pending?: boolean };
+type LocalMessage = FrogMessageDto & {
+  pending?: boolean;
+  /** Show ChatGPT-style image canvas while Bedrock generates. */
+  generatingImage?: boolean;
+};
 type PendingFile = FrogPendingAttachment;
 
 const MODES: { id: FrogChatMode; label: string }[] = [
@@ -822,12 +831,20 @@ export function FrogChatShell({
             `[Attached ${attachments.map((a) => a.name).join(", ")}]`,
           createdAt: new Date().toISOString(),
         };
+    const expectImage =
+      looksLikeImageRequest(opts.message) ||
+      Boolean(
+        opts.attachments?.some((a) =>
+          looksLikeImageRequest(`${a.name} ${a.mimeType}`),
+        ),
+      );
     const tempAssistant: LocalMessage = {
       id: `local-assistant-${Date.now()}`,
       role: "assistant",
       content: "",
       createdAt: new Date().toISOString(),
       pending: true,
+      generatingImage: expectImage,
     };
 
     if (opts.editMessageId) {
@@ -889,11 +906,24 @@ export function FrogChatShell({
               const aIdx = next.findIndex((m) => m.id === tempAssistant.id);
               if (aIdx >= 0) {
                 const cur = next[aIdx]!;
+                const content = stripPartialFrogActions(cur.content + chunk);
                 next[aIdx] = {
                   ...cur,
-                  content: stripPartialFrogActions(cur.content + chunk),
+                  content,
                   pending: true,
+                  generatingImage:
+                    cur.generatingImage && !contentHasEmbeddedImage(content),
                 };
+              }
+              return next;
+            });
+          },
+          onImageGenerating: () => {
+            setMessages((prev) => {
+              const next = [...prev];
+              const aIdx = next.findIndex((m) => m.id === tempAssistant.id);
+              if (aIdx >= 0) {
+                next[aIdx] = { ...next[aIdx]!, generatingImage: true, pending: true };
               }
               return next;
             });
@@ -907,7 +937,9 @@ export function FrogChatShell({
             setMessages((prev) => {
               const next = [...prev];
               const aIdx = next.findIndex((m) => m.id === tempAssistant.id);
-              if (aIdx >= 0) next[aIdx] = done.message;
+              if (aIdx >= 0) {
+                next[aIdx] = { ...done.message, generatingImage: false };
+              }
               return next;
             });
             if (done.actions?.length) {
@@ -1554,12 +1586,24 @@ export function FrogChatShell({
                   ].join(" ")}
                 >
                   {m.role === "assistant" ? (
-                    m.content ? (
+                    m.content || m.generatingImage ? (
                       <>
-                        <FrogMarkdown content={m.content} />
-                        {m.pending ? (
+                        {m.content ? (
+                          <FrogMarkdown content={m.content} />
+                        ) : m.generatingImage ? (
+                          <p className="text-sm leading-relaxed text-ink-muted">
+                            Drawing that for you…
+                          </p>
+                        ) : null}
+                        {m.pending &&
+                        m.generatingImage &&
+                        !contentHasEmbeddedImage(m.content) ? (
+                          <FrogImageGenerating active />
+                        ) : null}
+                        {m.pending && !m.generatingImage ? (
                           <span className="mt-1 inline-block h-3 w-1 animate-pulse bg-lavender-mid align-middle" />
-                        ) : (
+                        ) : null}
+                        {!m.pending ? (
                           <div className="mt-2 flex flex-wrap items-center gap-2">
                             <button
                               type="button"
@@ -1588,7 +1632,7 @@ export function FrogChatShell({
                               </span>
                             ) : null}
                           </div>
-                        )}
+                        ) : null}
                       </>
                     ) : (
                       <span className="text-sm text-ink-muted">…</span>

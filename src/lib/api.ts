@@ -1341,6 +1341,8 @@ export type FrogChatHandlers = {
     model?: FrogModelUsed;
   }) => void;
   onToken?: (text: string) => void;
+  /** Fired when the server starts Bedrock image generation (SSE). */
+  onImageGenerating?: () => void;
   onDone?: (done: {
     conversationId: string;
     title: string;
@@ -1416,6 +1418,9 @@ export async function apiFrogChat(
         } else if (currentEvent === "token") {
           const text = (payload as { text?: string }).text;
           if (text) handlers.onToken?.(text);
+        } else if (currentEvent === "image") {
+          const status = (payload as { status?: string }).status;
+          if (status === "generating") handlers.onImageGenerating?.();
         } else if (currentEvent === "done") {
           handlers.onDone?.(
             payload as {

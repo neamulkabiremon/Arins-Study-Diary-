@@ -66,10 +66,6 @@ OVERRIDE_ARGS=(
   "SmtpFrom=${SMTP_FROM_EMAIL:-diary@neamulkabiremon.com}"
   "ReminderCronSecret=${REMINDER_CRON_SECRET:-}"
 )
-# SAM rejects empty ParameterValue= — only pass when set
-if [[ -n "${STABILITY_API_KEY:-}" ]]; then
-  OVERRIDE_ARGS+=("StabilityApiKey=${STABILITY_API_KEY}")
-fi
 
 echo "Deploying stack=$STACK region=$REGION ..."
 sam deploy \

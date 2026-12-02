@@ -2,8 +2,14 @@
 
 import { useState } from "react";
 import type { Components } from "react-markdown";
-import ReactMarkdown from "react-markdown";
+import ReactMarkdown, { defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
+
+/** react-markdown blocks data: URLs by default — allow Frog-generated images. */
+function frogUrlTransform(url: string) {
+  if (/^data:image\/(png|jpeg|jpg|gif|webp);base64,/i.test(url)) return url;
+  return defaultUrlTransform(url);
+}
 
 function CodeBlock({ children }: { children: string }) {
   const [copied, setCopied] = useState(false);
@@ -140,7 +146,11 @@ export function FrogMarkdown({ content }: { content: string }) {
   if (!cleaned.trim()) return null;
   return (
     <div className="frog-md max-w-none">
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm]}
+        urlTransform={frogUrlTransform}
+        components={components}
+      >
         {cleaned}
       </ReactMarkdown>
     </div>

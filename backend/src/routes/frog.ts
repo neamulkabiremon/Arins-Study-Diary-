@@ -762,9 +762,19 @@ async function persistAssistant(
   return assistantMessage;
 }
 
-async function finishReply(prepared: PreparedChat, rawAssistant: string) {
+async function finishReply(
+  prepared: PreparedChat,
+  rawAssistant: string,
+  opts?: { onImageStart?: () => void },
+) {
   const { text, actionsJson } = stripFrogActions(rawAssistant);
   let display = text || rawAssistant.trim();
+  if (
+    actionsJson &&
+    /"type"\s*:\s*"generate_image"/i.test(actionsJson)
+  ) {
+    opts?.onImageStart?.();
+  }
   const { applied: actions, imageMarkdown } = await runFrogActions(
     prepared.userId,
     actionsJson,
@@ -944,7 +954,11 @@ export async function streamFrogChatLocal(
 
     if (!full.trim()) throw new Error("Frog AI returned an empty reply");
 
-    const result = await finishReply(prepared, full);
+    const result = await finishReply(prepared, full, {
+      onImageStart: () => {
+        writeSse(res, "image", { status: "generating" });
+      },
+    });
     writeSse(res, "done", result);
     res.end();
   } catch (err) {

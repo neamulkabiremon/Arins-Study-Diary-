@@ -2,17 +2,19 @@ import {
   BedrockRuntimeClient,
   InvokeModelCommand,
 } from "@aws-sdk/client-bedrock-runtime";
+import { deflateSync } from "zlib";
 
 function imageModelId() {
+  // Active text-guided image model on this account (Ultra/Core are Legacy-locked).
   return (
     process.env.BEDROCK_IMAGE_MODEL_ID ||
-    "stability.stable-image-ultra-v1:1"
+    "us.stability.stable-image-control-sketch-v1:0"
   );
 }
 
-/** Ultra/Core are Oregon-only on this account — Lambda stays in us-east-1. */
 function imageRegion() {
-  return process.env.BEDROCK_IMAGE_REGION || "us-west-2";
+  // Cross-region profile works from the Lambda home region.
+  return process.env.BEDROCK_IMAGE_REGION || process.env.AWS_REGION || "us-east-1";
 }
 
 export type FrogImageResult = {
@@ -21,93 +23,57 @@ export type FrogImageResult = {
   modelId: string;
 };
 
-async function generateViaBedrock(opts: {
-  prompt: string;
-  aspectRatio?: string;
-}): Promise<FrogImageResult> {
-  const modelId = imageModelId();
-  const client = new BedrockRuntimeClient({ region: imageRegion() });
-  const response = await client.send(
-    new InvokeModelCommand({
-      modelId,
-      contentType: "application/json",
-      accept: "application/json",
-      body: JSON.stringify({
-        prompt: opts.prompt,
-        mode: "text-to-image",
-        aspect_ratio: opts.aspectRatio || "1:1",
-        output_format: "png",
-      }),
-    }),
-  );
-  const raw = new TextDecoder().decode(response.body);
-  const parsed = JSON.parse(raw) as {
-    images?: string[];
-    finish_reasons?: Array<string | null>;
-  };
-  const reason = parsed.finish_reasons?.[0];
-  if (reason) throw new Error(`Image generation filtered: ${reason}`);
-  const base64 = parsed.images?.[0];
-  if (!base64?.trim()) throw new Error("Image model returned no image");
-  return { base64: base64.trim(), mimeType: "image/png", modelId };
-}
-
-/**
- * Direct Stability platform API — works when Bedrock marks Ultra/Core as Legacy
- * for accounts that haven't used them recently.
- * Set STABILITY_API_KEY from https://platform.stability.ai/account/keys
- */
-async function generateViaStabilityApi(opts: {
-  prompt: string;
-  aspectRatio?: string;
-}): Promise<FrogImageResult> {
-  const key = (process.env.STABILITY_API_KEY || "").trim();
-  if (!key) {
-    throw new Error("STABILITY_API_KEY is not set");
+/** Minimal RGB PNG (no deps) used as a soft Control Sketch canvas. */
+function solidPngBase64(
+  width: number,
+  height: number,
+  rgb: [number, number, number] = [210, 230, 245],
+): string {
+  const [r, g, b] = rgb;
+  const row = Buffer.alloc(1 + width * 3);
+  for (let x = 0; x < width; x++) {
+    const i = 1 + x * 3;
+    row[i] = r;
+    row[i + 1] = g;
+    row[i + 2] = b;
   }
+  const raw = Buffer.concat(Array.from({ length: height }, () => Buffer.from(row)));
+  const compressed = deflateSync(raw);
 
-  const form = new FormData();
-  form.set("prompt", opts.prompt);
-  form.set("output_format", "png");
-  form.set("aspect_ratio", opts.aspectRatio || "1:1");
-
-  // Prefer Ultra; fall back to core endpoint if ultra 404s
-  const endpoints = [
-    "https://api.stability.ai/v2beta/stable-image/generate/ultra",
-    "https://api.stability.ai/v2beta/stable-image/generate/core",
-  ];
-
-  let lastErr = "Stability API failed";
-  for (const url of endpoints) {
-    const res = await fetch(url, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${key}`,
-        Accept: "image/*",
-      },
-      body: form,
-    });
-    if (!res.ok) {
-      const text = await res.text().catch(() => "");
-      lastErr = `Stability API ${res.status}: ${text.slice(0, 240) || res.statusText}`;
-      if (res.status === 404 || res.status === 402) continue;
-      throw new Error(lastErr);
+  function chunk(type: string, data: Buffer) {
+    const typeBuf = Buffer.from(type, "ascii");
+    const len = Buffer.alloc(4);
+    len.writeUInt32BE(data.length, 0);
+    const crcBuf = Buffer.concat([typeBuf, data]);
+    // CRC32
+    let c = ~0;
+    for (let i = 0; i < crcBuf.length; i++) {
+      c ^= crcBuf[i]!;
+      for (let k = 0; k < 8; k++) c = c & 1 ? (0xedb88320 ^ (c >>> 1)) : c >>> 1;
     }
-    const buf = Buffer.from(await res.arrayBuffer());
-    if (!buf.length) throw new Error("Stability API returned empty image");
-    return {
-      base64: buf.toString("base64"),
-      mimeType: "image/png",
-      modelId: url.includes("/ultra")
-        ? "stability-api:ultra"
-        : "stability-api:core",
-    };
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE((~c) >>> 0, 0);
+    return Buffer.concat([len, typeBuf, data, crc]);
   }
-  throw new Error(lastErr);
+
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8; // bit depth
+  ihdr[9] = 2; // color type RGB
+  const png = Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", ihdr),
+    chunk("IDAT", compressed),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+  return png.toString("base64");
 }
 
 /**
- * Text-to-image: try Bedrock (us-west-2), then Stability API key fallback.
+ * Text → image via Bedrock Stability Control Sketch (ACTIVE on this account).
+ * Uses a soft blank canvas + low control strength so the prompt drives the result.
+ * No external API keys.
  */
 export async function generateFrogImage(opts: {
   prompt: string;
@@ -116,35 +82,43 @@ export async function generateFrogImage(opts: {
   const prompt = opts.prompt.trim().slice(0, 4000);
   if (!prompt) throw new Error("Image prompt is empty");
 
-  let bedrockErr: unknown;
+  const modelId = imageModelId();
+  const client = new BedrockRuntimeClient({ region: imageRegion() });
+  // Soft sky-ish canvas; low strength ⇒ mostly free generation from text.
+  const seed = solidPngBase64(768, 768, [200, 225, 240]);
+  const controlStrength = Number(process.env.BEDROCK_IMAGE_CONTROL_STRENGTH || "0.22");
+
   try {
-    return await generateViaBedrock({
-      prompt,
-      aspectRatio: opts.aspectRatio,
-    });
-  } catch (err) {
-    bedrockErr = err;
-  }
-
-  if ((process.env.STABILITY_API_KEY || "").trim()) {
-    try {
-      return await generateViaStabilityApi({
-        prompt,
-        aspectRatio: opts.aspectRatio,
-      });
-    } catch (err) {
-      const a = bedrockErr instanceof Error ? bedrockErr.message : String(bedrockErr);
-      const b = err instanceof Error ? err.message : String(err);
-      throw new Error(`Bedrock: ${a} | Stability API: ${b}`);
-    }
-  }
-
-  const msg =
-    bedrockErr instanceof Error ? bedrockErr.message : String(bedrockErr);
-  if (/AccessDenied|not authorized|ResourceNotFound|Legacy|end of its life/i.test(msg)) {
-    throw new Error(
-      "Bedrock image models (Ultra/Core) are Legacy-locked on this account. Add STABILITY_API_KEY from https://platform.stability.ai/account/keys (or ask AWS for an Active text-to-image model), then redeploy.",
+    const response = await client.send(
+      new InvokeModelCommand({
+        modelId,
+        contentType: "application/json",
+        accept: "application/json",
+        body: JSON.stringify({
+          prompt,
+          image: seed,
+          control_strength: Math.min(1, Math.max(0.05, controlStrength)),
+          output_format: "png",
+        }),
+      }),
     );
+    const raw = new TextDecoder().decode(response.body);
+    const parsed = JSON.parse(raw) as {
+      images?: string[];
+      finish_reasons?: Array<string | null>;
+    };
+    const reason = parsed.finish_reasons?.[0];
+    if (reason) throw new Error(`Image generation filtered: ${reason}`);
+    const base64 = parsed.images?.[0];
+    if (!base64?.trim()) throw new Error("Image model returned no image");
+    return { base64: base64.trim(), mimeType: "image/png", modelId };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (/AccessDenied|not authorized|ResourceNotFound|Legacy|end of its life/i.test(msg)) {
+      throw new Error(
+        "Bedrock image model unavailable. Enable Stability AI “Stable Image Control Sketch” in Bedrock Model access (us-east-1), then retry.",
+      );
+    }
+    throw err instanceof Error ? err : new Error(msg);
   }
-  throw bedrockErr instanceof Error ? bedrockErr : new Error(msg);
 }
