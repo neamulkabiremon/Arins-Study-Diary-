@@ -47,6 +47,30 @@ cd "$BACKEND"
 npm install
 npm run build
 
+OVERRIDE_ARGS=(
+  "MongoDbUri=${MONGODB_URI}"
+  "MongoDbName=${DB_NAME}"
+  "AppJwtSecret=${APP_JWT_SECRET}"
+  "ArinEmail=${ARIN_EMAIL}"
+  "ArinPassword=${ARIN_PASSWORD}"
+  "EmonEmail=${EMON_EMAIL}"
+  "EmonPassword=${EMON_PASSWORD}"
+  "BedrockModelId=${MODEL}"
+  "BedrockMailModelId=${MAIL_MODEL}"
+  "MailAi=${MAIL_AI_FLAG}"
+  "AllowedOrigin=${ORIGIN}"
+  "SmtpHost=${SMTP_HOST:-}"
+  "SmtpPort=${SMTP_PORT:-587}"
+  "SmtpUser=${SMTP_USER:-}"
+  "SmtpPass=${SMTP_PASS:-}"
+  "SmtpFrom=${SMTP_FROM_EMAIL:-diary@neamulkabiremon.com}"
+  "ReminderCronSecret=${REMINDER_CRON_SECRET:-}"
+)
+# SAM rejects empty ParameterValue= — only pass when set
+if [[ -n "${STABILITY_API_KEY:-}" ]]; then
+  OVERRIDE_ARGS+=("StabilityApiKey=${STABILITY_API_KEY}")
+fi
+
 echo "Deploying stack=$STACK region=$REGION ..."
 sam deploy \
   --template-file template.yaml \
@@ -56,25 +80,7 @@ sam deploy \
   --resolve-s3 \
   --no-confirm-changeset \
   --no-fail-on-empty-changeset \
-  --parameter-overrides \
-    "MongoDbUri=${MONGODB_URI}" \
-    "MongoDbName=${DB_NAME}" \
-    "AppJwtSecret=${APP_JWT_SECRET}" \
-    "ArinEmail=${ARIN_EMAIL}" \
-    "ArinPassword=${ARIN_PASSWORD}" \
-    "EmonEmail=${EMON_EMAIL}" \
-    "EmonPassword=${EMON_PASSWORD}" \
-    "BedrockModelId=${MODEL}" \
-    "BedrockMailModelId=${MAIL_MODEL}" \
-    "MailAi=${MAIL_AI_FLAG}" \
-    "AllowedOrigin=${ORIGIN}" \
-    "SmtpHost=${SMTP_HOST:-}" \
-    "SmtpPort=${SMTP_PORT:-587}" \
-    "SmtpUser=${SMTP_USER:-}" \
-    "SmtpPass=${SMTP_PASS:-}" \
-    "SmtpFrom=${SMTP_FROM_EMAIL:-diary@neamulkabiremon.com}" \
-    "ReminderCronSecret=${REMINDER_CRON_SECRET:-}" \
-    "StabilityApiKey=${STABILITY_API_KEY:-}"
+  --parameter-overrides "${OVERRIDE_ARGS[@]}"
 
 echo ""
 echo "API URL:"
