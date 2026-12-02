@@ -295,6 +295,7 @@ export function TodayView() {
       <TaskCelebrateToast
         celebration={taskCelebration}
         onDismiss={clearTaskCelebration}
+        firstName={firstName}
       />
     </div>
   );

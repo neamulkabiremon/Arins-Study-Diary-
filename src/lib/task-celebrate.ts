@@ -73,15 +73,20 @@ export function celebrateHeadline(c: TaskCelebration): string {
 export function celebrateSubline(c: TaskCelebration): string {
   const short = shortTitle(c.taskTitle);
   if (c.milestone === "complete") {
-    return "Every box. Soft flex unlocked. Rest a little — you earned it.";
+    return "Every box checked. Soft flex unlocked — rest a little, you earned it.";
   }
   if (c.milestone === "frog") {
-    return "Hardest thing first. The rest of the day just got lighter.";
+    return `${short} done first. The rest of today just got lighter.`;
   }
   if (c.milestone === "halfway") {
-    return `${short} done. Keep the streak of courage going.`;
+    return `${short} ✓ — keep the streak of courage going.`;
   }
-  return `${short} ✓ · keep going, you're special today`;
+  const vibe = vibeOf(c.taskTitle);
+  if (vibe === "french") return `${short} ✓ — Frog whispered oui for you.`;
+  if (vibe === "gym") return `${short} ✓ — your body will thank you tonight.`;
+  if (vibe === "bio") return `${short} ✓ — one chapter closer to the grade you want.`;
+  if (vibe === "math") return `${short} ✓ — tiny win, real confidence.`;
+  return `${short} ✓ — you're showing up for yourself today.`;
 }
 
 export function formatScoreDelta(delta: number): string {
