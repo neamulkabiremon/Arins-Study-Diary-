@@ -1,7 +1,7 @@
 /**
- * Duolingo-style copy via Bedrock — strategy taken from real Duo Bangla emails:
- * needy / time-check / soft-ask / question / self-aware / playful-watch / come-back.
- * Goal: help the person start & finish today's tasks and feel good (not shamed).
+ * Duolingo-style Study Diary mail — soft needy Frog voice Arin & Emon love.
+ * Strategies remix Duo energy (miss-you, পাখি wake, clock check) into OUR words.
+ * Goal: help them start & finish today's tasks and feel cared for (never shamed).
  */
 import {
   BedrockRuntimeClient,
@@ -32,6 +32,8 @@ type PersonalizeInput = {
   firstName: string;
   role: "arin" | "emon";
   taskTitle?: string | null;
+  /** Tags from the plan task (Gym, Medical, Work, …) */
+  taskTags?: string[] | null;
   isFrog?: boolean;
   mood?: string | null;
   done?: number;
@@ -45,11 +47,29 @@ type PersonalizeInput = {
   /** Force a Duo strategy; otherwise rotate by date+kind */
   strategy?: DuoStrategy;
   planDate?: string;
+  /** Partner first name for soft couple warmth (Arin ↔ Emon) */
+  partnerName?: string | null;
+  /** Hour in Asia/Dhaka (0–23) for morning/afternoon/night tone */
+  hourBd?: number | null;
 };
+
+/** What kind of block this is — drives gym vs Biology vs French copy. */
+export type TaskVibe =
+  | "gym"
+  | "biology"
+  | "chemistry"
+  | "physics"
+  | "math"
+  | "language"
+  | "french"
+  | "work"
+  | "reading"
+  | "personal"
+  | "frog"
+  | "general";
 
 /**
  * Duo tones we remix into OUR subjects (never paste Duo lines).
- * Duo refs → Study Diary / Frog originals live in subjectFor().
  */
 export type DuoStrategy =
   | "needy"
@@ -58,7 +78,9 @@ export type DuoStrategy =
   | "question"
   | "self_aware"
   | "playful_watch"
-  | "come_back";
+  | "come_back"
+  | "miss_you"
+  | "pakhi_wake";
 
 const STRATEGIES: DuoStrategy[] = [
   "needy",
@@ -68,7 +90,210 @@ const STRATEGIES: DuoStrategy[] = [
   "self_aware",
   "playful_watch",
   "come_back",
+  "miss_you",
+  "pakhi_wake",
 ];
+
+/** Soft Bangla sign-offs — rotate so every mail isn't the same heart line. */
+const BANGLA_LINES = [
+  "দয়া করে আমার হার্টটাকে সহি সালামতে রাখুন 💜",
+  "Frog তোমাকে অনেক মিস করে 🐸💕",
+  "একটু দেখা দিলেই হার্ট শান্ত 🐸",
+  "তুমি এলে ব্যাঙটাও হাসে 🐸✨",
+  "স্ট্রিক আর হার্ট — দুটোই তোমার কাছে 🙏",
+  "পাখি, একটু উঠে Frog-এর দিকে তাকাও 🐦🐸",
+  "ছোট্ট এক ব্লক = বড় ভালোবাসা 💜",
+];
+
+function pickBanglaLine(seed: string): string {
+  let h = 0;
+  for (let i = 0; i < seed.length; i++) h = (h * 33 + seed.charCodeAt(i)) >>> 0;
+  return BANGLA_LINES[h % BANGLA_LINES.length]!;
+}
+
+function shortTaskHint(title: string | null | undefined): string | null {
+  if (!title?.trim()) return null;
+  const cleaned = title
+    .replace(/\d{1,2}:\d{2}\s*[–\-—]\s*\d{1,2}:\d{2}/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!cleaned) return title.trim().slice(0, 28);
+  return cleaned.length > 28 ? `${cleaned.slice(0, 26)}…` : cleaned;
+}
+
+/** Infer block vibe from title + tags so gym ≠ Biology ≠ office mail. */
+export function detectTaskVibe(
+  title?: string | null,
+  tags?: string[] | null,
+  isFrog?: boolean,
+): TaskVibe {
+  const t = `${title || ""} ${(tags || []).join(" ")}`.toLowerCase();
+  if (
+    /\bgym\b|\bworkout\b|\bfitness\b|\bexercise\b|ওয়ার্কআউট|জিম|ব্যায়াম/.test(t) ||
+    (tags || []).some((x) => /^gym$/i.test(x))
+  ) {
+    return "gym";
+  }
+  if (/\bfrench\b|ফরাসি|français/.test(t)) return "french";
+  if (
+    /\blanguage\b|\benglish\b|\bbangla\b|বাংলা|ইংরেজি|কথোপকথন|conversation/.test(
+      t,
+    ) ||
+    (tags || []).some((x) => /^language$/i.test(x))
+  ) {
+    return "language";
+  }
+  if (/\bbio\b|biology|জীববিজ্ঞান|medical/.test(t) || (tags || []).some((x) => /^medical$/i.test(x)))
+    return "biology";
+  if (/\bchem\b|chemistry|রসায়ন/.test(t)) return "chemistry";
+  if (/\bphysics\b|পদার্থ/.test(t) || (tags || []).some((x) => /^engineering$/i.test(x) && /phys/i.test(t)))
+    return "physics";
+  if (/\bmath\b|maths|গণিত|calculus|algebra/.test(t) || (tags || []).some((x) => /^engineering$/i.test(x) && /math/i.test(t)))
+    return "math";
+  if (
+    /\bwork\b|\boffice\b|\bmeeting\b|\bai\b|\bcoding\b|\bcode\b|অফিস|কাজ/.test(t) ||
+    (tags || []).some((x) => /^work$/i.test(x))
+  ) {
+    return "work";
+  }
+  if (/\bread\b|reading|বই|novel|পড়/.test(t) || (tags || []).some((x) => /^reading$/i.test(x)))
+    return "reading";
+  if ((tags || []).some((x) => /^personal$/i.test(x)) || /\berrand\b|personal|নিজস্ব/.test(t))
+    return "personal";
+  if (isFrog) return "frog";
+  return "general";
+}
+
+type VibeCopy = {
+  subjectBn: (n: string, hint: string) => string;
+  subjectEn: (n: string, hint: string) => string;
+  hookBn: (n: string, hint: string) => string;
+  hookEn: (n: string, hint: string) => string;
+  ctaBn: string;
+  ctaEn: string;
+  aiBrief: string;
+};
+
+const VIBE_COPY: Record<TaskVibe, VibeCopy> = {
+  gym: {
+    subjectBn: (n, h) => `${n}, জিম ডাকছে — ${h || "workout"} 💪🐸`,
+    subjectEn: (n, h) => `${n}, gym in 15 — ${h || "let's move"} 💪🐸`,
+    hookBn: (n) =>
+      `${n}, শরীরটা আজ তোমার জন্য গর্ব করবে। Frogও পাশে — এক সেট দিয়ে শুরু।`,
+    hookEn: (n) =>
+      `${n}, your future self already high-fived you. Frog's spotting — first set, then flow.`,
+    ctaBn: "জামা পারো, বোতল নাও, হালকা ওয়ার্ম-আপ — তুমি পারবে 💜",
+    ctaEn: "Shoes on, bottle filled, soft warm-up — you got this 💜",
+    aiBrief:
+      "GYM/workout block: hype + care, body pride, energy, never guilt. Sound like a loving coach + Frog. Mention the real workout title.",
+  },
+  biology: {
+    subjectBn: (n, h) => `${n}, বায়ো ডাকছে — ${h || "Biology"} 🧬🐸`,
+    subjectEn: (n, h) => `${n}, bio time — ${h || "Biology"} 🧬🐸`,
+    hookBn: () =>
+      "কোষগুলো বাড়ে — তোমার আত্মবিশ্বাসও বাড়বে যদি এখন এক অধ্যায় ছুঁয়ে ফেলো।",
+    hookEn: () =>
+      "Cells multiply — so can your confidence. One weak chapter now changes the whole paper.",
+    ctaBn: "দুর্বল টপিকটা খোলো — প্রথম পাঁচ মিনিটই জাদু ✨",
+    ctaEn: "Open the weak topic — first five minutes is the magic ✨",
+    aiBrief:
+      "BIOLOGY/Medical study: curious, life-science wonder, exam confidence, tender push. Name the real chapter/block.",
+  },
+  chemistry: {
+    subjectBn: (n, h) => `${n}, কেমিস্ট্রি গরম — ${h || "Chem"} ⚗️`,
+    subjectEn: (n, h) => `${n}, chem heat in 15 · ${h || "Chem"} ⚗️`,
+    hookBn: () => "রিঅ্যাকশনে হিট লাগে — মার্কসেও। তুমিই ক্যাটালিস্ট আজ।",
+    hookEn: () => "Reactions need heat. So do scores. You're the catalyst today.",
+    ctaBn: "নোট ফ্ল্যাশ → কঠিন অংশ আগে — Frog বিশ্বাস করে 🐸",
+    ctaEn: "Flash notes → hard bit first — Frog believes in you 🐸",
+    aiBrief: "CHEMISTRY: catalyst metaphor, sharp but warm; name the real chem block.",
+  },
+  physics: {
+    subjectBn: (n, h) => `${n}, পদার্থের পাল্লা — ${h || "Physics"} ⚡`,
+    subjectEn: (n, h) => `${n}, physics check-in · ${h || "Physics"} ⚡`,
+    hookBn: () => "ইনার্শিয়া সোফা চায়। তুমি মার্কস চাও। কে জিতবে বলো?",
+    hookEn: () => "Inertia wants the couch. You want the marks. Guess who wins.",
+    ctaBn: "একটা ফর্মুলা, একটা ডায়াগ্রাম — তারপর উড়বে 🚀",
+    ctaEn: "One formula, one diagram — then you're flying 🚀",
+    aiBrief: "PHYSICS: inertia vs ambition, clever, loving; name the real physics block.",
+  },
+  math: {
+    subjectBn: (n, h) => `${n}, সংখ্যা ডাকছে — ${h || "Math"} 🔢🐸`,
+    subjectEn: (n, h) => `${n}, numbers calling · ${h || "Math"} 🔢`,
+    hookBn: () => "সমীকরণ নিজে সমাধান হয় না — তুমি হলে হয়। Frog পাশে।",
+    hookEn: () => "Equations don't solve themselves — but you kind of do. Frog's here.",
+    ctaBn: "প্রথম প্রশ্নটা খোলো — ছোট জয় → বড় স্ট্রিক 💜",
+    ctaEn: "Open the first problem — tiny win → big streak 💜",
+    aiBrief: "MATH: confidence + tiny first problem; name the real math block.",
+  },
+  language: {
+    subjectBn: (n, h) => `${n}, ভাষার জাদু — ${h || "Language"} ✨`,
+    subjectEn: (n, h) => `${n}, language glow · ${h || "practice"} ✨`,
+    hookBn: () => "ছোট ব্লক, বড় রিটার্ন — আজকের সহজ জয় এটাই।",
+    hookEn: () => "Short block, high payoff — this is today's easy win.",
+    ctaBn: "একবার জোরে পড়ো, এক অনুচ্ছেদ লেখো — শেষ 🐸",
+    ctaEn: "Read aloud once, write one paragraph — done feels good 🐸",
+    aiBrief: "LANGUAGE practice: light, joyful, low friction; name the real language block.",
+  },
+  french: {
+    subjectBn: (n, h) => `${n}, bonjour পাখি — ${h || "French"} 🇫🇷🐸`,
+    subjectEn: (n, h) => `${n}, bonjour bird — ${h || "French"} 🇫🇷🐸`,
+    hookBn: () => "একটু ফরাসি = মনের জানালা খুলে যায়। Frogও ‘oui’ বলছে।",
+    hookEn: () => "A little French opens the window. Frog's whispering oui.",
+    ctaBn: "এক ডায়ালগ / পাঁচ শব্দ — প্রেমের মতো অনুশীলন 💜",
+    ctaEn: "One dialogue / five words — practice like a love note 💜",
+    aiBrief: "FRENCH: playful bonjour/oui energy, romantic soft study; name the real French block.",
+  },
+  work: {
+    subjectBn: (n, h) => `${n}, অফিস মোড — ${h || "Work"} 💼🐸`,
+    subjectEn: (n, h) => `${n}, work mode — ${h || "focus block"} 💼`,
+    hookBn: () => "একটা পরিষ্কার ব্লক = কম স্ট্রেস, বেশি গর্ব। তুমি রেডি।",
+    hookEn: () => "One clean block = less stress, more pride. You're ready.",
+    ctaBn: "ট্যাব কমাও, টাইমার চালাও — প্রথম ১৫ মিনিট 🔥",
+    ctaEn: "Fewer tabs, timer on — own the first 15 🔥",
+    aiBrief: "WORK/office: calm competence, focus, respect their grind; name the real work title.",
+  },
+  reading: {
+    subjectBn: (n, h) => `${n}, বই ডাকছে — ${h || "Reading"} 📖`,
+    subjectEn: (n, h) => `${n}, pages miss you — ${h || "Reading"} 📖`,
+    hookBn: () => "এক পৃষ্ঠাও যথেষ্ট — মন শান্ত, Frog খুশি।",
+    hookEn: () => "Even one page counts — calm mind, happy Frog.",
+    ctaBn: "কুশন, আলো, প্রথম অনুচ্ছেদ — এসো 💜",
+    ctaEn: "Lamp on, first paragraph — come sit 💜",
+    aiBrief: "READING: cozy, restorative, loved; name the book/reading block.",
+  },
+  personal: {
+    subjectBn: (n, h) => `${n}, নিজের যত্ন — ${h || "Personal"} 💜`,
+    subjectEn: (n, h) => `${n}, soft errand love — ${h || "Personal"} 💜`,
+    hookBn: () => "ছোট কাজগুলোও ভালোবাসা। শেষ করলে কাঁধ হালকা।",
+    hookEn: () => "Little life tasks are love too. Finish one — shoulders drop.",
+    ctaBn: "একটা টিক দিলেই ব্যাঙটা নাচে 🐸",
+    ctaEn: "One tick and the frog dances 🐸",
+    aiBrief: "PERSONAL/errand: gentle life-admin care; name the real task.",
+  },
+  frog: {
+    subjectBn: (n, h) => `${n}, আজকের Frog — ${h || "hardest block"} 🐸💕`,
+    subjectEn: (n, h) => `${n}, today's Frog — ${h || "the hard one"} 🐸💕`,
+    hookBn: () => "সবচেয়ে কঠিনটা আগে — তারপর পুরো দিন হালকা লাগবে। আমি তোমার সাথে।",
+    hookEn: () => "Hardest first — then the whole day feels lighter. I'm with you.",
+    ctaBn: "প্রথম পাঁচ মিনিট — Frog-এর হার্ট সুরক্ষিত রাখো 🙏",
+    ctaEn: "First five minutes — keep Frog's heart safe 🙏",
+    aiBrief: "FROG (hardest task): extra love + courage; name the real Frog title.",
+  },
+  general: {
+    subjectBn: (n, h) => `${n}, তোমার ব্লক কাছে — ${h || "আজকের পেজ"} 🐸`,
+    subjectEn: (n, h) => `${n}, your block is close — ${h || "Today"} 🐸`,
+    hookBn: () => "নরম করে মনে করাচ্ছি — তুমি স্পেশাল, এই ব্লকটাও।",
+    hookEn: () => "Soft nudge — you're special, and so is this block.",
+    ctaBn: "আজকের পেজ খোলো — প্রথম পাঁচ মিনিটই যথেষ্ট।",
+    ctaEn: "Open Today — first five minutes is enough.",
+    aiBrief: "GENERAL block: warm Duo Frog energy; name the real task title.",
+  },
+};
+
+function vibeBrief(vibe: TaskVibe): string {
+  return VIBE_COPY[vibe].aiBrief;
+}
 
 /** Original subject bank — Duo energy, Frog voice, Study Diary words. */
 function subjectFor(
@@ -76,20 +301,71 @@ function subjectFor(
   firstName: string,
   role: "arin" | "emon",
   kind: MailKind,
+  extras?: {
+    frogHint?: string | null;
+    partnerName?: string | null;
+    hourBd?: number | null;
+  },
 ): string {
   const n = firstName;
   const arin = role === "arin";
+  const frog = extras?.frogHint;
+  const partner = extras?.partnerName;
+  const hour = extras?.hourBd;
+
+  if (kind === "congrats") {
+    return arin
+      ? `${n}, আজ পুরো লিস্ট শেষ! ✨🐸`
+      : `${n}, full clear today ✨🐸`;
+  }
+  if (kind === "nightly") {
+    if (arin) {
+      return strategy === "miss_you" || strategy === "needy"
+        ? `${n}, Frog তোমাকে অনেক মিস করে… 🐸`
+        : `${n}, আজকের লিস্ট কেমন গেল?`;
+    }
+    return strategy === "miss_you" || strategy === "needy"
+      ? `${n}, Frog missed you today… 🐸`
+      : `${n}, how did today go? 🐸`;
+  }
+
+  // Morning pakhi energy when hour is early
+  if (
+    strategy === "pakhi_wake" ||
+    (hour != null && hour < 10 && (strategy === "time_check" || strategy === "needy"))
+  ) {
+    if (arin) {
+      const morning = [
+        `${n}, ঘুম ভেঙেছে পাখি… Frog ডাকছে 🐦🐸`,
+        `পাখি উঠো — ${frog ? `${frog} অপেক্ষায়` : "Frog জেগে আছে"} 🐸`,
+        `${n}, সকালের পাখি + Frog = শুরু? 🐦`,
+        `ঘুম ভাঙুক নরম করে, ${n} — এক ব্লক 💜`,
+      ];
+      return morning[Math.floor(Math.random() * morning.length)]!;
+    }
+    const morningEn = [
+      `${n}, sleep broke — bird + Frog calling 🐦🐸`,
+      `Rise, bird — ${frog ? frog : "Frog"} is waiting 🐸`,
+      `${n}, soft morning nudge for your Frog`,
+    ];
+    return morningEn[Math.floor(Math.random() * morningEn.length)]!;
+  }
+
   if (arin) {
     const bank: Record<DuoStrategy, string[]> = {
       needy: [
         `${n}, ব্যাঙের অনুরোধেও কাজ হচ্ছে না 🐸🙏`,
         `কতবার বলব, ${n}? Frog অপেক্ষায়…`,
         `${n}, একটু শুনবে? হার্টটা কাঁপছে 💜`,
+        frog
+          ? `${n}, ${frog} নিয়ে Frog অস্থির 🐸`
+          : `${n}, Frog-এর অনুরোধ শুনবে?`,
       ],
       time_check: [
         `⏰ ${n}, এখন কয়টা — Frog-এর সময়!`,
         `⏰ ${n}, ঘড়ি দেখেছ? ব্লক কাছাকাছি`,
         `${n}, টাইমার বাজছে 🐸⏳`,
+        frog ? `⏰ ${n}, শীঘ্রই: ${frog}` : `⏰ ${n}, ব্লক কাছে`,
       ],
       soft_ask: [
         `${n}, চাপ দিতে চাই না, তবে Frog…`,
@@ -100,6 +376,7 @@ function subjectFor(
         `${n}, এই ব্লকটা এখন করলে কেমন হয়?`,
         `আজকের Frog একটু করলে কেমন, ${n}?`,
         `${n}, প্রথম পাঁচ মিনিট — শুরু করবে?`,
+        frog ? `${n}, ${frog} এখন করলে কেমন?` : `${n}, একটু শুরু করবে?`,
       ],
       self_aware: [
         `আমি কি বেশি জোরাজুরি করছি, ${n}? 🫠`,
@@ -116,14 +393,24 @@ function subjectFor(
         `বিদায় নয় — শুধু ফিরে এসো, ${n}`,
         `আমি থামছি!!! …না, একবার আসো ${n} 🐸`,
       ],
+      miss_you: [
+        `Frog তোমাকে অনেক মিস করে, ${n} 🐸💕`,
+        `${n}, মিস ইউ… প্ল্যানটাও মিস করছে`,
+        partner
+          ? `${n}, ${partner}-ও চায় তুমি আজ জিতো — Frogও 🐸`
+          : `${n}, Frog-এর মন খারাপ… একটু এসো`,
+        `${n}, তোমাকে না দেখলে ব্যাঙটা কাঁদে 🐸`,
+      ],
+      pakhi_wake: [
+        `${n}, ঘুম ভেঙেছে পাখি 🐦`,
+        `পাখি, উঠো উঠো — Frog ডাকছে 🐸`,
+        `${n}, পাখির ডাক + নরম রিমাইন্ডার 💜`,
+        frog
+          ? `পাখি জেগেছ? ${frog} অপেক্ষায় 🐦`
+          : `ঘুম ভাঙুক, পাখি — আজকের পেজ খোলো`,
+      ],
     };
     const list = bank[strategy];
-    if (kind === "congrats") return `${n}, আজ পুরো লিস্ট শেষ! ✨🐸`;
-    if (kind === "nightly") {
-      return strategy === "needy"
-        ? `${n}, রাতের Frog এখনও জাগছে 🐸`
-        : `${n}, আজকের লিস্ট কেমন গেল?`;
-    }
     return list[Math.floor(Math.random() * list.length)]!;
   }
 
@@ -132,11 +419,13 @@ function subjectFor(
       `${n}, Frog asked a thousand times 🐸`,
       `${n}, still waiting on you…`,
       `Please keep Frog's heart safe, ${n}`,
+      frog ? `${n}, Frog's restless about ${frog}` : `${n}, one soft ask from Frog`,
     ],
     time_check: [
       `⏰ ${n}, what time is it — Frog o'clock`,
       `⏰ ${n}, your block is close`,
       `${n}, timer's humming 🐸`,
+      frog ? `⏰ Soon: ${frog}` : `⏰ ${n}, block incoming`,
     ],
     soft_ask: [
       `${n}, don't mean to push, but Frog…`,
@@ -147,6 +436,7 @@ function subjectFor(
       `${n}, start this block now?`,
       `${n}, Frog first — you in?`,
       `First five minutes, ${n}?`,
+      frog ? `${n}, try ${frog} now?` : `${n}, one block?`,
     ],
     self_aware: [
       `Am I nagging too much, ${n}? 🫠`,
@@ -163,9 +453,21 @@ function subjectFor(
       `Not goodbye — just come back, ${n}`,
       `I'm stopping!!! …or one more try, ${n}`,
     ],
+    miss_you: [
+      `Frog misses you a lot, ${n} 🐸💕`,
+      `${n}, miss you… the plan does too`,
+      partner
+        ? `${n}, ${partner} wants you to win today — Frog too 🐸`
+        : `${n}, Frog's a little sad… pop in?`,
+      `${n}, without you the frog sulks 🐸`,
+    ],
+    pakhi_wake: [
+      `${n}, sleep broke — hey bird 🐦`,
+      `Wake up bird — Frog is calling 🐸`,
+      `${n}, soft bird alarm for your streak 💜`,
+      frog ? `Bird up? ${frog} is waiting 🐦` : `Bird, open Today for Frog`,
+    ],
   };
-  if (kind === "congrats") return `${n}, full clear today ✨🐸`;
-  if (kind === "nightly") return `${n}, how did today go? 🐸`;
   return en[strategy][Math.floor(Math.random() * en[strategy].length)]!;
 }
 
@@ -187,7 +489,20 @@ export function pickStrategy(
   planDate: string | undefined,
   kind: MailKind,
   firstName: string,
+  hourBd?: number | null,
 ): DuoStrategy {
+  // Morning → bias pakhi / miss_you energy Arin & Emon love
+  if (hourBd != null && hourBd < 10 && (kind === "reminder" || kind === "midday")) {
+    return hourBd % 2 === 0 ? "pakhi_wake" : "miss_you";
+  }
+  if (kind === "midday") return "question";
+  if (kind === "nightly") {
+    const night: DuoStrategy[] = ["miss_you", "question", "needy", "come_back"];
+    const seed = `${planDate || "day"}:night:${firstName}`;
+    let h = 0;
+    for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0;
+    return night[h % night.length]!;
+  }
   const seed = `${planDate || "day"}:${kind}:${firstName}`;
   let h = 0;
   for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0;
@@ -199,9 +514,57 @@ function fallback(
   firstName: string,
   role: "arin" | "emon",
   strategy: DuoStrategy,
+  extras?: {
+    frogHint?: string | null;
+    partnerName?: string | null;
+    hourBd?: number | null;
+    taskTitle?: string | null;
+    planDate?: string;
+    vibe?: TaskVibe;
+  },
 ): PersonalizedCopy {
   const arin = role === "arin";
-  const subject = subjectFor(strategy, firstName, role, kind);
+  const focus = shortTaskHint(extras?.taskTitle) || extras?.frogHint || "";
+  const vibe = extras?.vibe || "general";
+  const vibeCopy = VIBE_COPY[vibe];
+  const banglaLine = pickBanglaLine(
+    `${extras?.planDate || ""}:${kind}:${firstName}:${strategy}:${vibe}`,
+  );
+
+  // Timed reminders: lead with task-specific love (gym / bio / …)
+  if (kind === "reminder") {
+    return {
+      subject: arin
+        ? vibeCopy.subjectBn(firstName, focus)
+        : vibeCopy.subjectEn(firstName, focus),
+      greeting: arin ? `হেই ${firstName},` : `Hey ${firstName},`,
+      hook: arin
+        ? vibeCopy.hookBn(firstName, focus)
+        : vibeCopy.hookEn(firstName, focus),
+      cta: arin ? vibeCopy.ctaBn : vibeCopy.ctaEn,
+      banglaLine,
+      buttonLabel: arin
+        ? vibe === "gym"
+          ? "জিমে যাই →"
+          : "লেসন শুরু → Today"
+        : vibe === "gym"
+          ? "Hit the gym →"
+          : "Open Today",
+      question:
+        strategy === "question"
+          ? arin
+            ? focus
+              ? `${focus} এখন শুরু করলে কেমন হয়?`
+              : "প্রথম পাঁচ মিনিট এখনই শুরু করবে?"
+            : focus
+              ? `Start ${focus} now?`
+              : "Start the first five minutes now?"
+          : null,
+    };
+  }
+
+  const subject = subjectFor(strategy, firstName, role, kind, extras);
+
   if (kind === "congrats") {
     return {
       subject,
@@ -212,7 +575,7 @@ function fallback(
       cta: arin
         ? "পানি খাও, স্ট্রেচ করো — কালকের Frog এক ঝলক।"
         : "Water, stretch, peek at tomorrow's Frog.",
-      banglaLine: "দয়া করে আমার হার্টটাকে সহি সালামতে রাখুন 💜",
+      banglaLine,
       buttonLabel: arin ? "রিওয়ার্ডস দেখুন" : "Open Rewards",
       question: arin ? "কালকের Frog কোনটা হবে?" : "What's tomorrow's Frog?",
     };
@@ -222,15 +585,19 @@ function fallback(
       subject,
       greeting: arin ? `হেই ${firstName},` : `Hey ${firstName},`,
       hook: arin
-        ? "Frog আর আজকের টাস্কগুলো নিচে — নরম চেক-ইন।"
-        : "Your Frog and today's tasks are below — soft check-in.",
+        ? focus
+          ? `আজকের গল্প: ${focus} — Frog আর লিস্ট নিচে।`
+          : "Frog আর আজকের টাস্কগুলো নিচে — নরম চেক-ইন।"
+        : focus
+          ? `About today: ${focus} — Frog + list below.`
+          : "Your Frog and today's tasks are below — soft check-in.",
       cta: arin
         ? "একটা ছোট ব্লক শেষ করলেই আমি খুশি।"
         : "One small block and I'm happy.",
-      banglaLine: "দয়া করে আমার হার্টটাকে সহি সালামতে রাখুন 🙏",
+      banglaLine,
       buttonLabel: arin ? "আজকের পেজ" : "Open Today",
       question:
-        strategy === "question"
+        strategy === "question" || strategy === "miss_you"
           ? arin
             ? `আজকের বাকি কাজগুলো একটু করলে কেমন হয়, ${firstName}?`
             : `${firstName}, one more block before wind-down?`
@@ -241,25 +608,25 @@ function fallback(
     subject,
     greeting: arin ? `হেই ${firstName},` : `Hey ${firstName},`,
     hook: arin
-      ? "১৫ মিনিট পর তোমার ব্লক। নরম করে মনে করাচ্ছি।"
-      : "Your block starts in ~15 minutes. Soft nudge.",
+      ? focus
+        ? `১৫ মিনিট পর: ${focus}। Frog নরম করে মনে করাচ্ছে।`
+        : "১৫ মিনিট পর তোমার ব্লক। নরম করে মনে করাচ্ছি।"
+      : focus
+        ? `In ~15 min: ${focus}. Soft Frog nudge.`
+        : "Your block starts in ~15 minutes. Soft nudge.",
     cta: arin
       ? "আজকের পেজ খোলো — প্রথম পাঁচ মিনিটই যথেষ্ট।"
       : "Open Today — first five minutes is enough.",
-    banglaLine: "দয়া করে আমার হার্টটাকে সহি সালামতে রাখুন 🙏",
+    banglaLine,
     buttonLabel: arin ? "লেসন শুরু → Today" : "Open Today",
-    question:
-      strategy === "question"
-        ? arin
-          ? "প্রথম পাঁচ মিনিট এখনই শুরু করবে?"
-          : "Start the first five minutes now?"
-        : null,
+    question: null,
   };
 }
 
 function parseCopy(
   raw: string,
   role: "arin" | "emon",
+  seedKey: string,
 ): PersonalizedCopy | null {
   const cleaned = raw
     .replace(/^```json\s*/i, "")
@@ -287,14 +654,16 @@ function parseCopy(
     return {
       subject: subject.slice(0, 78),
       greeting: greeting.slice(0, 48),
-      hook: hook.slice(0, 220),
-      cta: cta.slice(0, 180),
+      hook: hook.slice(0, 240),
+      cta: cta.slice(0, 200),
       banglaLine:
         typeof bangla === "string" && bangla.trim()
           ? bangla.trim().slice(0, 100)
           : role === "arin"
-            ? "দয়া করে আমার হার্টটাকে সহি সালামতে রাখুন 🙏"
-            : null,
+            ? pickBanglaLine(seedKey)
+            : typeof bangla === "string" && bangla.trim()
+              ? bangla.trim().slice(0, 100)
+              : pickBanglaLine(seedKey),
       buttonLabel:
         typeof button === "string" && button.trim()
           ? button.trim().slice(0, 40)
@@ -327,6 +696,10 @@ function strategyBrief(s: DuoStrategy): string {
       return "Tone: playful watch (inspired by 'নজর এড়িয়ে…') — invent OUR 'Frog is watching' line, still kind.";
     case "come_back":
       return "Tone: soft comeback (inspired by 'আড়ি নিয়েছি?' / 'আমি থামছি!!!') — invent OUR miss-you / come-back-to-plan line.";
+    case "miss_you":
+      return "Tone: romantic Duo miss-you (inspired by 'তোমাকে অনেক মিস করে') — Frog misses THEM; warm couple diary energy; never creepy; still about starting a block.";
+    case "pakhi_wake":
+      return "Tone: bird wake-up (inspired by 'ঘুম ভেঙেছে পাখি') — soft পাখি/bird + Frog; morning cuddle energy that still nudges the plan.";
   }
 }
 
@@ -334,9 +707,25 @@ export async function personalizeMail(
   input: PersonalizeInput,
 ): Promise<PersonalizedCopy> {
   const first = input.firstName.split(/\s+/)[0] || input.firstName || "friend";
+  const frogHint = shortTaskHint(input.frogTitle || input.taskTitle);
+  const vibe = detectTaskVibe(
+    input.taskTitle || input.frogTitle,
+    input.taskTags,
+    input.isFrog,
+  );
+  const extras = {
+    frogHint,
+    partnerName: input.partnerName?.split(/\s+/)[0] || input.partnerName || null,
+    hourBd: input.hourBd ?? null,
+    taskTitle: input.taskTitle ?? null,
+    planDate: input.planDate,
+    vibe,
+  };
   const strategy =
-    input.strategy || pickStrategy(input.planDate, input.kind, first);
-  const soft = fallback(input.kind, first, input.role, strategy);
+    input.strategy ||
+    pickStrategy(input.planDate, input.kind, first, input.hourBd);
+  const soft = fallback(input.kind, first, input.role, strategy, extras);
+  const seedKey = `${input.planDate || ""}:${input.kind}:${first}:${strategy}:${vibe}`;
 
   if (!mailAiEnabled()) return soft;
 
@@ -351,42 +740,55 @@ export async function personalizeMail(
       )
       .join(" | ");
 
-    const seedSubject = subjectFor(strategy, first, input.role, input.kind);
-    const system = `You write Study Diary emails with Duolingo emotional strategy — but ORIGINAL Study Diary / Frog wording.
+    const seedSubject =
+      input.kind === "reminder"
+        ? arin
+          ? VIBE_COPY[vibe].subjectBn(first, frogHint || "")
+          : VIBE_COPY[vibe].subjectEn(first, frogHint || "")
+        : subjectFor(strategy, first, input.role, input.kind, extras);
+    const system = `You write Study Diary emails so BOTH users (Arin & Emon) feel loved, motivated, special, and inspired — Duolingo emotional strategy with ORIGINAL Frog / Study Diary wording.
 
-Duo tone references (mimic energy ONLY — NEVER copy these strings):
+Duo tone references (mimic energy ONLY — NEVER copy these strings verbatim):
 - "হাজার অনুরোধেও লাভ হচ্ছে না 🙏"
 - "⏰ Name, কয়টা বাজে?"
+- "ঘুম ভেঙেছে পাখি"
+- "তোমাকে অনেক মিস করে"
 - "বিদায় নয়, তবে… 😔"
-- "Name, আপনাকে অস্বস্তিতে ফেলতে চাই না, তবে..."
 - "আমি কি খুব বেশি জোরাজুরি করছি, Name? 🫠"
-- "আমরা কি আড়ি নিয়েছি, Name?"
 
-Rewrite into OUR world: Frog 🐸, study blocks, Study Diary. Fresh every time.
+Rewrite into OUR world: Frog 🐸, পাখি bird nicknames, study / gym / work blocks. Fresh every time.
+
+TASK VIBE (critical — customize HARD for this block):
+- vibe=${vibe}
+- ${vibeBrief(vibe)}
+- Gym mail must feel like gym (energy, body pride). Biology must feel like bio (curiosity, exam courage). French like soft language love. Work like calm focus. Never send a generic "your task" email.
 
 RECIPIENT LOCK (critical):
 - role=${input.role}. Use ONLY the dayTasks / frog / missed facts for THIS person.
 - Never invent or borrow the partner's plan (Arin's HSC subjects ≠ Emon's Work/AI/Gym day).
-- Never put TEST / sample / [TEST …] in subject, greeting, hook, cta, or question.
+- Never put TEST / sample / [TEST …] in any field.
 
-PSYCHOLOGY (light — never shame):
-- Tiny ask (first 5 min / one block)
-- Protect Frog's heart / streak
-- QUESTION that invites starting ("…করলে কেমন হয়?")
-- Surprise subject, warm competence after progress
+PERSONALIZATION (must feel hand-written for THIS checklist):
+- MUST mention the REAL focusTask title (short) in subject OR hook for reminders.
+- Glance at dayTasks — you may nod to one other open item so it feels like you read their list.
+- mood=tired → gentler; mood=sharp → playful challenge.
+- streakDays≥3 → celebrate lightly.
+- partnerName → optional soft couple warmth (never their tasks).
+- hourBd < 10 → পাখি/wake; hourBd ≥ 21 → miss-you / wind-down.
+
+FEELING TARGET: motivated + loved + inspired + special. Never shame. Never corporate.
 
 FORMAT:
 - Short; Frog speaks as আমি / I
-- ${arin ? "PRIMARY Bangla for subject, banglaLine, buttonLabel, question." : "English primary; optional Bangla line."}
-- Name in subject when it fits
-- Suggested seed subject (you may remix, keep strategy): ${seedSubject}
+- ${arin ? "PRIMARY Bangla for subject, banglaLine, buttonLabel, question. Mix English sparingly like Duo." : "English primary; ALWAYS warm banglaLine (miss-you / heart / পাখি) — both love Bangla softness."}
+- Seed subject (remix OK, keep vibe): ${seedSubject}
 
 STRATEGY: ${strategy}
 ${strategyBrief(strategy)}
 
 Return ONLY compact JSON:
 {"subject","greeting","hook","cta","banglaLine","buttonLabel","question"}
-Limits: subject≤55, greeting≤40, hook≤110, cta≤90, banglaLine≤70, buttonLabel≤28, question≤90 or null.
+Limits: subject≤55, greeting≤40, hook≤120, cta≤100, banglaLine≤70, buttonLabel≤28, question≤90 or null.
 No markdown fences. No Duolingo brand words.`;
 
     const facts = [
@@ -394,7 +796,13 @@ No markdown fences. No Duolingo brand words.`;
       `name=${first}`,
       `role=${input.role}`,
       `strategy=${strategy}`,
+      `vibe=${vibe}`,
+      extras.partnerName ? `partnerName=${extras.partnerName}` : null,
+      input.hourBd != null ? `hourBd=${input.hourBd}` : null,
       input.taskTitle ? `focusTask=${input.taskTitle}` : null,
+      input.taskTags?.length
+        ? `focusTags=${input.taskTags.slice(0, 5).join(",")}`
+        : null,
       input.isFrog ? "focusIsFrog=true" : null,
       input.mood ? `mood=${input.mood}` : null,
       input.done != null && input.total != null
@@ -413,11 +821,11 @@ No markdown fences. No Duolingo brand words.`;
 
     const userPrompt =
       input.kind === "reminder"
-        ? `Write a 15-min-before nudge for the focus task. Weave in the day's other open tasks so it feels personal.\n${facts}`
+        ? `Write a 15-min-before nudge for the focus task. Name the real block. Weave in other open tasks so it feels personal.\n${facts}`
         : input.kind === "nightly"
-          ? `Write 11pm BD evening wrap. Mention Frog + done/missed from dayTasks. End with a gentle question when strategy=question.\n${facts}`
+          ? `Write 11pm BD evening wrap. Miss-you / soft wrap energy OK. Mention Frog + done/missed from dayTasks.\n${facts}`
           : input.kind === "midday"
-            ? `Write a midday check-in. Ask a personal question about finishing remaining tasks. Use dayTasks.\n${facts}`
+            ? `Write a midday check-in. Personal question about remaining tasks. Use dayTasks.\n${facts}`
             : `Write Study Star congratulations. Celebrate specific finished tasks. Ask one warm tomorrow question.\n${facts}`;
 
     const response = await client.send(
@@ -428,7 +836,7 @@ No markdown fences. No Duolingo brand words.`;
         body: JSON.stringify({
           anthropic_version: "bedrock-2023-05-31",
           max_tokens: 500,
-          temperature: 0.95,
+          temperature: 0.98,
           system,
           messages: [{ role: "user", content: userPrompt }],
         }),
@@ -440,7 +848,7 @@ No markdown fences. No Duolingo brand words.`;
     };
     const text = outer.content?.find((c) => c.type === "text")?.text;
     if (!text) return soft;
-    return parseCopy(text, input.role) ?? soft;
+    return parseCopy(text, input.role, seedKey) ?? soft;
   } catch (err) {
     const { log } = await import("../log.js");
     log.warn("mail.personalize_fallback", {
@@ -449,4 +857,19 @@ No markdown fences. No Duolingo brand words.`;
     });
     return soft;
   }
+}
+
+/** Preview subjects for ops / docs — Duo-style bank Arin & Emon love. */
+export function previewMailSubjects(firstName = "Arin"): string[] {
+  const out: string[] = [];
+  for (const s of STRATEGIES) {
+    out.push(
+      subjectFor(s, firstName, "arin", "reminder", {
+        frogHint: "Math revision",
+        partnerName: "Emon",
+        hourBd: 8,
+      }),
+    );
+  }
+  return out;
 }

@@ -25,6 +25,7 @@ async function ownerProfile(ownerId: string): Promise<{
   role: UserRole;
   mood?: string | null;
   diaryEnabled: boolean;
+  partnerName: string;
 } | null> {
   try {
     const col = await users();
@@ -34,12 +35,17 @@ async function ownerProfile(ownerId: string): Promise<{
       doc.displayName || (doc.role === "arin" ? "Arin" : "Emon");
     const today = dhakaDateString();
     const flags = flagsFromUser(doc);
+    const partnerRole = doc.role === "arin" ? "emon" : "arin";
+    const partner = await col.findOne({ role: partnerRole });
+    const partnerDisplay =
+      partner?.displayName || (partnerRole === "arin" ? "Arin" : "Emon");
     return {
       email: String(doc.email).toLowerCase(),
       firstName: display.split(/\s+/)[0] || display,
       role: doc.role,
       mood: doc.moodDate === today ? doc.moodToday : null,
       diaryEnabled: flags.diary,
+      partnerName: partnerDisplay.split(/\s+/)[0] || partnerDisplay,
     };
   } catch {
     return null;
@@ -161,12 +167,14 @@ async function sendTimedReminders(now: Date): Promise<{
       });
       if (!reserved) continue;
 
+      const hourBd = Number(formatInTimeZone(now, DHAKA_TZ, "H"));
       const personalized = await personalizeMail({
         kind: "reminder",
         firstName: profile.firstName,
         role: profile.role,
         planDate,
         taskTitle: task.title,
+        taskTags: Array.isArray(task.tags) ? task.tags.map(String) : [],
         isFrog: Boolean(task.isFrog),
         mood: profile.mood,
         dayTasks,
@@ -174,6 +182,8 @@ async function sendTimedReminders(now: Date): Promise<{
         total: dayTasks.length,
         frogTitle: dayTasks.find((t) => t.isFrog)?.title ?? null,
         missedTitles: dayTasks.filter((t) => !t.completed).map((t) => t.title),
+        partnerName: profile.partnerName,
+        hourBd,
       });
 
       const mail = taskReminderEmail({
@@ -255,6 +265,8 @@ async function sendMiddayCheckIns(now: Date): Promise<{ sent: number }> {
       missedTitles: open.map((t) => t.title),
       dayTasks,
       mood: profile.mood,
+      partnerName: profile.partnerName,
+      hourBd: hour,
     });
 
     const mail = nightlyDigestEmail({
@@ -328,6 +340,8 @@ async function sendNightlyDigests(now: Date): Promise<{ sent: number }> {
       missedTitles: missed,
       dayTasks,
       mood: profile.mood,
+      partnerName: profile.partnerName,
+      hourBd: hour,
     });
 
     const mail = nightlyDigestEmail({
@@ -392,6 +406,7 @@ export async function sendDayCompleteMail(opts: {
     done: opts.taskTitles.length,
     total: opts.taskTitles.length,
     dayTasks,
+    partnerName: profile.partnerName,
   });
 
   const mail = dayCompleteEmail({
