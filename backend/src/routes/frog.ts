@@ -11,6 +11,7 @@ import {
   type FrogMode,
   type FrogTurn,
 } from "../bedrock/frog-chat.js";
+import { generateFrogImage } from "../bedrock/frog-image.js";
 import {
   frogModelPublicInfo,
   listFrogModelsForClient,
@@ -33,7 +34,7 @@ const attachmentSchema = z.object({
   kind: z.enum(["image", "text"]),
   name: z.string().trim().min(1).max(200),
   mimeType: z.string().max(100).optional(),
-  data: z.string().min(1).max(7_000_000),
+  data: z.string().min(1).max(14_000_000),
 });
 
 const chatBodySchema = z.object({
@@ -621,19 +622,31 @@ type AppliedAction = {
   detail: string;
 };
 
+type FrogActionsResult = {
+  applied: AppliedAction[];
+  /** Markdown image blocks to append to the assistant reply */
+  imageMarkdown: string[];
+};
+
 async function runFrogActions(
   userId: string,
   actionsJson: string | null,
-): Promise<AppliedAction[]> {
-  if (!actionsJson) return [];
+): Promise<FrogActionsResult> {
+  if (!actionsJson) return { applied: [], imageMarkdown: [] };
   let parsed: { actions?: unknown };
   try {
     parsed = JSON.parse(actionsJson) as { actions?: unknown };
   } catch {
-    return [{ type: "parse", ok: false, detail: "Could not parse actions" }];
+    return {
+      applied: [{ type: "parse", ok: false, detail: "Could not parse actions" }],
+      imageMarkdown: [],
+    };
   }
   const list = Array.isArray(parsed.actions) ? parsed.actions : [];
   const applied: AppliedAction[] = [];
+  const imageMarkdown: string[] = [];
+  let imagesMade = 0;
+
   for (const raw of list.slice(0, 8)) {
     const a = raw as {
       type?: string;
@@ -641,7 +654,44 @@ async function runFrogActions(
       tags?: string[];
       isFrog?: boolean;
       firstFiveMinutes?: string | null;
+      prompt?: string;
+      aspectRatio?: string;
     };
+
+    if (a.type === "generate_image") {
+      const prompt = (a.prompt || a.title || "").trim();
+      if (!prompt || imagesMade >= 1) {
+        applied.push({
+          type: "generate_image",
+          ok: false,
+          detail: imagesMade >= 1 ? "One image per reply max" : "Empty image prompt",
+        });
+        continue;
+      }
+      try {
+        const img = await generateFrogImage({
+          prompt,
+          aspectRatio: a.aspectRatio,
+        });
+        imagesMade += 1;
+        imageMarkdown.push(
+          `![Generated image](data:${img.mimeType};base64,${img.base64})`,
+        );
+        applied.push({
+          type: "generate_image",
+          ok: true,
+          detail: "Image generated",
+        });
+      } catch (err) {
+        applied.push({
+          type: "generate_image",
+          ok: false,
+          detail: err instanceof Error ? err.message : "Image generation failed",
+        });
+      }
+      continue;
+    }
+
     if (a.type !== "add_tomorrow_task" || !a.title?.trim()) {
       applied.push({
         type: String(a.type || "unknown"),
@@ -670,7 +720,7 @@ async function runFrogActions(
       });
     }
   }
-  return applied;
+  return { applied, imageMarkdown };
 }
 
 async function persistAssistant(
@@ -714,8 +764,20 @@ async function persistAssistant(
 
 async function finishReply(prepared: PreparedChat, rawAssistant: string) {
   const { text, actionsJson } = stripFrogActions(rawAssistant);
-  const display = text || rawAssistant.trim();
-  const actions = await runFrogActions(prepared.userId, actionsJson);
+  let display = text || rawAssistant.trim();
+  const { applied: actions, imageMarkdown } = await runFrogActions(
+    prepared.userId,
+    actionsJson,
+  );
+  if (imageMarkdown.length) {
+    display = `${display.trim()}\n\n${imageMarkdown.join("\n\n")}`.trim();
+  }
+  const failedImage = actions.find(
+    (a) => a.type === "generate_image" && !a.ok,
+  );
+  if (failedImage && !imageMarkdown.length) {
+    display = `${display.trim()}\n\n*Image generation failed: ${failedImage.detail}*`.trim();
+  }
   const assistantMessage = await persistAssistant(prepared, display);
   return {
     conversationId: prepared.conversationId

@@ -160,6 +160,16 @@ export function routeFrogModelTier(opts: {
 
   if (opts.hasAttachments) return len > 800 ? "strong" : "balanced";
 
+  // Image prompts need a solid caption/prompt — never route to Light.
+  if (
+    /\b(generate|draw|create|make|illustrate|paint|render)\b.{0,40}\b(image|picture|photo|illustration|art)\b/i.test(
+      text,
+    ) ||
+    /\b(image|picture|photo) of\b/i.test(text)
+  ) {
+    return "balanced";
+  }
+
   const maxHints =
     /\b(architect|refactor entire|multi-?file|prove|derive|optimize algorithm|security audit|deep dive|think hard|step by step carefully|comprehensive analysis)\b/i.test(
       text,

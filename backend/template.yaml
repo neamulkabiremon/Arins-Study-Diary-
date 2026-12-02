@@ -85,6 +85,7 @@ Globals:
         BEDROCK_HAIKU_MODEL_ID: !Ref BedrockMailModelId
         BEDROCK_STRONG_MODEL_ID: !Ref BedrockModelId
         BEDROCK_OPUS_MODEL_ID: "us.anthropic.claude-opus-4-5-20251101-v1:0"
+        BEDROCK_IMAGE_MODEL_ID: "stability.stable-image-ultra-v1:1"
         MAIL_AI: !Ref MailAi
         ALLOWED_ORIGIN: !Ref AllowedOrigin
         SMTP_HOST: !Ref SmtpHost

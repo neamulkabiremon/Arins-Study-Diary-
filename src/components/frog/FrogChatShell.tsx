@@ -37,18 +37,17 @@ import {
   type FrogProjectDto,
 } from "@/lib/api";
 import { useDiary } from "@/lib/diary-store";
+import {
+  clipboardImageToAttachment,
+  fileToFrogAttachment,
+  largeTextToAttachment,
+  type FrogPendingAttachment,
+} from "@/lib/frog-attachments";
 import { isLoggedIn } from "@/lib/session";
 
 type ShellMode = "page" | "overlay";
 type LocalMessage = FrogMessageDto & { pending?: boolean };
-type PendingFile = {
-  id: string;
-  name: string;
-  kind: "image" | "text";
-  mimeType?: string;
-  previewUrl?: string;
-  data: string;
-};
+type PendingFile = FrogPendingAttachment;
 
 const MODES: { id: FrogChatMode; label: string }[] = [
   { id: "general", label: "General" },
@@ -56,38 +55,6 @@ const MODES: { id: FrogChatMode; label: string }[] = [
   { id: "french", label: "French" },
   { id: "code", label: "Code" },
 ];
-
-function fileToAttachment(file: File): Promise<PendingFile> {
-  return new Promise((resolve, reject) => {
-    const isImage = file.type.startsWith("image/");
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error("Could not read file"));
-    reader.onload = () => {
-      const result = String(reader.result || "");
-      if (isImage) {
-        const base64 = result.includes(",") ? result.split(",")[1]! : result;
-        resolve({
-          id: `f-${Date.now()}-${file.name}`,
-          name: file.name,
-          kind: "image",
-          mimeType: file.type || "image/jpeg",
-          previewUrl: result.startsWith("data:") ? result : undefined,
-          data: base64,
-        });
-      } else {
-        resolve({
-          id: `f-${Date.now()}-${file.name}`,
-          name: file.name,
-          kind: "text",
-          mimeType: file.type || "text/plain",
-          data: result,
-        });
-      }
-    };
-    if (isImage) reader.readAsDataURL(file);
-    else reader.readAsText(file);
-  });
-}
 
 export function FrogChatShell({
   mode = "page",
@@ -774,23 +741,54 @@ export function FrogChatShell({
     try {
       const next: PendingFile[] = [];
       for (const file of Array.from(list).slice(0, 4)) {
-        if (file.size > 4_500_000) {
-          setError(`${file.name} is too large (max ~4.5MB).`);
-          continue;
+        try {
+          next.push(await fileToFrogAttachment(file));
+        } catch (err) {
+          setError(err instanceof Error ? err.message : "Could not attach file");
         }
-        const okType =
-          file.type.startsWith("image/") ||
-          file.type.startsWith("text/") ||
-          /\.(txt|md|csv|json|py|js|ts|tsx|css|html)$/i.test(file.name);
-        if (!okType) {
-          setError(`Unsupported file: ${file.name}`);
-          continue;
-        }
-        next.push(await fileToAttachment(file));
       }
       setFiles((prev) => [...prev, ...next].slice(0, 4));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not attach file");
+    }
+  }
+
+  async function onComposerPaste(e: React.ClipboardEvent<HTMLTextAreaElement>) {
+    const items = e.clipboardData?.items;
+    if (!items?.length) return;
+
+    const imageFiles: File[] = [];
+    for (const item of Array.from(items)) {
+      if (item.type.startsWith("image/")) {
+        const f = item.getAsFile();
+        if (f) imageFiles.push(f);
+      }
+    }
+    if (imageFiles.length) {
+      e.preventDefault();
+      try {
+        const next = await Promise.all(
+          imageFiles.slice(0, 4).map((f) => clipboardImageToAttachment(f)),
+        );
+        setFiles((prev) => [...prev, ...next].slice(0, 4));
+        setError(null);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Could not paste image");
+      }
+      return;
+    }
+
+    const plain = e.clipboardData.getData("text/plain");
+    if (plain && plain.length > 2500) {
+      e.preventDefault();
+      try {
+        const note = await largeTextToAttachment(plain);
+        setFiles((prev) => [...prev, note].slice(0, 4));
+        setActionsNote("Long pasted text attached as a note");
+        setError(null);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Could not attach paste");
+      }
     }
   }
 
@@ -1700,7 +1698,7 @@ export function FrogChatShell({
                   +
                 </button>
                 {plusOpen ? (
-                  <div className="absolute bottom-12 left-0 z-10 min-w-[11rem] rounded-2xl border border-lavender-soft bg-white p-2 shadow-soft">
+                  <div className="absolute bottom-12 left-0 z-10 min-w-[12rem] rounded-2xl border border-lavender-soft bg-white p-2 shadow-soft">
                     <button
                       type="button"
                       className="block w-full rounded-xl px-3 py-2 text-left text-sm hover:bg-lavender-soft/50"
@@ -1708,8 +1706,21 @@ export function FrogChatShell({
                     >
                       Photos & files
                     </button>
+                    <button
+                      type="button"
+                      className="block w-full rounded-xl px-3 py-2 text-left text-sm hover:bg-lavender-soft/50"
+                      onClick={() => {
+                        setPlusOpen(false);
+                        setDraft(
+                          "Generate an image of ",
+                        );
+                        window.setTimeout(() => textareaRef.current?.focus(), 40);
+                      }}
+                    >
+                      Generate image
+                    </button>
                     <p className="px-3 pb-1 text-[10px] text-ink-muted">
-                      Images, txt, md, csv, code
+                      Images, PDF, DOCX, txt, code · paste works too
                     </p>
                   </div>
                 ) : null}
@@ -1718,7 +1729,7 @@ export function FrogChatShell({
                 ref={fileRef}
                 type="file"
                 className="hidden"
-                accept="image/*,.txt,.md,.csv,.json,.py,.js,.ts,.tsx,.css,.html"
+                accept="image/*,.pdf,.docx,.doc,.txt,.md,.csv,.json,.py,.js,.ts,.tsx,.css,.html,.yml,.yaml,.xml"
                 multiple
                 onChange={(e) => {
                   void onPickFiles(e.target.files);
@@ -1731,7 +1742,8 @@ export function FrogChatShell({
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
                 onKeyDown={onKeyDown}
-                placeholder="Ask anything — or “add tomorrow: …”"
+                onPaste={(e) => void onComposerPaste(e)}
+                placeholder="Ask anything — paste images/PDF, or “generate an image…”"
                 disabled={sending}
                 className="max-h-36 min-h-[2.5rem] flex-1 resize-none bg-transparent py-2 text-sm text-ink outline-none placeholder:text-ink-muted"
               />

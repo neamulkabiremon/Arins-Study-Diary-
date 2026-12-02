@@ -114,6 +114,15 @@ const components: Components = {
     );
   },
   pre: ({ children }) => <>{children}</>,
+  img: ({ src, alt }) => (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={src}
+      alt={alt || "Generated image"}
+      className="my-3 max-h-[28rem] w-auto max-w-full rounded-2xl border border-lavender-soft/70 shadow-card"
+      loading="lazy"
+    />
+  ),
 };
 
 /** Hide incomplete action markers while streaming. */
