@@ -387,3 +387,29 @@ export const adminFeatureFlagsSchema = z.object({
   userId: z.string().min(1),
   features: featureFlagsSchema,
 });
+
+/** Wholesome date planner (no intimate / consent-proof fields). */
+export const datePlanAnswersSchema = z.object({
+  venue: z.enum(["home", "outside", "either"]).nullable(),
+  timeOfDay: z.array(z.string().max(40)).max(12).default([]),
+  energy: z.array(z.string().max(40)).max(12).default([]),
+  food: z.array(z.string().max(40)).max(12).default([]),
+  outsidePlaces: z.array(z.string().max(40)).max(12).default([]),
+  outsidePlaceOther: z.string().max(200).default(""),
+  outsideActivities: z.array(z.string().max(40)).max(12).default([]),
+  outsideActivityOther: z.string().max(200).default(""),
+  homeActivities: z.array(z.string().max(40)).max(12).default([]),
+  homeActivityOther: z.string().max(200).default(""),
+  hangouts: z.array(z.string().max(40)).max(12).default([]),
+  openToSurprise: z.boolean().default(false),
+  notes: z.string().max(1000).default(""),
+  forPartner: z.string().max(1000).default(""),
+});
+
+export const datePlanUpsertSchema = z.object({
+  dateKey: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .default("2026-12-04"),
+  answers: datePlanAnswersSchema,
+});

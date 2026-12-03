@@ -1065,6 +1065,62 @@ export function hasApiBaseUrl(): boolean {
   return Boolean(process.env.NEXT_PUBLIC_API_BASE_URL);
 }
 
+export type DatePlanDto = {
+  id: string;
+  dateKey: string;
+  answers: import("@/lib/date-plan").DatePlanAnswers;
+  authorId: string;
+  authorRole: "arin" | "emon";
+  authorName: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export async function apiGetDatePlan(dateKey = "2026-12-04") {
+  const res = await fetch(
+    `${apiBase()}/date-plans?dateKey=${encodeURIComponent(dateKey)}`,
+    { headers: { ...authHeader() } },
+  );
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not load date plan");
+  return data as {
+    dateKey: string;
+    plans: DatePlanDto[];
+    plan: DatePlanDto | null;
+  };
+}
+
+export async function apiListDatePlanHistory() {
+  const res = await fetch(`${apiBase()}/date-plans/history`, {
+    headers: { ...authHeader() },
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not load date history");
+  return data as {
+    history: { dateKey: string; updatedAt: string; authors: string[] }[];
+  };
+}
+
+export async function apiSaveDatePlan(body: {
+  dateKey?: string;
+  answers: import("@/lib/date-plan").DatePlanAnswers;
+}) {
+  const res = await fetch(`${apiBase()}/date-plans`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...authHeader(),
+    },
+    body: JSON.stringify({
+      dateKey: body.dateKey ?? "2026-12-04",
+      answers: body.answers,
+    }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not save date plan");
+  return data as { plan: DatePlanDto; plans: DatePlanDto[] };
+}
+
 export type FrogMessageDto = {
   id: string;
   role: "user" | "assistant";

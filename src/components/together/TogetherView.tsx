@@ -206,6 +206,24 @@ function TogetherInner() {
             />
           </div>
         ) : null}
+
+        <button
+          type="button"
+          onClick={() => router.push("/date")}
+          className="mt-3 flex w-full items-center justify-between gap-3 rounded-2xl bg-white/85 px-3.5 py-3 text-left shadow-card ring-1 ring-white/80 transition hover:bg-white"
+        >
+          <span>
+            <span className="block text-[10px] font-semibold uppercase tracking-[0.12em] text-lavender-deep">
+              4 Dec 2026
+            </span>
+            <span className="mt-0.5 block text-sm font-semibold text-ink">
+              Plan our date — what do you want to do?
+            </span>
+          </span>
+          <span className="shrink-0 rounded-full bg-lavender px-3 py-1 text-xs font-bold text-white">
+            Open
+          </span>
+        </button>
       </section>
 
       {latestFromPartner && tab === "tasks" ? (

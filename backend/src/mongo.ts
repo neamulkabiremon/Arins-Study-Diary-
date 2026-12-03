@@ -2,6 +2,7 @@ import { MongoClient, type Db, type Collection, GridFSBucket, ObjectId } from "m
 import type {
   DailyPlanDoc,
   EncouragementDoc,
+  DatePlanDoc,
   FrogConversationDoc,
   FrogProjectDoc,
   MoneyBudgetDoc,
@@ -124,6 +125,21 @@ async function ensureIndexes(database: Db) {
     { key: { ownerId: 1, pinned: -1, updatedAt: -1 } },
     { key: { ownerId: 1, name: 1 } },
   ]);
+  // One saved plan per person per date (Arin + Emon both keep answers).
+  try {
+    await database.collection("date_plans").dropIndex("dateKey_1");
+  } catch {
+    /* legacy unique may not exist */
+  }
+  await database.collection<DatePlanDoc>("date_plans").createIndexes([
+    {
+      key: { dateKey: 1, authorRole: 1 },
+      unique: true,
+      name: "dateKey_authorRole_unique",
+    },
+    { key: { dateKey: 1, updatedAt: -1 } },
+    { key: { updatedAt: -1 } },
+  ]);
 }
 
 export async function users(): Promise<Collection<UserDoc>> {
@@ -171,6 +187,10 @@ export async function frogConversations(): Promise<
 
 export async function frogProjects(): Promise<Collection<FrogProjectDoc>> {
   return (await getDb()).collection<FrogProjectDoc>("frog_projects");
+}
+
+export async function datePlans(): Promise<Collection<DatePlanDoc>> {
+  return (await getDb()).collection<DatePlanDoc>("date_plans");
 }
 
 export { ObjectId };

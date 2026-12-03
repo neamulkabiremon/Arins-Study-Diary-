@@ -199,6 +199,34 @@ export interface EncouragementDoc {
   createdAt: Date;
 }
 
+export interface DatePlanAnswersDoc {
+  venue: "home" | "outside" | "either" | null;
+  timeOfDay: string[];
+  energy: string[];
+  food: string[];
+  outsidePlaces: string[];
+  outsidePlaceOther: string;
+  outsideActivities: string[];
+  outsideActivityOther: string;
+  homeActivities: string[];
+  homeActivityOther: string;
+  hangouts: string[];
+  openToSurprise: boolean;
+  notes: string;
+  forPartner: string;
+}
+
+export interface DatePlanDoc {
+  _id?: ObjectId;
+  dateKey: string;
+  answers: DatePlanAnswersDoc;
+  authorId: string;
+  authorRole: UserRole;
+  authorName: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 export interface MoneyTransactionDoc {
   _id?: ObjectId;
   person: MoneyPerson;

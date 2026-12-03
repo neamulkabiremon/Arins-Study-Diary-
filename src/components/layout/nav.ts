@@ -30,6 +30,14 @@ export const NAV_ITEMS = [
     feature: "diary" as const satisfies NavFeature,
   },
   {
+    href: "/date",
+    label: "Date plan",
+    short: "Date",
+    icon: "heart" as const,
+    moreOnly: true as const,
+    feature: "diary" as const satisfies NavFeature,
+  },
+  {
     href: "/rewards",
     label: "Rewards",
     short: "Rewards",

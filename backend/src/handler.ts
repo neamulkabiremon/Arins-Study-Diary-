@@ -87,6 +87,11 @@ import {
   handleListFrogProjects,
   handleUpdateFrogProject,
 } from "./routes/frog-projects.js";
+import {
+  handleGetDatePlan,
+  handleListDatePlans,
+  handleUpsertDatePlan,
+} from "./routes/date-plans.js";
 
 async function route(event: APIGatewayProxyEventV2) {
   const method = getMethod(event);
@@ -244,6 +249,15 @@ async function route(event: APIGatewayProxyEventV2) {
   }
   if (method === "POST" && path === "/encouragement") {
     return handleCreateNote(event);
+  }
+  if (method === "GET" && path === "/date-plans/history") {
+    return handleListDatePlans(event);
+  }
+  if (method === "GET" && path === "/date-plans") {
+    return handleGetDatePlan(event);
+  }
+  if (method === "POST" && path === "/date-plans") {
+    return handleUpsertDatePlan(event);
   }
   if (method === "GET" && path === "/photos/gallery") {
     return handlePhotoGallery(event);
