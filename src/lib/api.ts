@@ -17,15 +17,10 @@ import type {
   RewardRedemption,
 } from "@/lib/types";
 
-/** Current SAM HttpApi (arins-study-diary-api). */
-const LIVE_API = "https://m3n9pd01f3.execute-api.us-east-1.amazonaws.com";
+import { resolveApiBase } from "@/lib/api-base";
 
 function apiBase(): string {
-  let base = process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/+$/, "") || "";
-  // Vercel still had the retired gateway id baked in; that host has no /gmail routes.
-  if (!base || /du61kyjc83\.execute-api/.test(base)) {
-    base = LIVE_API;
-  }
+  const base = resolveApiBase();
   if (!base) {
     throw new Error("NEXT_PUBLIC_API_BASE_URL is not configured");
   }

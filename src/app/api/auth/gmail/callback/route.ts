@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
+import { resolveApiBase } from "@/lib/api-base";
 
 /**
  * Google redirects here. We forward code+state to Lambda, then send user to Money.
  */
 export async function GET(req: NextRequest) {
-  const api = process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/+$/, "");
+  const api = resolveApiBase();
   const origin = req.nextUrl.origin;
   const code = req.nextUrl.searchParams.get("code");
   const state = req.nextUrl.searchParams.get("state");
@@ -16,7 +17,11 @@ export async function GET(req: NextRequest) {
     );
   }
   if (!api || !code || !state) {
-    return NextResponse.redirect(`${origin}/money?gmail=error&reason=missing`);
+    return NextResponse.redirect(
+      `${origin}/money?gmail=error&reason=${encodeURIComponent(
+        !api ? "api_base_missing" : "missing_code_or_state",
+      )}`,
+    );
   }
 
   try {
@@ -25,11 +30,14 @@ export async function GET(req: NextRequest) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ code, state }),
     });
-    const data = await res.json();
+    const data = (await res.json().catch(() => ({}))) as {
+      error?: string;
+      email?: string;
+    };
     if (!res.ok) {
       return NextResponse.redirect(
         `${origin}/money?gmail=error&reason=${encodeURIComponent(
-          data.error || "callback_failed",
+          data.error || `callback_${res.status}`,
         )}`,
       );
     }
@@ -38,7 +46,10 @@ export async function GET(req: NextRequest) {
         data.email || "",
       )}`,
     );
-  } catch {
-    return NextResponse.redirect(`${origin}/money?gmail=error&reason=network`);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "network";
+    return NextResponse.redirect(
+      `${origin}/money?gmail=error&reason=${encodeURIComponent(msg)}`,
+    );
   }
 }

@@ -169,16 +169,24 @@ export function MoneyView() {
     if (!flag) return;
     if (flag === "connected") {
       const email = searchParams.get("email");
-      setOk(
-        email
-          ? `Gmail connected (${decodeURIComponent(email)}). Hit Sync bank mail.`
-          : "Gmail connected. Hit Sync bank mail.",
-      );
+      const msg = email
+        ? `Gmail connected (${decodeURIComponent(email)}). Hit Sync bank mail.`
+        : "Gmail connected. Hit Sync bank mail.";
+      setGmailError(null);
+      setOk(msg);
       void loadGmail();
     } else if (flag === "error") {
-      setError(
-        `Gmail connect failed: ${searchParams.get("reason") || "unknown"}`,
-      );
+      const raw = searchParams.get("reason") || "unknown";
+      let reason = raw;
+      try {
+        reason = decodeURIComponent(raw);
+      } catch {
+        /* keep raw */
+      }
+      const msg = `Gmail connect failed: ${reason}`;
+      // Sticky on the Bank mail card (toast alone auto-hides too fast to read).
+      setGmailError(msg);
+      setError(msg);
     }
     router.replace("/money", { scroll: false });
   }, [loadGmail, router, searchParams]);
@@ -498,9 +506,16 @@ export function MoneyView() {
           </p>
         </div>
         {gmailError ? (
-          <p className="rounded-xl border border-danger/20 bg-danger-soft/80 px-3 py-2 text-sm font-medium text-danger">
-            {gmailError}
-          </p>
+          <div className="rounded-xl border border-danger/20 bg-danger-soft/80 px-3 py-2 text-sm font-medium text-danger">
+            <p className="whitespace-pre-wrap break-words">{gmailError}</p>
+            <button
+              type="button"
+              className="mt-2 text-xs font-semibold underline"
+              onClick={() => setGmailError(null)}
+            >
+              Dismiss
+            </button>
+          </div>
         ) : null}
         {gmail?.connected ? (
           <div className="space-y-2">

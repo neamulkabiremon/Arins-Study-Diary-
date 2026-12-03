@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
+import { resolveApiBase } from "@/lib/api-base";
 
 /**
  * Starts Gmail OAuth. Proxies to Lambda for a signed state + Google URL.
  * Requires Authorization: Bearer <diary JWT>.
  */
 export async function GET(req: NextRequest) {
-  const api = process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/+$/, "");
+  const api = resolveApiBase();
   if (!api) {
     return NextResponse.json(
       { error: "NEXT_PUBLIC_API_BASE_URL is not set." },
