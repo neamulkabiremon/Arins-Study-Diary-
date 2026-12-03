@@ -64,11 +64,19 @@ const INCOME_CATEGORIES = ["Salary", "Freelance", "Family", "Gift", "Other"] as 
 const CREDIT_CARD_LIMIT_FALLBACK = 1_000_000;
 
 function txLedger(tx: MoneyTransaction): MoneyLedger {
+  // Prefer API-resolved ledger; fall back to the same debit/credit rules.
   if (tx.ledger === "bank" || tx.ledger === "credit_card") return tx.ledger;
   if (tx.category === "CreditCardPayment") return "bank";
   const n = `${tx.note || ""} ${tx.category || ""}`;
-  if (/pay credit card bill|credit card payment/i.test(n)) return "bank";
-  if (/4088-60|card ending 2713|brac bank credit card\s*\(/i.test(n)) {
+  if (/pay(?:ing)?\s+credit\s*card|credit\s*card\s+(?:bill|payment)/i.test(n)) {
+    return "bank";
+  }
+  if (/ending\s*5598|#?\*{2,}5598/i.test(n) && !/2713|4088-60/i.test(n)) {
+    return "bank";
+  }
+  if (
+    /4088-60|ending\s*2713|brac bank credit card\s*\(|brac credit card/i.test(n)
+  ) {
     return "credit_card";
   }
   return "bank";
@@ -452,8 +460,8 @@ export function MoneyView() {
             </h1>
             <p className="mt-1.5 max-w-xl text-sm text-ink-muted">
               {view === "bank"
-                ? "Bank cash, debit, and bill payments — with a clear month picture."
-                : "BRAC credit card charges against your limit. Bill pay lives on Bank."}{" "}
+                ? "Bank cash, debit, and bill payments — day 28–31 books into next month."
+                : "Credit card charges use the calendar month (1st–last). Outstanding = unpaid card balance; available = 10L − outstanding. Bill pay is under Bank."}{" "}
               Sync:{" "}
               <Link
                 href="/plugins"
@@ -1033,7 +1041,7 @@ export function MoneyView() {
                 <p className="mt-1 text-xs text-ink-muted">
                   {view === "bank"
                     ? "Cash, debit, wallets, bill payments. Day 28–31 → next month."
-                    : "BRAC card purchases only. Bill pay shows under Bank."}
+                    : "Card purchases dated this calendar month (1 → last). Bill pay shows under Bank."}
                 </p>
               </div>
               <p className="text-xs font-medium tabular-nums text-ink-muted">

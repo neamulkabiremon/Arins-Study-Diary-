@@ -16,12 +16,35 @@ import {
 } from "../schema.js";
 import { json, parseJsonBody } from "../http.js";
 import { requireUser, type AuthUser } from "../auth.js";
+import {
+  CREDIT_CARD_LIMIT_TK,
+  calendarMonthBounds,
+  isCreditCardPayment,
+  resolveLedger,
+  type MoneyLedger,
+} from "../money-ledger.js";
 import { budgetMonthKey } from "../money-month.js";
 import type {
   MoneyCategory,
   MoneyExpenseCategory,
   MoneyPerson,
 } from "../types.js";
+
+function normalizeLedger(opts: {
+  kind: string;
+  category: string;
+  note?: string | null;
+  ledger?: string | null;
+}): MoneyLedger {
+  if (opts.kind === "income") return "bank";
+  if (opts.category === "CreditCardPayment" || isCreditCardPayment(opts)) {
+    return "bank";
+  }
+  if (opts.ledger === "bank" || opts.ledger === "credit_card") {
+    return opts.ledger;
+  }
+  return resolveLedger(opts);
+}
 
 async function requireMoneyUser(event: APIGatewayProxyEventV2): Promise<AuthUser> {
   const user = await requireUser(event);
@@ -98,6 +121,7 @@ function mapTx(tx: {
   note?: string | null;
   date: string;
   monthKey: string;
+  ledger?: string | null;
   receiptFileId?: string | null;
   needsReview?: boolean;
   source?: string | null;
@@ -105,6 +129,7 @@ function mapTx(tx: {
   createdAt: Date;
   updatedAt: Date;
 }) {
+  const ledger = resolveLedger(tx);
   return {
     id: String(tx._id),
     person: tx.person,
@@ -114,6 +139,7 @@ function mapTx(tx: {
     note: tx.note ?? null,
     date: tx.date,
     monthKey: tx.monthKey,
+    ledger,
     receiptFileId: tx.receiptFileId ?? null,
     needsReview: Boolean(tx.needsReview),
     source: tx.source ?? null,
@@ -228,7 +254,8 @@ export async function handleMoneySummary(event: APIGatewayProxyEventV2) {
   await remapLateMonthKeys(query.person, query.month);
   await hideGmailDuplicatesOfManual(query.person, query.month);
 
-  const txs = await txCol
+  // Bank / budgets use budget monthKey (day 28+ → next month).
+  const budgetMonthTxs = await txCol
     .find({
       person: query.person,
       monthKey: query.month,
@@ -236,23 +263,95 @@ export async function handleMoneySummary(event: APIGatewayProxyEventV2) {
     })
     .sort({ date: -1, createdAt: -1 })
     .toArray();
+
+  // Credit card statement window = calendar 1st → last of selected month.
+  const { start: calStart, end: calEnd } = calendarMonthBounds(query.month);
+  const calendarTxs = await txCol
+    .find({
+      person: query.person,
+      date: { $gte: calStart, $lte: calEnd },
+      hiddenDuplicate: { $ne: true },
+    })
+    .sort({ date: -1, createdAt: -1 })
+    .toArray();
+
   const budgets = await budgetCol
     .find({ person: query.person, monthKey: query.month })
     .toArray();
 
   let income = 0;
-  let expense = 0;
+  let bankExpense = 0;
   const byCategory: Record<string, number> = {};
-  for (const t of txs) {
-    if (t.kind === "income") income += t.amountTk;
-    else expense += t.amountTk;
-    if (t.kind === "expense") {
+  for (const t of budgetMonthTxs) {
+    const led = resolveLedger(t);
+    if (t.kind === "income") {
+      income += t.amountTk;
+      continue;
+    }
+    // Card purchases are not bank cash out (bill payment is).
+    if (led === "credit_card") continue;
+    bankExpense += t.amountTk;
+    if (!isCreditCardPayment(t)) {
       byCategory[t.category] = (byCategory[t.category] || 0) + t.amountTk;
     }
   }
 
+  let cardExpense = 0;
+  let cardPaidThisMonth = 0;
+  const byCategoryCard: Record<string, number> = {};
+  for (const t of calendarTxs) {
+    if (t.kind !== "expense") continue;
+    const led = resolveLedger(t);
+    if (led === "credit_card") {
+      cardExpense += t.amountTk;
+      byCategoryCard[t.category] =
+        (byCategoryCard[t.category] || 0) + t.amountTk;
+    } else if (isCreditCardPayment(t)) {
+      cardPaidThisMonth += t.amountTk;
+    }
+  }
+
+  // Outstanding = all-time card charges − all-time bill payments (re-resolve ledger).
+  const allRows = await txCol
+    .find({
+      person: query.person,
+      kind: "expense",
+      hiddenDuplicate: { $ne: true },
+    })
+    .project({ amountTk: 1, note: 1, category: 1, ledger: 1, kind: 1 })
+    .limit(5000)
+    .toArray();
+  let lifetimeCharged = 0;
+  let lifetimePaid = 0;
+  for (const t of allRows) {
+    if (resolveLedger(t) === "credit_card") lifetimeCharged += t.amountTk;
+    else if (isCreditCardPayment(t)) lifetimePaid += t.amountTk;
+  }
+  const outstandingTk = Math.max(0, lifetimeCharged - lifetimePaid);
+  const availableTk = Math.max(0, CREDIT_CARD_LIMIT_TK - outstandingTk);
+
+  // Merge recent: budget-month bank rows + calendar-month card rows (dedupe by id).
+  const recentMap = new Map<string, (typeof budgetMonthTxs)[number]>();
+  for (const t of budgetMonthTxs) recentMap.set(String(t._id), t);
+  for (const t of calendarTxs) {
+    if (resolveLedger(t) === "credit_card") {
+      recentMap.set(String(t._id), t);
+    }
+  }
+  const txs = Array.from(recentMap.values()).sort((a, b) => {
+    const d = String(b.date).localeCompare(String(a.date));
+    if (d !== 0) return d;
+    return (
+      new Date(b.createdAt as Date).getTime() -
+      new Date(a.createdAt as Date).getTime()
+    );
+  });
+
   const budgetMap = new Map<MoneyExpenseCategory, number>();
-  for (const b of budgets) budgetMap.set(b.category, b.limitTk);
+  for (const b of budgets) {
+    if (b.category === "CreditCardPayment") continue;
+    budgetMap.set(b.category, b.limitTk);
+  }
   const budgetItems = Array.from(budgetMap.entries()).map(([category, limitTk]) => ({
     category,
     limitTk,
@@ -269,8 +368,16 @@ export async function handleMoneySummary(event: APIGatewayProxyEventV2) {
       month: query.month,
       totals: {
         incomeTk: income,
-        expenseTk: expense,
-        netTk: income - expense,
+        expenseTk: bankExpense,
+        netTk: income - bankExpense,
+      },
+      creditCard: {
+        limitTk: CREDIT_CARD_LIMIT_TK,
+        chargedTk: cardExpense,
+        paidTk: cardPaidThisMonth,
+        outstandingTk,
+        availableTk,
+        byCategory: byCategoryCard,
       },
       byCategory,
       budgets: budgetItems,
@@ -312,10 +419,18 @@ export async function handleMoneyCreate(event: APIGatewayProxyEventV2) {
   assertPersonAccess(user, body.person);
   await assertMoneyEnabled(body.person);
   const now = new Date();
+  const note = body.note?.trim() || null;
+  const ledger = normalizeLedger({
+    kind: body.kind,
+    category: body.category,
+    note,
+    ledger: body.ledger,
+  });
   const tx = {
     ...body,
     amountTk: Math.round(body.amountTk),
-    note: body.note?.trim() || null,
+    note,
+    ledger,
     monthKey: budgetMonthKey({
       date: body.date,
       kind: body.kind,
@@ -375,7 +490,17 @@ export async function handleMoneyUpdate(
   const nextDate = body.date ?? existing.date;
   const nextKind = (body.kind ?? existing.kind) as "income" | "expense";
   const nextCategory = String(body.category ?? existing.category);
+  const nextNote =
+    body.note !== undefined
+      ? body.note?.trim() || null
+      : (existing.note as string | null | undefined);
   if (body.date) set.date = body.date;
+  set.ledger = normalizeLedger({
+    kind: nextKind,
+    category: nextCategory,
+    note: nextNote,
+    ledger: body.ledger !== undefined ? body.ledger : existing.ledger,
+  });
   set.monthKey = budgetMonthKey({
     date: nextDate,
     kind: nextKind,
@@ -504,6 +629,7 @@ export async function handleMoneyExtract(event: APIGatewayProxyEventV2) {
     '  "merchant": string,',
     '  "kind": "expense" | "income",',
     `  "category": expense one of [${expenseCats}] OR income one of [${incomeCats}],`,
+    '  "ledger": "bank" | "credit_card",',
     '  "date": "YYYY-MM-DD" or null,',
     '  "note": string,',
     '  "sourceType": "receipt" | "sms" | "bank" | "salary" | "transfer" | "other",',
@@ -512,6 +638,9 @@ export async function handleMoneyExtract(event: APIGatewayProxyEventV2) {
     "Rules:",
     "- Prefer the main paid/received amount (not fees alone unless fee is the only amount).",
     "- Salary / credited / received → income. Paid / purchase / debit → expense.",
+    "- ledger bank = bank account / debit card (5598) / cash / wallet / paying credit card bill (category CreditCardPayment).",
+    "- ledger credit_card = purchase charged to BRAC credit card (4088…2713), NOT debit card.",
+    "- Paying credit card bill from bank A/C → expense, category CreditCardPayment, ledger bank.",
     "- Currency is BDT/Tk unless clearly another currency (then convert roughly to Tk if possible, else use printed number).",
     pasted ? `Pasted message text:\n${pasted}` : "No pasted text provided.",
     hasImage ? "An image is attached — read it carefully." : "No image attached — use pasted text only.",
@@ -558,6 +687,7 @@ export async function handleMoneyExtract(event: APIGatewayProxyEventV2) {
       merchant?: string;
       kind?: "income" | "expense";
       category?: MoneyCategory;
+      ledger?: "bank" | "credit_card";
       date?: string | null;
       note?: string;
       sourceType?: string;
@@ -575,6 +705,13 @@ export async function handleMoneyExtract(event: APIGatewayProxyEventV2) {
       candidate.note?.trim() || "",
       sourceType !== "other" ? `[${sourceType}]` : "",
     ].filter(Boolean);
+    const note = noteParts.join(" · ").slice(0, 500);
+    const ledger = normalizeLedger({
+      kind,
+      category: String(category),
+      note,
+      ledger: candidate.ledger,
+    });
 
     return json(
       200,
@@ -585,11 +722,12 @@ export async function handleMoneyExtract(event: APIGatewayProxyEventV2) {
           merchant,
           kind,
           category,
+          ledger,
           date:
             candidate.date && /^\d{4}-\d{2}-\d{2}$/.test(candidate.date)
               ? candidate.date
               : null,
-          note: noteParts.join(" · ").slice(0, 500),
+          note,
           sourceType,
           confidence:
             typeof candidate.confidence === "number"
@@ -626,12 +764,22 @@ export async function handleMoneyAdvice(event: APIGatewayProxyEventV2) {
   const budgets = await budgetCol.find({ person: body.person, monthKey: body.month }).toArray();
 
   let income = 0;
-  let expense = 0;
+  let bankExpense = 0;
+  let cardExpense = 0;
   const byCategory: Record<string, number> = {};
   for (const t of txs) {
-    if (t.kind === "income") income += t.amountTk;
-    else expense += t.amountTk;
-    if (t.kind === "expense") byCategory[t.category] = (byCategory[t.category] || 0) + t.amountTk;
+    if (t.kind === "income") {
+      income += t.amountTk;
+      continue;
+    }
+    if (resolveLedger(t) === "credit_card") {
+      cardExpense += t.amountTk;
+      continue;
+    }
+    bankExpense += t.amountTk;
+    if (!isCreditCardPayment(t)) {
+      byCategory[t.category] = (byCategory[t.category] || 0) + t.amountTk;
+    }
   }
 
   const facts = {
@@ -639,9 +787,10 @@ export async function handleMoneyAdvice(event: APIGatewayProxyEventV2) {
     month: body.month,
     txCount: txs.length,
     incomeTk: income,
-    expenseTk: expense,
-    netTk: income - expense,
-    topExpenseCategories: Object.entries(byCategory)
+    bankExpenseTk: bankExpense,
+    creditCardChargedTk: cardExpense,
+    netBankTk: income - bankExpense,
+    topBankExpenseCategories: Object.entries(byCategory)
       .sort((a, b) => b[1] - a[1])
       .slice(0, 5),
     budgets: budgets.map((b) => ({ category: b.category, limitTk: b.limitTk })),
@@ -649,6 +798,7 @@ export async function handleMoneyAdvice(event: APIGatewayProxyEventV2) {
 
   const prompt = [
     "You are a practical personal accountant coach for Bangladesh context.",
+    "Bank/debit cash and credit-card charges are separate — do not mix them.",
     "Write concise advice in simple English with light Bangla words allowed.",
     "Return strict JSON with keys: summary, actions.",
     "actions must be an array of exactly 2 short action strings.",
