@@ -60,6 +60,19 @@ function money(n: number) {
   return `${Math.round(n).toLocaleString("en-BD")} Tk`;
 }
 
+/** Clean title for Recent list / edit (merchant name). */
+function txDisplayName(tx: MoneyTransaction): string {
+  const raw = (tx.note || "").trim();
+  if (!raw) return tx.category;
+  return raw
+    .replace(/^Review\s*·\s*/i, "")
+    .replace(/^BRAC\s+(card|debit|credit card|withdrawal)\s*·\s*/i, "")
+    .replace(/\s*·\s*\[sms\]\s*$/i, "")
+    .replace(/\s*·\s*USD\s+[\d.]+$/i, "")
+    .replace(/\s*·\s*৳[\d,]+$/i, "")
+    .trim() || tx.category;
+}
+
 export function MoneyView() {
   const router = useRouter();
   const session = getSessionUser();
@@ -155,10 +168,16 @@ export function MoneyView() {
     setKind(tx.kind);
     setAmountTk(tx.amountTk);
     setCategory(tx.category);
-    setNote(tx.note || "");
+    setNote(txDisplayName(tx));
     setDate(tx.date);
     setReceiptFile(null);
     setReceiptConfidence(null);
+    window.requestAnimationFrame(() => {
+      document.getElementById("money-add-tx")?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
+    });
   }
 
   async function submitTx() {
@@ -560,10 +579,12 @@ export function MoneyView() {
 
           <Card id="money-add-tx">
             <h2 className="font-display text-xl text-ink">
-              {editId ? "Edit transaction" : "Review & save transaction"}
+              {editId ? "Edit name & details" : "Review & save transaction"}
             </h2>
             <p className="mt-1 text-sm text-ink-muted">
-              After AI extract, check fields then save — or fill manually.
+              {editId
+                ? "Change the name/label, category, or amount — then Update. Delete duplicates from the list below."
+                : "After AI extract, check fields then save — or fill manually."}
             </p>
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <label className="text-sm font-semibold text-ink">
@@ -620,12 +641,12 @@ export function MoneyView() {
               </label>
             </div>
             <label className="mt-3 block text-sm font-semibold text-ink">
-              Note
+              Name / label
               <input
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 className="mt-1 block w-full rounded-xl border border-lavender-soft bg-white px-3 py-2.5"
-                placeholder="Merchant, SMS ref, salary month…"
+                placeholder="e.g. Cursor, bKash top-up, ATM cash…"
                 disabled={!moneyEnabled}
               />
             </label>
@@ -729,51 +750,71 @@ export function MoneyView() {
 
           <Card>
             <h2 className="font-display text-xl text-ink">Recent transactions</h2>
+            <p className="mt-1 text-xs text-ink-muted">
+              Plugin (Gmail) sync and manual/SMS rows land here. Edit the name,
+              or Delete if something doubled up.
+            </p>
             {summary?.recent?.length ? (
               <ul className="mt-3 divide-y divide-lavender-soft/80 text-sm">
-                {summary.recent.map((tx) => (
-                  <li key={tx.id} className="flex items-center justify-between gap-3 py-2.5">
-                    <div className="min-w-0">
-                      <p className="truncate font-semibold text-ink">
-                        {tx.kind === "income" ? "+" : "-"} {money(tx.amountTk)} · {tx.category}
-                        {tx.needsReview || tx.note?.startsWith("Review ·") ? (
-                          <span className="ml-2 rounded-md bg-gold-soft/80 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-ink">
-                            Review
-                          </span>
-                        ) : null}
-                      </p>
-                      <p className="truncate text-xs text-ink-muted">
-                        {tx.date}
-                        {tx.monthKey && tx.monthKey !== tx.date.slice(0, 7)
-                          ? ` · budget ${tx.monthKey}`
-                          : ""}
-                        {tx.note ? ` · ${tx.note}` : ""}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Button
-                        variant="ghost"
-                        className="!px-2 !py-1 text-xs"
-                        onClick={() => startEdit(tx)}
-                      >
-                        {tx.needsReview || tx.note?.startsWith("Review ·")
-                          ? "Label"
-                          : "Edit"}
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        className="!px-2 !py-1 text-xs text-danger"
-                        onClick={() => void onDelete(tx.id)}
-                      >
-                        Delete
-                      </Button>
-                    </div>
-                  </li>
-                ))}
+                {summary.recent.map((tx) => {
+                  const name = txDisplayName(tx);
+                  const fromPlugin = tx.source === "gmail";
+                  const needsLabel =
+                    tx.needsReview || Boolean(tx.note?.startsWith("Review ·"));
+                  return (
+                    <li
+                      key={tx.id}
+                      className="flex items-center justify-between gap-3 py-2.5"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold text-ink">
+                          {name}
+                          {needsLabel ? (
+                            <span className="ml-2 rounded-md bg-gold-soft/80 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-ink">
+                              Review
+                            </span>
+                          ) : null}
+                          {fromPlugin ? (
+                            <span className="ml-2 rounded-md bg-lavender-soft px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-lavender-deep">
+                              Gmail
+                            </span>
+                          ) : null}
+                        </p>
+                        <p className="truncate text-xs text-ink-muted">
+                          {tx.kind === "income" ? "+" : "-"}
+                          {money(tx.amountTk)} · {tx.category} · {tx.date}
+                          {tx.monthKey && tx.monthKey !== tx.date.slice(0, 7)
+                            ? ` · budget ${tx.monthKey}`
+                            : ""}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <Button
+                          variant="ghost"
+                          className="!px-2 !py-1 text-xs"
+                          onClick={() => startEdit(tx)}
+                        >
+                          {needsLabel ? "Label" : "Edit"}
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          className="!px-2 !py-1 text-xs text-danger"
+                          onClick={() => void onDelete(tx.id)}
+                        >
+                          Delete
+                        </Button>
+                      </div>
+                    </li>
+                  );
+                })}
               </ul>
             ) : (
               <p className="mt-2 text-sm text-ink-muted">
-                No transactions yet — use Smart import or Add above.
+                No transactions yet — sync from{" "}
+                <Link href="/plugins" className="font-semibold text-lavender underline">
+                  Plugins
+                </Link>{" "}
+                or Add above.
               </p>
             )}
           </Card>

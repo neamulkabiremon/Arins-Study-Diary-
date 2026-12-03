@@ -153,6 +153,66 @@ export async function handleGmailSync(event: APIGatewayProxyEventV2) {
   let skipped = 0;
   let unparsed = 0;
 
+  function normalizeBlob(s: string): string {
+    return s
+      .toLowerCase()
+      .replace(/review\s*·/g, " ")
+      .replace(/brac\s+(card|debit|credit card|withdrawal)/g, " ")
+      .replace(/[\[\]]/g, " ")
+      .replace(/[^a-z0-9]+/g, " ")
+      .trim();
+  }
+
+  function tokens(s: string): Set<string> {
+    return new Set(
+      normalizeBlob(s)
+        .split(/\s+/)
+        .filter((t) => t.length >= 3 && !/^(the|and|for|usd|bdt)$/.test(t)),
+    );
+  }
+
+  function similarName(a: string, b: string): boolean {
+    const ta = tokens(a);
+    const tb = tokens(b);
+    if (!ta.size || !tb.size) return false;
+    let hit = 0;
+    for (const t of ta) if (tb.has(t)) hit += 1;
+    const ratio = hit / Math.min(ta.size, tb.size);
+    return hit >= 1 && ratio >= 0.4;
+  }
+
+  /** Skip if SMS/manual already booked same spend (FX noise ±5% or ±8 Tk). */
+  async function alreadyBookedElsewhere(parsed: {
+    kind: string;
+    amountTk: number;
+    date: string;
+    note: string;
+    merchant: string | null;
+  }): Promise<boolean> {
+    const day = parsed.date;
+    const near = await txCol
+      .find({
+        person,
+        kind: parsed.kind,
+        date: {
+          $gte: day,
+          // same calendar day only — bank alerts are same-day
+          $lte: day,
+        },
+      })
+      .project({ amountTk: 1, note: 1, source: 1, externalId: 1 })
+      .limit(40)
+      .toArray();
+    const label = `${parsed.merchant || ""} ${parsed.note}`;
+    for (const row of near) {
+      const delta = Math.abs(row.amountTk - parsed.amountTk);
+      const tol = Math.max(8, Math.round(parsed.amountTk * 0.05));
+      if (delta > tol) continue;
+      if (similarName(label, row.note || "")) return true;
+    }
+    return false;
+  }
+
   for (const item of listed) {
     const existing = await txCol.findOne({
       source: "gmail",
@@ -174,18 +234,30 @@ export async function handleGmailSync(event: APIGatewayProxyEventV2) {
       continue;
     }
 
+    if (await alreadyBookedElsewhere(parsed)) {
+      skipped += 1;
+      continue;
+    }
+
     const now = new Date();
     const monthKey = budgetMonthKey({
       date: parsed.date,
       kind: parsed.kind,
       category: parsed.category,
     });
+    // Prefer a clean display name in note (user can edit on Money).
+    const displayName = (parsed.merchant || parsed.note || "Bank transaction")
+      .replace(/^Review ·\s*/i, "")
+      .trim();
+    const note = parsed.needsReview
+      ? `Review · ${displayName}`
+      : displayName;
     await txCol.insertOne({
       person,
       kind: parsed.kind,
       amountTk: parsed.amountTk,
       category: parsed.category as never,
-      note: parsed.note,
+      note,
       date: parsed.date,
       monthKey,
       receiptFileId: null,

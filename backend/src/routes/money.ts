@@ -100,6 +100,7 @@ function mapTx(tx: {
   monthKey: string;
   receiptFileId?: string | null;
   needsReview?: boolean;
+  source?: string | null;
   createdBy: string;
   createdAt: Date;
   updatedAt: Date;
@@ -115,6 +116,7 @@ function mapTx(tx: {
     monthKey: tx.monthKey,
     receiptFileId: tx.receiptFileId ?? null,
     needsReview: Boolean(tx.needsReview),
+    source: tx.source ?? null,
     createdBy: tx.createdBy,
     createdAt: tx.createdAt.toISOString(),
     updatedAt: tx.updatedAt.toISOString(),
@@ -155,7 +157,11 @@ export async function handleMoneySummary(event: APIGatewayProxyEventV2) {
   await remapLateSalaryMonthKeys();
 
   const txs = await txCol
-    .find({ person: query.person, monthKey: query.month })
+    .find({
+      person: query.person,
+      monthKey: query.month,
+      hiddenDuplicate: { $ne: true },
+    })
     .sort({ date: -1, createdAt: -1 })
     .toArray();
   const budgets = await budgetCol
@@ -199,7 +205,8 @@ export async function handleMoneySummary(event: APIGatewayProxyEventV2) {
       budgetTotalTk: budgetTotal,
       budgetSpentTk: budgetSpent,
       budgetLeftTk: budgetTotal - budgetSpent,
-      recent: txs.slice(0, 12).map(mapTx),
+      // Full month list so Plugin (Gmail) rows stay visible to edit/delete.
+      recent: txs.slice(0, 80).map(mapTx),
     },
     event,
   );

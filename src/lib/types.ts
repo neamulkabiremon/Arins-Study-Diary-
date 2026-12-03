@@ -255,6 +255,8 @@ export interface MoneyTransaction {
   receiptFileId?: string | null;
   /** Cash / unclear — rename category or note when ready */
   needsReview?: boolean;
+  /** gmail | null (manual/sms) */
+  source?: string | null;
   createdBy: string;
   createdAt: string;
   updatedAt: string;
