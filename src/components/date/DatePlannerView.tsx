@@ -5,6 +5,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -222,8 +223,11 @@ export function DatePlannerView() {
   const [stepId, setStepId] = useState<QuizStepId>("welcome");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [saveHint, setSaveHint] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
+  const plansRef = useRef(plans);
+  plansRef.current = plans;
 
   const steps = useMemo(
     () => buildQuizSteps(answers.venue),
@@ -239,33 +243,142 @@ export function DatePlannerView() {
     [plans, myRole],
   );
   const summary = useMemo(() => summarizeAnswers(answers), [answers]);
-  const showForm = !mine || editing;
+  const showForm = !mine || !mine.completed || editing;
+
+  const writeLocal = useCallback(
+    (
+      nextAnswers: DatePlanAnswers,
+      quizStep: QuizStepId,
+      completed: boolean,
+    ) => {
+      const now = new Date().toISOString();
+      const current = plansRef.current.find((p) => p.authorRole === myRole);
+      const next: DatePlanDto = {
+        id: current?.id ?? `local-${myRole}-${DATE_PLAN_KEY}`,
+        dateKey: DATE_PLAN_KEY,
+        answers: nextAnswers,
+        authorId: me?.id ?? myRole,
+        authorRole: myRole,
+        authorName: me?.displayName ?? (myRole === "emon" ? "Emon" : "Arin"),
+        quizStep,
+        completed,
+        createdAt: current?.createdAt ?? now,
+        updatedAt: now,
+      };
+      const others = plansRef.current.filter((p) => p.authorRole !== myRole);
+      const list = [...others, next];
+      localStorage.setItem(LOCAL_KEY, JSON.stringify(list));
+      setPlans(list);
+      return list;
+    },
+    [me?.displayName, me?.id, myRole],
+  );
+
+  /** Persist every answer — local always; server when live. */
+  const persist = useCallback(
+    async (
+      nextAnswers: DatePlanAnswers,
+      quizStep: QuizStepId,
+      completed: boolean,
+    ) => {
+      writeLocal(nextAnswers, quizStep, completed);
+      if (isDemoMode() || !hasApiBaseUrl()) {
+        setSaveHint(completed ? "Saved on this device" : "Draft saved");
+        return;
+      }
+      try {
+        const { plans: savedPlans } = await apiSaveDatePlan({
+          dateKey: DATE_PLAN_KEY,
+          answers: nextAnswers,
+          quizStep,
+          completed,
+        });
+        setPlans(savedPlans);
+        // Mirror server copy locally too
+        localStorage.setItem(LOCAL_KEY, JSON.stringify(savedPlans));
+        setSaveHint(completed ? "Saved for both of you" : "Progress saved");
+        setError(null);
+      } catch (err) {
+        setSaveHint("Saved on this device (server retry later)");
+        setError(err instanceof Error ? err.message : "Cloud save failed");
+      }
+    },
+    [writeLocal],
+  );
 
   const goNext = useCallback(() => {
     const list = buildQuizSteps(answers.venue);
     const i = list.indexOf(stepId);
-    const next = list[i + 1];
-    if (next) setStepId(next);
-  }, [answers.venue, stepId]);
+    const next = list[i + 1] ?? stepId;
+    setStepId(next);
+    void persist(answers, next, false);
+  }, [answers, persist, stepId]);
 
   const goBack = useCallback(() => {
     const list = buildQuizSteps(answers.venue);
     const i = list.indexOf(stepId);
     const prev = list[i - 1];
-    if (prev) setStepId(prev);
-  }, [answers.venue, stepId]);
+    if (prev) {
+      setStepId(prev);
+      void persist(answers, prev, false);
+    }
+  }, [answers, persist, stepId]);
 
   const load = useCallback(async () => {
     setError(null);
     setLoading(true);
     try {
+      let list: DatePlanDto[] = [];
       if (isDemoMode() || !hasApiBaseUrl()) {
         const raw =
           typeof window !== "undefined" ? localStorage.getItem(LOCAL_KEY) : null;
-        const list: DatePlanDto[] = raw ? (JSON.parse(raw) as DatePlanDto[]) : [];
-        setPlans(list);
-        const myLocal = list.find((p) => p.authorRole === myRole);
-        if (myLocal) setAnswers(normalizeAnswers(myLocal.answers));
+        list = raw ? (JSON.parse(raw) as DatePlanDto[]) : [];
+      } else {
+        const [{ plans: loaded }, hist] = await Promise.all([
+          apiGetDatePlan(DATE_PLAN_KEY),
+          apiListDatePlanHistory().catch(() => ({ history: [] })),
+        ]);
+        list = loaded;
+        setHistory(hist.history);
+        // Prefer fresher local draft if cloud incomplete
+        const raw = localStorage.getItem(LOCAL_KEY);
+        if (raw) {
+          try {
+            const localList = JSON.parse(raw) as DatePlanDto[];
+            const localMine = localList.find((p) => p.authorRole === myRole);
+            const cloudMine = loaded.find((p) => p.authorRole === myRole);
+            if (
+              localMine &&
+              (!cloudMine ||
+                (!cloudMine.completed &&
+                  new Date(localMine.updatedAt) > new Date(cloudMine.updatedAt)))
+            ) {
+              const merged = [
+                ...loaded.filter((p) => p.authorRole !== myRole),
+                localMine,
+              ];
+              list = merged;
+            }
+          } catch {
+            /* ignore bad local */
+          }
+        }
+      }
+      setPlans(list);
+      const myPlan = list.find((p) => p.authorRole === myRole);
+      if (myPlan) {
+        setAnswers(normalizeAnswers(myPlan.answers));
+        if (!myPlan.completed) {
+          setEditing(true);
+          const resume = myPlan.quizStep as QuizStepId | null | undefined;
+          if (resume && buildQuizSteps(myPlan.answers.venue).includes(resume)) {
+            setStepId(resume);
+          } else {
+            setStepId("venue");
+          }
+        }
+      }
+      if (isDemoMode() || !hasApiBaseUrl()) {
         setHistory(
           list.length
             ? [
@@ -282,16 +395,7 @@ export function DatePlannerView() {
               ]
             : [],
         );
-        return;
       }
-      const [{ plans: loaded }, hist] = await Promise.all([
-        apiGetDatePlan(DATE_PLAN_KEY),
-        apiListDatePlanHistory().catch(() => ({ history: [] })),
-      ]);
-      setPlans(loaded);
-      setHistory(hist.history);
-      const myPlan = loaded.find((p) => p.authorRole === myRole);
-      if (myPlan) setAnswers(normalizeAnswers(myPlan.answers));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load plan");
     } finally {
@@ -315,37 +419,13 @@ export function DatePlannerView() {
     setSaving(true);
     setError(null);
     try {
-      if (isDemoMode() || !hasApiBaseUrl()) {
-        const now = new Date().toISOString();
-        const next: DatePlanDto = {
-          id: mine?.id ?? `local-${myRole}-${DATE_PLAN_KEY}`,
-          dateKey: DATE_PLAN_KEY,
-          answers,
-          authorId: me?.id ?? myRole,
-          authorRole: myRole,
-          authorName: me?.displayName ?? (myRole === "emon" ? "Emon" : "Arin"),
-          createdAt: mine?.createdAt ?? now,
-          updatedAt: now,
-        };
-        const others = plans.filter((p) => p.authorRole !== myRole);
-        const list = [...others, next];
-        localStorage.setItem(LOCAL_KEY, JSON.stringify(list));
-        setPlans(list);
-        setEditing(false);
-        setStepId("review");
-        return;
-      }
-      const { plans: savedPlans } = await apiSaveDatePlan({
-        dateKey: DATE_PLAN_KEY,
-        answers,
-      });
-      setPlans(savedPlans);
+      await persist(answers, "review", true);
       setEditing(false);
       setStepId("review");
-      const hist = await apiListDatePlanHistory().catch(() => null);
-      if (hist) setHistory(hist.history);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save");
+      if (!isDemoMode() && hasApiBaseUrl()) {
+        const hist = await apiListDatePlanHistory().catch(() => null);
+        if (hist) setHistory(hist.history);
+      }
     } finally {
       setSaving(false);
     }
@@ -377,6 +457,11 @@ export function DatePlannerView() {
         <div className="mt-3 overflow-hidden rounded-2xl">
           <CoffeeDate className="h-28 w-full sm:h-32" />
         </div>
+        {saveHint ? (
+          <p className="mt-3 rounded-full bg-white/80 px-3 py-1.5 text-center text-xs font-semibold text-lavender-deep">
+            {saveHint}
+          </p>
+        ) : null}
       </section>
 
       {(mine || theirs) && !editing ? (
@@ -389,10 +474,18 @@ export function DatePlannerView() {
               onClick={() => {
                 setAnswers(normalizeAnswers(mine?.answers));
                 setEditing(true);
-                setStepId("venue");
+                setStepId(
+                  (mine?.quizStep as QuizStepId | null) &&
+                    buildQuizSteps(mine?.answers?.venue ?? null).includes(
+                      mine!.quizStep as QuizStepId,
+                    )
+                    ? (mine!.quizStep as QuizStepId)
+                    : "venue",
+                );
+                setSaveHint(null);
               }}
             >
-              {mine ? "Edit mine" : "Add my answers"}
+              {mine?.completed ? "Edit mine" : mine ? "Continue" : "Add my answers"}
             </Button>
           </div>
           {mine ? <PlanCard plan={mine} highlight /> : null}

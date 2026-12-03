@@ -224,6 +224,8 @@ export interface DatePlanDoc {
   authorId: string;
   authorRole: UserRole;
   authorName: string;
+  quizStep?: string | null;
+  completed?: boolean;
   createdAt: Date;
   updatedAt: Date;
 }

@@ -1072,6 +1072,8 @@ export type DatePlanDto = {
   authorId: string;
   authorRole: "arin" | "emon";
   authorName: string;
+  quizStep?: string | null;
+  completed?: boolean;
   createdAt: string;
   updatedAt: string;
 };
@@ -1104,6 +1106,8 @@ export async function apiListDatePlanHistory() {
 export async function apiSaveDatePlan(body: {
   dateKey?: string;
   answers: import("@/lib/date-plan").DatePlanAnswers;
+  quizStep?: string | null;
+  completed?: boolean;
 }) {
   const res = await fetch(`${apiBase()}/date-plans`, {
     method: "POST",
@@ -1114,6 +1118,8 @@ export async function apiSaveDatePlan(body: {
     body: JSON.stringify({
       dateKey: body.dateKey ?? "2026-12-04",
       answers: body.answers,
+      quizStep: body.quizStep ?? null,
+      completed: Boolean(body.completed),
     }),
   });
   const data = await res.json();

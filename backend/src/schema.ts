@@ -413,4 +413,8 @@ export const datePlanUpsertSchema = z.object({
     .regex(/^\d{4}-\d{2}-\d{2}$/)
     .default("2026-12-04"),
   answers: datePlanAnswersSchema,
+  /** Resume one-question quiz after refresh. */
+  quizStep: z.string().max(40).optional().nullable(),
+  /** false = still answering; true = finished review save. */
+  completed: z.boolean().optional().default(false),
 });

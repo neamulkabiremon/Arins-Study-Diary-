@@ -13,6 +13,8 @@ function serialize(doc: DatePlanDoc) {
     authorId: doc.authorId,
     authorRole: doc.authorRole,
     authorName: doc.authorName,
+    quizStep: doc.quizStep ?? null,
+    completed: Boolean(doc.completed),
     createdAt: doc.createdAt.toISOString(),
     updatedAt: doc.updatedAt.toISOString(),
   };
@@ -78,13 +80,10 @@ export async function handleListDatePlans(event: APIGatewayProxyEventV2) {
   );
 }
 
-/** POST /date-plans — upsert *my* answers for that date (partner's stay). */
+/** POST /date-plans — upsert *my* answers (partial drafts OK). */
 export async function handleUpsertDatePlan(event: APIGatewayProxyEventV2) {
   const user = await requireUser(event);
   const body = datePlanUpsertSchema.parse(parseJsonBody(event));
-  if (!body.answers.venue) {
-    return json(400, { error: "Pick home, outside, or either first." }, event);
-  }
 
   const authorName =
     user.displayName || (user.role === "arin" ? "Arin Mahi" : "Emon");
@@ -99,6 +98,8 @@ export async function handleUpsertDatePlan(event: APIGatewayProxyEventV2) {
         authorId: user.id,
         authorRole: user.role,
         authorName,
+        quizStep: body.quizStep ?? null,
+        completed: Boolean(body.completed),
         updatedAt: now,
       },
       $setOnInsert: {
