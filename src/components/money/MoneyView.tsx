@@ -1,13 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { StickyToast } from "@/components/ui/StickyToast";
 import {
   apiExport,
+  apiGmailAuthUrl,
+  apiGmailDisconnect,
+  apiGmailStatus,
+  apiGmailSync,
   apiMoneyAdvice,
   apiMoneyCreateTransaction,
   apiMoneyDeleteTransaction,
@@ -17,6 +21,7 @@ import {
   apiMoneyUpdateTransaction,
   apiUpload,
   hasApiBaseUrl,
+  type GmailStatus,
 } from "@/lib/api";
 import { dhakaDateString } from "@/lib/dates";
 import { downloadTextFile } from "@/lib/download";
@@ -60,6 +65,7 @@ function money(n: number) {
 
 export function MoneyView() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const session = getSessionUser();
   const moneyFlag = session?.features?.money ?? true;
   const isAllowed = Boolean(session) && moneyFlag;
@@ -100,6 +106,8 @@ export function MoneyView() {
   );
   const [adviceBusy, setAdviceBusy] = useState(false);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [gmail, setGmail] = useState<GmailStatus | null>(null);
+  const [gmailBusy, setGmailBusy] = useState(false);
 
   const categoryOptions = kind === "income" ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
 
@@ -140,6 +148,82 @@ export function MoneyView() {
     if (!isAllowed) return;
     void load();
   }, [isAllowed, load]);
+
+  const loadGmail = useCallback(async () => {
+    if (!hasApiBaseUrl() || !isAllowed) return;
+    try {
+      setGmail(await apiGmailStatus());
+    } catch {
+      setGmail(null);
+    }
+  }, [isAllowed]);
+
+  useEffect(() => {
+    if (!isAllowed) return;
+    void loadGmail();
+  }, [isAllowed, loadGmail]);
+
+  useEffect(() => {
+    const flag = searchParams.get("gmail");
+    if (!flag) return;
+    if (flag === "connected") {
+      const email = searchParams.get("email");
+      setOk(
+        email
+          ? `Gmail connected (${decodeURIComponent(email)}). Hit Sync bank mail.`
+          : "Gmail connected. Hit Sync bank mail.",
+      );
+      void loadGmail();
+    } else if (flag === "error") {
+      setError(
+        `Gmail connect failed: ${searchParams.get("reason") || "unknown"}`,
+      );
+    }
+    router.replace("/money", { scroll: false });
+  }, [loadGmail, router, searchParams]);
+
+  async function connectGmail() {
+    setGmailBusy(true);
+    setError(null);
+    try {
+      const { url } = await apiGmailAuthUrl();
+      window.location.href = url;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not start Gmail connect");
+      setGmailBusy(false);
+    }
+  }
+
+  async function syncGmail() {
+    setGmailBusy(true);
+    setError(null);
+    setOk(null);
+    try {
+      const res = await apiGmailSync();
+      setOk(
+        `Synced ${res.scanned} mails · added ${res.added}, skipped ${res.skipped}, unparsed ${res.unparsed}.`,
+      );
+      await Promise.all([load(), loadGmail()]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Gmail sync failed");
+    } finally {
+      setGmailBusy(false);
+    }
+  }
+
+  async function disconnectGmail() {
+    setGmailBusy(true);
+    setError(null);
+    try {
+      await apiGmailDisconnect();
+      setOk("Gmail disconnected.");
+      await loadGmail();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not disconnect Gmail");
+    } finally {
+      setGmailBusy(false);
+    }
+  }
 
   const topCategories = useMemo(() => {
     if (!summary) return [];
@@ -389,6 +473,64 @@ export function MoneyView() {
             />
           </label>
         </div>
+      </Card>
+
+      <Card className="animate-rise-delay space-y-3">
+        <div>
+          <p className="text-sm font-semibold text-ink">Bank mail (Gmail)</p>
+          <p className="mt-1 text-xs text-ink-muted">
+            Connect the inbox that has the{" "}
+            <span className="font-medium text-ink">Money/Bank</span> label
+            (BRAC alerts). Sync pulls new messages into this ledger once —
+            duplicates stay out.
+          </p>
+        </div>
+        {gmail?.connected ? (
+          <div className="space-y-2">
+            <p className="text-sm text-ink">
+              Connected as{" "}
+              <span className="font-semibold">{gmail.email}</span>
+              {gmail.lastSyncAt ? (
+                <span className="text-ink-muted">
+                  {" "}
+                  · last sync{" "}
+                  {new Date(gmail.lastSyncAt).toLocaleString("en-BD", {
+                    dateStyle: "medium",
+                    timeStyle: "short",
+                  })}
+                  {typeof gmail.lastSyncAdded === "number"
+                    ? ` (+${gmail.lastSyncAdded})`
+                    : ""}
+                </span>
+              ) : null}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                disabled={gmailBusy}
+                onClick={() => void syncGmail()}
+              >
+                {gmailBusy ? "Working…" : "Sync bank mail"}
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={gmailBusy}
+                onClick={() => void disconnectGmail()}
+              >
+                Disconnect
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <Button
+            type="button"
+            disabled={gmailBusy}
+            onClick={() => void connectGmail()}
+          >
+            {gmailBusy ? "Opening Google…" : "Connect Gmail"}
+          </Button>
+        )}
       </Card>
 
       {loading ? (

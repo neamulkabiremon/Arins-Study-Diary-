@@ -156,6 +156,61 @@ export async function apiMoneySummary(person: MoneyPerson, month: string) {
   return data as MoneySummary;
 }
 
+export type GmailStatus = {
+  connected: boolean;
+  email: string | null;
+  label: string;
+  lastSyncAt: string | null;
+  lastSyncAdded: number;
+  lastSyncSkipped: number;
+};
+
+export async function apiGmailStatus() {
+  const res = await fetch(`${apiBase()}/gmail/status`, {
+    headers: { ...authHeader() },
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not load Gmail status");
+  return data as GmailStatus;
+}
+
+export async function apiGmailAuthUrl() {
+  const res = await fetch(`${apiBase()}/gmail/auth-url`, {
+    headers: { ...authHeader() },
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not start Gmail connect");
+  return data as { url: string };
+}
+
+export async function apiGmailSync() {
+  const res = await fetch(`${apiBase()}/gmail/sync`, {
+    method: "POST",
+    headers: { ...authHeader() },
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Gmail sync failed");
+  return data as {
+    ok: boolean;
+    email: string;
+    label: string;
+    scanned: number;
+    added: number;
+    skipped: number;
+    unparsed: number;
+  };
+}
+
+export async function apiGmailDisconnect() {
+  const res = await fetch(`${apiBase()}/gmail/connect`, {
+    method: "DELETE",
+    headers: { ...authHeader() },
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not disconnect Gmail");
+  return data as { ok: boolean };
+}
+
 export async function apiMoneyTransactions(person: MoneyPerson, month: string) {
   const q = new URLSearchParams({ person, month });
   const res = await fetch(`${apiBase()}/money/transactions?${q.toString()}`, {

@@ -5,6 +5,7 @@ import type {
   DatePlanDoc,
   FrogConversationDoc,
   FrogProjectDoc,
+  GmailConnectionDoc,
   MoneyBudgetDoc,
   MoneyTransactionDoc,
   RewardClaimDoc,
@@ -107,7 +108,20 @@ async function ensureIndexes(database: Db) {
       { key: { person: 1, date: -1 } },
       { key: { person: 1, monthKey: 1 } },
       { key: { createdBy: 1, createdAt: -1 } },
+      {
+        key: { source: 1, externalId: 1 },
+        unique: true,
+        name: "source_externalId_unique",
+        partialFilterExpression: {
+          source: { $type: "string" },
+          externalId: { $type: "string" },
+        },
+      },
     ]);
+  await database.collection<GmailConnectionDoc>("gmail_connections").createIndexes([
+    { key: { userId: 1 }, unique: true },
+    { key: { email: 1 } },
+  ]);
   await database.collection<MoneyBudgetDoc>("money_budgets").createIndexes([
     { key: { person: 1, monthKey: 1, category: 1 }, unique: true },
     { key: { person: 1, monthKey: 1 } },
@@ -191,6 +205,12 @@ export async function frogProjects(): Promise<Collection<FrogProjectDoc>> {
 
 export async function datePlans(): Promise<Collection<DatePlanDoc>> {
   return (await getDb()).collection<DatePlanDoc>("date_plans");
+}
+
+export async function gmailConnections(): Promise<
+  Collection<GmailConnectionDoc>
+> {
+  return (await getDb()).collection<GmailConnectionDoc>("gmail_connections");
 }
 
 export { ObjectId };

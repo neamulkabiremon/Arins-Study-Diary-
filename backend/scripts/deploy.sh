@@ -65,6 +65,10 @@ OVERRIDE_ARGS=(
   "SmtpPass=${SMTP_PASS:-}"
   "SmtpFrom=${SMTP_FROM_EMAIL:-diary@neamulkabiremon.com}"
   "ReminderCronSecret=${REMINDER_CRON_SECRET:-}"
+  "GoogleClientId=${GOOGLE_CLIENT_ID:-}"
+  "GoogleClientSecret=${GOOGLE_CLIENT_SECRET:-}"
+  "GoogleRedirectUri=${GOOGLE_REDIRECT_URI_DEPLOY:-https://arins-study-diary.vercel.app/api/auth/gmail/callback}"
+  "GmailUsdToTk=${GMAIL_USD_TO_TK:-122}"
 )
 
 echo "Deploying stack=$STACK region=$REGION ..."

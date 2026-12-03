@@ -92,6 +92,13 @@ import {
   handleListDatePlans,
   handleUpsertDatePlan,
 } from "./routes/date-plans.js";
+import {
+  handleGmailAuthUrl,
+  handleGmailDisconnect,
+  handleGmailOAuthCallback,
+  handleGmailStatus,
+  handleGmailSync,
+} from "./routes/gmail.js";
 
 async function route(event: APIGatewayProxyEventV2) {
   const method = getMethod(event);
@@ -249,6 +256,21 @@ async function route(event: APIGatewayProxyEventV2) {
   }
   if (method === "POST" && path === "/encouragement") {
     return handleCreateNote(event);
+  }
+  if (method === "GET" && path === "/gmail/status") {
+    return handleGmailStatus(event);
+  }
+  if (method === "GET" && path === "/gmail/auth-url") {
+    return handleGmailAuthUrl(event);
+  }
+  if (method === "POST" && path === "/gmail/oauth/callback") {
+    return handleGmailOAuthCallback(event);
+  }
+  if (method === "POST" && path === "/gmail/sync") {
+    return handleGmailSync(event);
+  }
+  if (method === "DELETE" && path === "/gmail/connect") {
+    return handleGmailDisconnect(event);
   }
   if (method === "GET" && path === "/date-plans/history") {
     return handleListDatePlans(event);

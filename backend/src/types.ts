@@ -240,7 +240,29 @@ export interface MoneyTransactionDoc {
   date: string;
   monthKey: string;
   receiptFileId?: string | null;
+  /** e.g. gmail bank sync */
+  source?: string | null;
+  /** Gmail message id (dedupe) */
+  externalId?: string | null;
+  gmailEmail?: string | null;
   createdBy: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface GmailConnectionDoc {
+  _id?: ObjectId;
+  userId: string;
+  role: UserRole;
+  email: string;
+  refreshToken: string;
+  accessToken?: string | null;
+  accessTokenExpiresAt?: Date | null;
+  label: string;
+  lastSyncAt?: Date | null;
+  lastSyncAdded?: number;
+  lastSyncSkipped?: number;
+  lastSyncUnparsed?: number;
   createdAt: Date;
   updatedAt: Date;
 }
