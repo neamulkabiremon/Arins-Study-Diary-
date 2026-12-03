@@ -252,6 +252,7 @@ export const moneyExpenseCategorySchema = z.enum([
   "Dating",
   "Personal",
   "Subscriptions",
+  "Savings",
   "Other",
 ]);
 export const moneyIncomeCategorySchema = z.enum([

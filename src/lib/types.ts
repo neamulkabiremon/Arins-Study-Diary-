@@ -233,6 +233,7 @@ export type MoneyExpenseCategory =
   | "Dating"
   | "Personal"
   | "Subscriptions"
+  | "Savings"
   | "Other";
 export type MoneyIncomeCategory =
   | "Salary"
@@ -252,6 +253,8 @@ export interface MoneyTransaction {
   date: string;
   monthKey: string;
   receiptFileId?: string | null;
+  /** Cash / unclear — rename category or note when ready */
+  needsReview?: boolean;
   createdBy: string;
   createdAt: string;
   updatedAt: string;

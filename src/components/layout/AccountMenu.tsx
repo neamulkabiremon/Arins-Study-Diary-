@@ -288,13 +288,22 @@ export function AccountMenu() {
                 Habits & goals
               </Link>
               {(user?.features?.money ?? true) ? (
-                <Link
-                  href="/money"
-                  onClick={() => setOpen(false)}
-                  className="min-h-11 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-gold-soft transition hover:bg-white/10"
-                >
-                  Money tracker
-                </Link>
+                <>
+                  <Link
+                    href="/money"
+                    onClick={() => setOpen(false)}
+                    className="min-h-11 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-gold-soft transition hover:bg-white/10"
+                  >
+                    Money tracker
+                  </Link>
+                  <Link
+                    href="/plugins"
+                    onClick={() => setOpen(false)}
+                    className="min-h-11 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-gold-soft transition hover:bg-white/10"
+                  >
+                    Plugins
+                  </Link>
+                </>
               ) : null}
               {user?.role === "emon" ? (
                 <Link

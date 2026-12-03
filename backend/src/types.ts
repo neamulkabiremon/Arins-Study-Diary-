@@ -37,6 +37,7 @@ export type MoneyExpenseCategory =
   | "Dating"
   | "Personal"
   | "Subscriptions"
+  | "Savings"
   | "Other";
 export type MoneyIncomeCategory =
   | "Salary"
@@ -245,6 +246,8 @@ export interface MoneyTransactionDoc {
   /** Gmail message id (dedupe) */
   externalId?: string | null;
   gmailEmail?: string | null;
+  /** Cash / unclear payee — rename on Money when ready */
+  needsReview?: boolean;
   createdBy: string;
   createdAt: Date;
   updatedAt: Date;

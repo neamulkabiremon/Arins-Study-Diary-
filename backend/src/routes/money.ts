@@ -99,6 +99,7 @@ function mapTx(tx: {
   date: string;
   monthKey: string;
   receiptFileId?: string | null;
+  needsReview?: boolean;
   createdBy: string;
   createdAt: Date;
   updatedAt: Date;
@@ -113,6 +114,7 @@ function mapTx(tx: {
     date: tx.date,
     monthKey: tx.monthKey,
     receiptFileId: tx.receiptFileId ?? null,
+    needsReview: Boolean(tx.needsReview),
     createdBy: tx.createdBy,
     createdAt: tx.createdAt.toISOString(),
     updatedAt: tx.updatedAt.toISOString(),
@@ -291,6 +293,13 @@ export async function handleMoneyUpdate(
     kind: nextKind,
     category: nextCategory,
   });
+  // Editing category/note clears the accountant “Review” flag.
+  if (body.category || body.note !== undefined) {
+    set.needsReview = false;
+    if (typeof set.note === "string" && set.note.startsWith("Review · ")) {
+      set.note = set.note.replace(/^Review ·\s*/, "");
+    }
+  }
 
   await col.updateOne({ _id }, { $set: set });
   const updated = await col.findOne({ _id });

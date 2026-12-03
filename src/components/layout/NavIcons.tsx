@@ -114,6 +114,25 @@ export function NavIconSvg({
       </svg>
     );
   }
+  if (name === "plugin") {
+    return (
+      <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden>
+        <path
+          d="M8 4v3M16 4v3M7 7h10v4.5a5 5 0 0 1-10 0V7z"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M12 16.5V20M9 20h6"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+        />
+      </svg>
+    );
+  }
   if (name === "review") {
     return (
       <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden>

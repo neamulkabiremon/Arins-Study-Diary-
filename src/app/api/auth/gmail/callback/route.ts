@@ -13,12 +13,12 @@ export async function GET(req: NextRequest) {
 
   if (oauthError) {
     return NextResponse.redirect(
-      `${origin}/money?gmail=error&reason=${encodeURIComponent(oauthError)}`,
+      `${origin}/plugins?gmail=error&reason=${encodeURIComponent(oauthError)}`,
     );
   }
   if (!api || !code || !state) {
     return NextResponse.redirect(
-      `${origin}/money?gmail=error&reason=${encodeURIComponent(
+      `${origin}/plugins?gmail=error&reason=${encodeURIComponent(
         !api ? "api_base_missing" : "missing_code_or_state",
       )}`,
     );
@@ -36,20 +36,20 @@ export async function GET(req: NextRequest) {
     };
     if (!res.ok) {
       return NextResponse.redirect(
-        `${origin}/money?gmail=error&reason=${encodeURIComponent(
+        `${origin}/plugins?gmail=error&reason=${encodeURIComponent(
           data.error || `callback_${res.status}`,
         )}`,
       );
     }
     return NextResponse.redirect(
-      `${origin}/money?gmail=connected&email=${encodeURIComponent(
+      `${origin}/plugins?gmail=connected&email=${encodeURIComponent(
         data.email || "",
       )}`,
     );
   } catch (err) {
     const msg = err instanceof Error ? err.message : "network";
     return NextResponse.redirect(
-      `${origin}/money?gmail=error&reason=${encodeURIComponent(msg)}`,
+      `${origin}/plugins?gmail=error&reason=${encodeURIComponent(msg)}`,
     );
   }
 }

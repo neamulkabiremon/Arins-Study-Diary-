@@ -70,6 +70,14 @@ export const NAV_ITEMS = [
     feature: "money" as const satisfies NavFeature,
   },
   {
+    href: "/plugins",
+    label: "Plugins",
+    short: "Plugins",
+    icon: "plugin" as const,
+    moreOnly: true as const,
+    feature: "money" as const satisfies NavFeature,
+  },
+  {
     href: "/emon",
     label: "Admin",
     short: "Admin",

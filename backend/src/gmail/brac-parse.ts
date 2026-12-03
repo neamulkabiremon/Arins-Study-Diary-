@@ -7,6 +7,8 @@ export type ParsedBankTx = {
   note: string;
   date: string; // YYYY-MM-DD
   merchant: string | null;
+  /** Cash / unclear payee — user should rename later on Money. */
+  needsReview: boolean;
 };
 
 function usdToTk(): number {
@@ -32,26 +34,82 @@ function toTk(parsed: { amount: number; currency: "TK" | "USD" }): number {
   return Math.round(parsed.amount);
 }
 
-function guessCategory(merchant: string | null, kind: "income" | "expense"): string {
-  if (kind === "income") return "Other";
-  const m = (merchant || "").toLowerCase();
-  if (/netflix|spotify|cursor|openai|subscription|gpay|pago/i.test(m)) {
-    return "Subscriptions";
+function classifyExpense(merchant: string | null, text: string): {
+  category: string;
+  needsReview: boolean;
+  label: string | null;
+} {
+  const m = `${merchant || ""} ${text}`.toLowerCase();
+
+  if (/dps|fdr|fixed deposit|savings a\/c|to savings|deposit to.*saving/i.test(m)) {
+    return { category: "Savings", needsReview: false, label: merchant };
   }
-  if (/uber|pathao|atm|bus|metro/i.test(m)) return "Transport";
-  if (/shwapno|food|restaurant|cafe|mart|nutrition|grocery/i.test(m)) {
-    return "Food";
+  if (/netflix|spotify|cursor|openai|aws|amazon web|subscription|pdfleader|adobe|notion|figma/i.test(m)) {
+    return { category: "Subscriptions", needsReview: false, label: merchant };
   }
-  if (/bkash|nagad|rocket|npsb|transfer/i.test(m)) return "Personal";
-  if (/medical|pharmacy|hospital|prescription/i.test(m)) return "Health";
-  return "Other";
+  if (/uber|pathao|bus|metro|ride|cnng|fuel|petrol/i.test(m)) {
+    return { category: "Transport", needsReview: false, label: merchant };
+  }
+  if (/shwapno|foodpanda|hungrynaki|restaurant|cafe|mart|nutrition|grocery|chaldal|meena/i.test(m)) {
+    return { category: "Food", needsReview: false, label: merchant };
+  }
+  if (/medical|pharmacy|hospital|prescription|labaid|popular diagnostic/i.test(m)) {
+    return { category: "Health", needsReview: false, label: merchant };
+  }
+  if (/rent|house|apartment|landlord/i.test(m)) {
+    return { category: "Housing", needsReview: false, label: merchant };
+  }
+  if (/desco|wasa|titas|internet|gp |robi|banglalink|utility|electric|gas bill/i.test(m)) {
+    return { category: "Utilities", needsReview: false, label: merchant };
+  }
+  if (/daraz|pickaboo|shopping|apparel|store/i.test(m)) {
+    return { category: "Shopping", needsReview: false, label: merchant };
+  }
+  if (/university|course|admission|coaching|book/i.test(m)) {
+    return { category: "Education", needsReview: false, label: merchant };
+  }
+  // Cash / wallet / unclear — book as Personal and flag for rename
+  if (/\batm\b|cash withdraw|withdrawn|other bank atm/i.test(m)) {
+    return {
+      category: "Personal",
+      needsReview: true,
+      label: merchant || "Cash withdrawal",
+    };
+  }
+  if (/bkash|nagad|rocket|npsb|wallet/i.test(m)) {
+    return {
+      category: "Personal",
+      needsReview: true,
+      label: merchant || "Wallet transfer",
+    };
+  }
+  if (!merchant || /^[0-9*]+$/.test(merchant.trim())) {
+    return { category: "Other", needsReview: true, label: merchant || "Unlabeled" };
+  }
+  return { category: "Other", needsReview: true, label: merchant };
+}
+
+function classifyIncome(text: string): { category: string; needsReview: boolean } {
+  if (/salary|payroll|eft from|wages/i.test(text)) {
+    return { category: "Salary", needsReview: false };
+  }
+  if (/freelance|upwork|fiverr|client/i.test(text)) {
+    return { category: "Freelance", needsReview: false };
+  }
+  if (/gift|bonus/i.test(text)) {
+    return { category: "Gift", needsReview: false };
+  }
+  if (/family|mother|father|bhai|apu/i.test(text)) {
+    return { category: "Family", needsReview: false };
+  }
+  if (/dps|fdr|savings.*interest|interest credited/i.test(text)) {
+    return { category: "Other", needsReview: false };
+  }
+  return { category: "Other", needsReview: true };
 }
 
 function extractDate(text: string, fallbackIso: string): string {
-  // 02-12-26 or 02-12-2026
-  const dmy = text.match(
-    /\b(\d{1,2})[-\/](\d{1,2})[-\/](\d{2,4})\b/,
-  );
+  const dmy = text.match(/\b(\d{1,2})[-\/](\d{1,2})[-\/](\d{2,4})\b/);
   if (dmy) {
     let year = Number(dmy[3]);
     if (year < 100) year += 2000;
@@ -61,7 +119,6 @@ function extractDate(text: string, fallbackIso: string): string {
       return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
     }
   }
-  // 02 December,2026
   const named = text.match(
     /\b(\d{1,2})\s+(January|February|March|April|May|June|July|August|September|October|November|December),?\s*(\d{4})\b/i,
   );
@@ -91,10 +148,21 @@ function extractDate(text: string, fallbackIso: string): string {
 function shouldSkip(text: string): boolean {
   if (/one time password|\bOTP\b|verification code/i.test(text)) return true;
   if (/logged in to BRAC Bank/i.test(text)) return true;
-  if (/beneficiary.*(deleted|added)/i.test(text) && !/debited|credited|Tk|TK|\$/i.test(text)) {
+  if (
+    /beneficiary.*(deleted|added)/i.test(text) &&
+    !/debited|credited|Tk|TK|\$/i.test(text)
+  ) {
     return true;
   }
   return false;
+}
+
+function buildNote(
+  parts: Array<string | null | undefined>,
+  needsReview: boolean,
+): string {
+  const core = parts.filter(Boolean).join(" · ");
+  return needsReview ? `Review · ${core}` : core;
 }
 
 /**
@@ -107,22 +175,47 @@ export function parseBracEmail(opts: {
 }): ParsedBankTx | null {
   const text = `${opts.subject}\n${opts.body}`.replace(/\s+/g, " ").trim();
   if (!text || shouldSkip(text)) return null;
+  const date = extractDate(text, opts.internalDateIso);
 
-  // Credit card "Transacted Amount 591"
+  // Credit card bill payment from A/C → expense (debt paydown), not shopping
+  if (/payment was made for your credit card|credit card.*debited|debited.*credit card/i.test(text)) {
+    const amt =
+      text.match(/(?:TK|Tk|BDT)\s*([0-9,.]+)/i) ||
+      text.match(/debited by\s*(?:TK|Tk|BDT)?\s*([0-9,.]+)/i);
+    if (amt) {
+      const parsed = parseAmountToken(`TK${amt[1]}`);
+      if (parsed) {
+        return {
+          kind: "expense",
+          amountTk: toTk(parsed),
+          category: "Other",
+          note: buildNote(["BRAC credit card payment"], false),
+          date,
+          merchant: "Credit card payment",
+          needsReview: false,
+        };
+      }
+    }
+  }
+
+  // Credit card "Transacted Amount"
   const ccAmt = text.match(/Transacted Amount\s*([0-9]+(?:\.[0-9]+)?)/i);
   if (ccAmt && /credit card/i.test(text)) {
     const merchant =
-      text.match(/Merchant Name\s+([A-Z0-9 &.'*\-]+?)(?:\s+Transacted|\s+Particulars|$)/i)?.[1]?.trim() ||
-      null;
+      text
+        .match(/Merchant Name\s+([A-Z0-9 &.'*\-]+?)(?:\s+Transacted|\s+Particulars|$)/i)?.[1]
+        ?.trim() || null;
     const amountTk = Math.round(Number(ccAmt[1]));
     if (amountTk > 0) {
+      const cls = classifyExpense(merchant, text);
       return {
-        kind: /payment was made for your credit card/i.test(text) ? "expense" : "expense",
+        kind: "expense",
         amountTk,
-        category: guessCategory(merchant, "expense"),
-        note: ["BRAC credit card", merchant, `৳${amountTk}`].filter(Boolean).join(" · "),
-        date: extractDate(text, opts.internalDateIso),
-        merchant,
+        category: cls.category,
+        note: buildNote(["BRAC credit card", cls.label, `৳${amountTk}`], cls.needsReview),
+        date,
+        merchant: cls.label,
+        needsReview: cls.needsReview,
       };
     }
   }
@@ -133,30 +226,34 @@ export function parseBracEmail(opts: {
   );
   if (transacted) {
     const cur = /\$|USD/i.test(transacted[0]) ? "USD" : "TK";
-    const parsed = parseAmountToken(`${cur === "USD" ? "$" : "TK"}${transacted[1]}`);
+    const parsed = parseAmountToken(
+      `${cur === "USD" ? "$" : "TK"}${transacted[1]}`,
+    );
     if (parsed) {
       const merchant = transacted[2].trim().replace(/\s+/g, " ");
       const amountTk = toTk(parsed);
-      const noteBits = [
-        "BRAC card",
-        merchant,
-        parsed.currency === "USD" ? `USD ${parsed.amount}` : null,
-      ].filter(Boolean);
+      const cls = classifyExpense(merchant, text);
       return {
         kind: "expense",
         amountTk,
-        category: guessCategory(merchant, "expense"),
-        note: noteBits.join(" · "),
-        date: extractDate(text, opts.internalDateIso),
-        merchant,
+        category: cls.category,
+        note: buildNote(
+          [
+            "BRAC card",
+            cls.label,
+            parsed.currency === "USD" ? `USD ${parsed.amount}` : null,
+          ],
+          cls.needsReview,
+        ),
+        date,
+        merchant: cls.label,
+        needsReview: cls.needsReview,
       };
     }
   }
 
-  // withdrawn
-  const withdrawn = text.match(
-    /(?:TK|Tk|BDT)\s*([0-9,.]+)\s+withdrawn from/i,
-  );
+  // ATM / cash withdrawn
+  const withdrawn = text.match(/(?:TK|Tk|BDT)\s*([0-9,.]+)\s+withdrawn from/i);
   if (withdrawn) {
     const parsed = parseAmountToken(`TK${withdrawn[1]}`);
     if (parsed) {
@@ -167,35 +264,80 @@ export function parseBracEmail(opts: {
         kind: "expense",
         amountTk: toTk(parsed),
         category: "Personal",
-        note: `BRAC withdrawal · ${where}`,
-        date: extractDate(text, opts.internalDateIso),
+        note: buildNote([`Cash withdrawal · ${where}`], true),
+        date,
         merchant: where,
+        needsReview: true,
       };
+    }
+  }
+
+  // Savings / DPS deposit style debit
+  if (/debited/i.test(text) && /dps|fdr|savings/i.test(text)) {
+    const amt = text.match(/(?:TK|Tk|BDT)\s*([0-9,.]+)|debited by\s*(?:TK|Tk|BDT)?\s*([0-9,.]+)/i);
+    const raw = amt?.[1] || amt?.[2];
+    if (raw) {
+      const parsed = parseAmountToken(`TK${raw}`);
+      if (parsed) {
+        return {
+          kind: "expense",
+          amountTk: toTk(parsed),
+          category: "Savings",
+          note: buildNote(["Transfer to savings"], false),
+          date,
+          merchant: "Savings",
+          needsReview: false,
+        };
+      }
     }
   }
 
   // credited to A/C
-  const credited = text.match(
-    /(?:TK|Tk|BDT)\s*([0-9,.]+)\s+credited to/i,
-  );
+  const credited = text.match(/(?:TK|Tk|BDT)\s*([0-9,.]+)\s+credited to/i);
   if (credited) {
     const parsed = parseAmountToken(`TK${credited[1]}`);
     if (parsed) {
+      const inc = classifyIncome(text);
       return {
         kind: "income",
         amountTk: toTk(parsed),
-        category: "Other",
-        note: "BRAC credit / incoming",
-        date: extractDate(text, opts.internalDateIso),
+        category: inc.category,
+        note: buildNote(
+          [inc.category === "Salary" ? "Salary credit" : "BRAC credit / incoming"],
+          inc.needsReview,
+        ),
+        date,
         merchant: null,
+        needsReview: inc.needsReview,
       };
     }
   }
 
+  // Account credited via EFT (salary pattern)
+  if (/account credited|credited via|eft from/i.test(text)) {
+    const amt = text.match(/(?:TK|Tk|BDT)\s*([0-9,.]+)/i);
+    if (amt) {
+      const parsed = parseAmountToken(`TK${amt[1]}`);
+      if (parsed) {
+        const inc = classifyIncome(text);
+        return {
+          kind: "income",
+          amountTk: toTk(parsed),
+          category: inc.category,
+          note: buildNote(
+            [inc.category === "Salary" ? "Salary / EFT" : "Incoming transfer"],
+            inc.needsReview,
+          ),
+          date,
+          merchant: null,
+          needsReview: inc.needsReview,
+        };
+      }
+    }
+  }
+
   // debited by Tk X
-  const debited = text.match(
-    /debited by\s*(?:TK|Tk|BDT)?\s*([0-9,.]+)/i,
-  );
+  const debited = text.match(/debited by\s*(?:TK|Tk|BDT)?\s*([0-9,.]+)/i);
   if (debited) {
     const parsed = parseAmountToken(`TK${debited[1]}`);
     if (parsed) {
@@ -203,31 +345,33 @@ export function parseBracEmail(opts: {
         text.match(
           /(?:to|Rocket Wallet No:|BKASH wallet:|Card No:)\s*([A-Z0-9*]+)/i,
         )?.[1] || null;
+      const cls = classifyExpense(dest, text);
       return {
         kind: "expense",
         amountTk: toTk(parsed),
-        category: guessCategory(dest, "expense"),
-        note: ["BRAC debit", dest].filter(Boolean).join(" · "),
-        date: extractDate(text, opts.internalDateIso),
-        merchant: dest,
+        category: cls.category,
+        note: buildNote(["BRAC debit", cls.label], cls.needsReview),
+        date,
+        merchant: cls.label,
+        needsReview: cls.needsReview,
       };
     }
   }
 
   // received Tk X
-  const received = text.match(
-    /received\s*(?:TK|Tk|BDT)?\s*([0-9,.]+)/i,
-  );
+  const received = text.match(/received\s*(?:TK|Tk|BDT)?\s*([0-9,.]+)/i);
   if (received) {
     const parsed = parseAmountToken(`TK${received[1]}`);
     if (parsed) {
+      const inc = classifyIncome(text);
       return {
         kind: "income",
         amountTk: toTk(parsed),
-        category: "Other",
-        note: "BRAC received",
-        date: extractDate(text, opts.internalDateIso),
+        category: inc.category,
+        note: buildNote(["BRAC received"], inc.needsReview),
+        date,
         merchant: null,
+        needsReview: inc.needsReview,
       };
     }
   }

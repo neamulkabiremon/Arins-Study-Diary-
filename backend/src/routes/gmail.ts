@@ -192,6 +192,7 @@ export async function handleGmailSync(event: APIGatewayProxyEventV2) {
       source: "gmail",
       externalId: item.id,
       gmailEmail: email,
+      needsReview: parsed.needsReview,
       createdBy: user.id,
       createdAt: now,
       updatedAt: now,
