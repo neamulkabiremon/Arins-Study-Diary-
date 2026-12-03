@@ -255,6 +255,15 @@ export async function handleMoneyCreate(event: APIGatewayProxyEventV2) {
   };
   const col = await moneyTransactions();
   const r = await col.insertOne(tx);
+  if (tx.note) {
+    const { learnMerchantLabel } = await import("../money-labels.js");
+    await learnMerchantLabel({
+      person: body.person,
+      kind: body.kind,
+      category: String(body.category),
+      label: tx.note,
+    });
+  }
   return json(200, { transaction: mapTx({ ...tx, _id: r.insertedId }) }, event);
 }
 
@@ -312,6 +321,18 @@ export async function handleMoneyUpdate(
   const updated = await col.findOne({ _id });
   if (!updated) return json(404, { error: "Transaction not found." }, event);
   await assertMoneyEnabled(updated.person);
+
+  // Teach the Plugin accountant: next Shwapno/Cursor/… sync uses this label.
+  if (body.category || body.note !== undefined) {
+    const { learnMerchantLabel } = await import("../money-labels.js");
+    await learnMerchantLabel({
+      person: updated.person,
+      kind: updated.kind,
+      category: String(updated.category),
+      label: updated.note,
+    });
+  }
+
   return json(200, { transaction: mapTx(updated) }, event);
 }
 

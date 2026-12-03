@@ -50,7 +50,11 @@ function classifyExpense(merchant: string | null, text: string): {
   if (/uber|pathao|bus|metro|ride|cnng|fuel|petrol/i.test(m)) {
     return { category: "Transport", needsReview: false, label: merchant };
   }
-  if (/shwapno|foodpanda|hungrynaki|restaurant|cafe|mart|nutrition|grocery|chaldal|meena/i.test(m)) {
+  if (
+    /shwapno|swapno|agora|prince\s*bazar|meena|chaldal|unimart|uni\s*mart|foodpanda|hungrynaki|restaurant|cafe|mart|nutrition|grocery/i.test(
+      m,
+    )
+  ) {
     return { category: "Food", needsReview: false, label: merchant };
   }
   if (/medical|pharmacy|hospital|prescription|labaid|popular diagnostic/i.test(m)) {

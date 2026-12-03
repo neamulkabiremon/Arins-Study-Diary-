@@ -11,9 +11,13 @@ import {
   refreshAccessToken,
 } from "../gmail/client.js";
 import { json, parseJsonBody } from "../http.js";
+import {
+  merchantsSimilar,
+  resolveLearnedCategory,
+} from "../money-labels.js";
 import { gmailConnections, moneyTransactions } from "../mongo.js";
 import { budgetMonthKey } from "../money-month.js";
-import type { MoneyPerson } from "../types.js";
+import type { MoneyKind, MoneyPerson } from "../types.js";
 
 const LABEL = "Money/Bank";
 const STATE_SECRET = () =>
@@ -153,62 +157,46 @@ export async function handleGmailSync(event: APIGatewayProxyEventV2) {
   let skipped = 0;
   let unparsed = 0;
 
-  function normalizeBlob(s: string): string {
-    return s
-      .toLowerCase()
-      .replace(/review\s*·/g, " ")
-      .replace(/brac\s+(card|debit|credit card|withdrawal)/g, " ")
-      .replace(/[\[\]]/g, " ")
-      .replace(/[^a-z0-9]+/g, " ")
-      .trim();
+  function shiftDay(isoDay: string, delta: number): string {
+    const d = new Date(`${isoDay}T12:00:00+06:00`);
+    d.setDate(d.getDate() + delta);
+    return d.toISOString().slice(0, 10);
   }
 
-  function tokens(s: string): Set<string> {
-    return new Set(
-      normalizeBlob(s)
-        .split(/\s+/)
-        .filter((t) => t.length >= 3 && !/^(the|and|for|usd|bdt)$/.test(t)),
-    );
-  }
-
-  function similarName(a: string, b: string): boolean {
-    const ta = tokens(a);
-    const tb = tokens(b);
-    if (!ta.size || !tb.size) return false;
-    let hit = 0;
-    for (const t of ta) if (tb.has(t)) hit += 1;
-    const ratio = hit / Math.min(ta.size, tb.size);
-    return hit >= 1 && ratio >= 0.4;
-  }
-
-  /** Skip if SMS/manual already booked same spend (FX noise ±5% or ±8 Tk). */
+  /**
+   * Never double-book: skip if manual/SMS/Gmail already has same spend
+   * (same ±1 day, amount within FX noise, similar merchant/name).
+   */
   async function alreadyBookedElsewhere(parsed: {
-    kind: string;
+    kind: MoneyKind;
     amountTk: number;
     date: string;
     note: string;
     merchant: string | null;
   }): Promise<boolean> {
-    const day = parsed.date;
+    const days = [
+      shiftDay(parsed.date, -1),
+      parsed.date,
+      shiftDay(parsed.date, 1),
+    ];
     const near = await txCol
       .find({
         person,
         kind: parsed.kind,
-        date: {
-          $gte: day,
-          // same calendar day only — bank alerts are same-day
-          $lte: day,
-        },
+        date: { $in: days },
       })
-      .project({ amountTk: 1, note: 1, source: 1, externalId: 1 })
-      .limit(40)
+      .project({ amountTk: 1, note: 1, source: 1 })
+      .limit(80)
       .toArray();
     const label = `${parsed.merchant || ""} ${parsed.note}`;
+    const tol = Math.max(10, Math.round(parsed.amountTk * 0.06));
     for (const row of near) {
-      const delta = Math.abs(row.amountTk - parsed.amountTk);
-      const tol = Math.max(8, Math.round(parsed.amountTk * 0.05));
+      const delta = Math.abs(Number(row.amountTk) - parsed.amountTk);
       if (delta > tol) continue;
-      if (similarName(label, row.note || "")) return true;
+      // Exact/near amount same day with empty/weak names still counts as dup
+      // when within ±3 Tk (manual SMS + Gmail same charge).
+      if (delta <= 3) return true;
+      if (merchantsSimilar(label, row.note || "")) return true;
     }
     return false;
   }
@@ -239,24 +227,32 @@ export async function handleGmailSync(event: APIGatewayProxyEventV2) {
       continue;
     }
 
+    const displayName = (parsed.merchant || parsed.note || "Bank transaction")
+      .replace(/^Review ·\s*/i, "")
+      .trim();
+
+    const learned = await resolveLearnedCategory({
+      person,
+      kind: parsed.kind,
+      merchant: parsed.merchant,
+      note: displayName,
+      fallback: parsed.category,
+    });
+    const category = learned.category;
+    const needsReview = learned.fromLearning ? false : parsed.needsReview;
+    const note = needsReview ? `Review · ${displayName}` : displayName;
+
     const now = new Date();
     const monthKey = budgetMonthKey({
       date: parsed.date,
       kind: parsed.kind,
-      category: parsed.category,
+      category,
     });
-    // Prefer a clean display name in note (user can edit on Money).
-    const displayName = (parsed.merchant || parsed.note || "Bank transaction")
-      .replace(/^Review ·\s*/i, "")
-      .trim();
-    const note = parsed.needsReview
-      ? `Review · ${displayName}`
-      : displayName;
     await txCol.insertOne({
       person,
       kind: parsed.kind,
       amountTk: parsed.amountTk,
-      category: parsed.category as never,
+      category: category as never,
       note,
       date: parsed.date,
       monthKey,
@@ -264,7 +260,7 @@ export async function handleGmailSync(event: APIGatewayProxyEventV2) {
       source: "gmail",
       externalId: item.id,
       gmailEmail: email,
-      needsReview: parsed.needsReview,
+      needsReview,
       createdBy: user.id,
       createdAt: now,
       updatedAt: now,

@@ -281,6 +281,19 @@ export interface MoneyBudgetDoc {
   updatedAt: Date;
 }
 
+/** Learned merchant → category from user edits (Plugin accountant). */
+export interface MoneyLabelRuleDoc {
+  _id?: ObjectId;
+  person: MoneyPerson;
+  kind: MoneyKind;
+  merchantKey: string;
+  category: string;
+  sampleLabel: string;
+  hitCount: number;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 export interface FrogChatMessage {
   id: string;
   role: "user" | "assistant";

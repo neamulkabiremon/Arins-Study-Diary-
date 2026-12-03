@@ -7,6 +7,7 @@ import type {
   FrogProjectDoc,
   GmailConnectionDoc,
   MoneyBudgetDoc,
+  MoneyLabelRuleDoc,
   MoneyTransactionDoc,
   RewardClaimDoc,
   UserDoc,
@@ -126,6 +127,14 @@ async function ensureIndexes(database: Db) {
     { key: { person: 1, monthKey: 1, category: 1 }, unique: true },
     { key: { person: 1, monthKey: 1 } },
   ]);
+  await database.collection<MoneyLabelRuleDoc>("money_label_rules").createIndexes([
+    {
+      key: { person: 1, kind: 1, merchantKey: 1 },
+      unique: true,
+      name: "person_kind_merchant_unique",
+    },
+    { key: { person: 1, updatedAt: -1 } },
+  ]);
   await database
     .collection<FrogConversationDoc>("frog_conversations")
     .createIndexes([
@@ -211,6 +220,12 @@ export async function gmailConnections(): Promise<
   Collection<GmailConnectionDoc>
 > {
   return (await getDb()).collection<GmailConnectionDoc>("gmail_connections");
+}
+
+export async function moneyLabelRules(): Promise<
+  Collection<MoneyLabelRuleDoc>
+> {
+  return (await getDb()).collection<MoneyLabelRuleDoc>("money_label_rules");
 }
 
 export { ObjectId };

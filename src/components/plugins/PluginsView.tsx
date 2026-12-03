@@ -182,15 +182,13 @@ function PluginsInner() {
             <p className="mt-1 text-xs leading-relaxed text-ink-muted">
               Connect the inbox with the{" "}
               <span className="font-medium text-ink">Money/Bank</span> label
-              (BRAC alerts). Sync reads new messages once, books them like an
-              accountant, and skips duplicates. Cash withdrawals and unlabeled
-              transfers get a{" "}
-              <span className="font-medium text-ink">Review</span> tag — rename
-              them anytime on{" "}
+              (BRAC alerts). Sync never double-books something you already added
+              manually. Marts like Shwapno / Agora / Prince Bazar start as Food;
+              when you Edit a name or category on{" "}
               <Link href="/money" className="font-semibold text-lavender underline">
                 Money
               </Link>
-              .
+              , the plugin remembers and uses that label next time.
             </p>
           </div>
         </div>
