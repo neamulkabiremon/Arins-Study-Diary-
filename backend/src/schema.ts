@@ -388,7 +388,7 @@ export const adminFeatureFlagsSchema = z.object({
   features: featureFlagsSchema,
 });
 
-/** Wholesome date planner (no intimate / consent-proof fields). */
+/** Date planner prefs (intimacy = mutual preference share, not legal consent). */
 export const datePlanAnswersSchema = z.object({
   venue: z.enum(["home", "outside", "either"]).nullable(),
   timeOfDay: z.array(z.string().max(40)).max(12).default([]),
@@ -401,7 +401,8 @@ export const datePlanAnswersSchema = z.object({
   homeActivities: z.array(z.string().max(40)).max(12).default([]),
   homeActivityOther: z.string().max(200).default(""),
   hangouts: z.array(z.string().max(40)).max(12).default([]),
-  openToSurprise: z.boolean().default(false),
+  intimacy: z.array(z.string().max(40)).max(12).default([]),
+  openToSurprise: z.boolean().nullable().default(null),
   notes: z.string().max(1000).default(""),
   forPartner: z.string().max(1000).default(""),
 });

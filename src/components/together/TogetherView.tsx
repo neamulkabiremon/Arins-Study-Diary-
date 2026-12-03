@@ -217,7 +217,7 @@ function TogetherInner() {
               4 Dec 2026
             </span>
             <span className="mt-0.5 block text-sm font-semibold text-ink">
-              Plan our date — what do you want to do?
+              Plan our date — one question at a time
             </span>
           </span>
           <span className="shrink-0 rounded-full bg-lavender px-3 py-1 text-xs font-bold text-white">

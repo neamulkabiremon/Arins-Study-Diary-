@@ -1,4 +1,4 @@
-/** Wholesome date planner — both Arin & Emon answer; saved for later. */
+/** Date planner quiz — both answer one question at a time; saved for later. */
 
 export const DATE_PLAN_KEY = "2026-12-04";
 export const DATE_PLAN_LABEL = "4 December 2026";
@@ -69,6 +69,15 @@ export type HangoutId =
   | "deep_talk"
   | "silly_mode";
 
+/** Mutual intimacy preference for the date — not legal consent proof. */
+export type IntimacyId =
+  | "not_tonight"
+  | "cuddles_only"
+  | "more_kissing"
+  | "see_how_we_feel"
+  | "intimate_if_both_want"
+  | "want_sex";
+
 export type DatePlanAnswers = {
   venue: DateVenue | null;
   timeOfDay: TimeOfDayId[];
@@ -81,7 +90,8 @@ export type DatePlanAnswers = {
   homeActivities: HomeActivityId[];
   homeActivityOther: string;
   hangouts: HangoutId[];
-  openToSurprise: boolean;
+  intimacy: IntimacyId[];
+  openToSurprise: boolean | null;
   notes: string;
   forPartner: string;
 };
@@ -109,7 +119,8 @@ export const EMPTY_ANSWERS: DatePlanAnswers = {
   homeActivities: [],
   homeActivityOther: "",
   hangouts: [],
-  openToSurprise: false,
+  intimacy: [],
+  openToSurprise: null,
   notes: "",
   forPartner: "",
 };
@@ -118,12 +129,12 @@ export const VENUE_OPTIONS: { id: DateVenue; title: string; blurb: string }[] = 
   {
     id: "home",
     title: "Emon’s home",
-    blurb: "Cozy day in — cooking, tea, movies, soft time together.",
+    blurb: "A cozy day in — cooking, tea, movies, soft time together.",
   },
   {
     id: "outside",
-    title: "Ghura outside together",
-    blurb: "Tour Dhaka — pick places and what you both want to do.",
+    title: "Travel & explore together",
+    blurb: "Go out in Dhaka — pick places and what you want to explore.",
   },
   {
     id: "either",
@@ -207,6 +218,78 @@ export const HANGOUT_OPTIONS: { id: HangoutId; label: string }[] = [
   { id: "just_together", label: "Just be together quietly" },
 ];
 
+export const INTIMACY_OPTIONS: {
+  id: IntimacyId;
+  title: string;
+  blurb: string;
+}[] = [
+  {
+    id: "not_tonight",
+    title: "Not tonight",
+    blurb: "Keep it sweet — no sex this date.",
+  },
+  {
+    id: "cuddles_only",
+    title: "Cuddles only",
+    blurb: "Close and cozy, nothing more.",
+  },
+  {
+    id: "more_kissing",
+    title: "More kissing",
+    blurb: "Kissing and affection — stop there.",
+  },
+  {
+    id: "see_how_we_feel",
+    title: "See how we feel",
+    blurb: "Decide together in the moment.",
+  },
+  {
+    id: "intimate_if_both_want",
+    title: "Intimate if we both want",
+    blurb: "Only if it still feels good for both of us.",
+  },
+  {
+    id: "want_sex",
+    title: "I want sex",
+    blurb: "I’d like sex to be part of this date — only with a real yes.",
+  },
+];
+
+export type QuizStepId =
+  | "welcome"
+  | "venue"
+  | "time"
+  | "energy"
+  | "food"
+  | "home"
+  | "places"
+  | "outside_acts"
+  | "hangout"
+  | "intimacy"
+  | "surprise"
+  | "notes"
+  | "for_partner"
+  | "review";
+
+export function buildQuizSteps(venue: DateVenue | null): QuizStepId[] {
+  const steps: QuizStepId[] = ["welcome", "venue", "time", "energy", "food"];
+  if (venue === "home" || venue === "either" || !venue) {
+    steps.push("home");
+  }
+  if (venue === "outside" || venue === "either" || !venue) {
+    steps.push("places", "outside_acts");
+  }
+  steps.push(
+    "hangout",
+    "intimacy",
+    "surprise",
+    "notes",
+    "for_partner",
+    "review",
+  );
+  return steps;
+}
+
 export function toggleId<T extends string>(list: T[], id: T): T[] {
   return list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
 }
@@ -224,8 +307,9 @@ function labelsFor<T extends string>(
 export function summarizeAnswers(a: DatePlanAnswers): string[] {
   const lines: string[] = [];
   if (a.venue === "home") lines.push("Venue: Emon’s home");
-  else if (a.venue === "outside") lines.push("Venue: Ghura outside together");
-  else if (a.venue === "either") lines.push("Venue: Happy either way");
+  else if (a.venue === "outside") {
+    lines.push("Venue: Travel & explore together");
+  } else if (a.venue === "either") lines.push("Venue: Happy either way");
 
   if (a.timeOfDay.length) {
     lines.push(`When: ${labelsFor(a.timeOfDay, TIME_OPTIONS)}`);
@@ -239,7 +323,9 @@ export function summarizeAnswers(a: DatePlanAnswers): string[] {
 
   if (a.venue === "home" || a.venue === "either") {
     if (a.homeActivities.length) {
-      lines.push(`Home activities: ${labelsFor(a.homeActivities, HOME_ACTIVITIES)}`);
+      lines.push(
+        `Home activities: ${labelsFor(a.homeActivities, HOME_ACTIVITIES)}`,
+      );
     }
     if (a.homeActivityOther.trim()) {
       lines.push(`Also at home: ${a.homeActivityOther.trim()}`);
@@ -254,7 +340,7 @@ export function summarizeAnswers(a: DatePlanAnswers): string[] {
     }
     if (a.outsideActivities.length) {
       lines.push(
-        `Outside activities: ${labelsFor(a.outsideActivities, OUTSIDE_ACTIVITIES)}`,
+        `Explore: ${labelsFor(a.outsideActivities, OUTSIDE_ACTIVITIES)}`,
       );
     }
     if (a.outsideActivityOther.trim()) {
@@ -265,39 +351,76 @@ export function summarizeAnswers(a: DatePlanAnswers): string[] {
   if (a.hangouts.length) {
     lines.push(`Together: ${labelsFor(a.hangouts, HANGOUT_OPTIONS)}`);
   }
-  if (a.openToSurprise) lines.push("Open to a sweet surprise");
+  if (a.intimacy.length) {
+    const inti = a.intimacy
+      .map((id) => INTIMACY_OPTIONS.find((x) => x.id === id)?.title ?? id)
+      .join(", ");
+    lines.push(`Intimacy preference: ${inti}`);
+  }
+  if (a.openToSurprise === true) lines.push("Open to a sweet surprise");
+  if (a.openToSurprise === false) lines.push("Prefer a planned date");
   if (a.notes.trim()) lines.push(`Notes: ${a.notes.trim()}`);
   if (a.forPartner.trim()) lines.push(`For you: ${a.forPartner.trim()}`);
   return lines;
 }
 
+export function stepCanContinue(
+  step: QuizStepId,
+  a: DatePlanAnswers,
+): boolean {
+  switch (step) {
+    case "welcome":
+      return true;
+    case "venue":
+      return a.venue != null;
+    case "time":
+      return a.timeOfDay.length > 0;
+    case "energy":
+      return a.energy.length > 0;
+    case "food":
+      return a.food.length > 0;
+    case "home":
+      return (
+        a.homeActivities.length > 0 || a.homeActivityOther.trim().length > 0
+      );
+    case "places":
+      return (
+        a.outsidePlaces.length > 0 || a.outsidePlaceOther.trim().length > 0
+      );
+    case "outside_acts":
+      return (
+        a.outsideActivities.length > 0 ||
+        a.outsideActivityOther.trim().length > 0
+      );
+    case "hangout":
+      return a.hangouts.length > 0;
+    case "intimacy":
+      return a.intimacy.length > 0;
+    case "surprise":
+      return a.openToSurprise !== null;
+    case "notes":
+    case "for_partner":
+    case "review":
+      return true;
+    default:
+      return false;
+  }
+}
+
 export function answersReady(a: DatePlanAnswers): boolean {
-  if (!a.venue) return false;
-  if (a.venue === "home") {
-    return a.homeActivities.length > 0 || a.homeActivityOther.trim().length > 0;
-  }
-  if (a.venue === "outside") {
-    return (
-      a.outsidePlaces.length > 0 ||
-      a.outsidePlaceOther.trim().length > 0 ||
-      a.outsideActivities.length > 0 ||
-      a.outsideActivityOther.trim().length > 0
-    );
-  }
-  // either — need at least some preference somewhere
   return (
-    a.homeActivities.length > 0 ||
-    a.homeActivityOther.trim().length > 0 ||
-    a.outsidePlaces.length > 0 ||
-    a.outsideActivities.length > 0 ||
-    a.hangouts.length > 0 ||
-    a.timeOfDay.length > 0 ||
-    a.energy.length > 0 ||
-    a.notes.trim().length > 0
+    a.venue != null &&
+    a.intimacy.length > 0 &&
+    (a.hangouts.length > 0 ||
+      a.homeActivities.length > 0 ||
+      a.outsideActivities.length > 0 ||
+      a.timeOfDay.length > 0)
   );
 }
 
-export function normalizeAnswers(raw: Partial<DatePlanAnswers> | null | undefined): DatePlanAnswers {
+export function normalizeAnswers(
+  raw: Partial<DatePlanAnswers> | null | undefined,
+): DatePlanAnswers {
   return {
     ...EMPTY_ANSWERS,
     ...raw,
@@ -312,7 +435,9 @@ export function normalizeAnswers(raw: Partial<DatePlanAnswers> | null | undefine
     homeActivities: raw?.homeActivities ?? [],
     homeActivityOther: raw?.homeActivityOther ?? "",
     hangouts: raw?.hangouts ?? [],
-    openToSurprise: Boolean(raw?.openToSurprise),
+    intimacy: raw?.intimacy ?? [],
+    openToSurprise:
+      typeof raw?.openToSurprise === "boolean" ? raw.openToSurprise : null,
     notes: raw?.notes ?? "",
     forPartner: raw?.forPartner ?? "",
   };

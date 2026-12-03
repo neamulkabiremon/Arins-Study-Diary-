@@ -211,7 +211,8 @@ export interface DatePlanAnswersDoc {
   homeActivities: string[];
   homeActivityOther: string;
   hangouts: string[];
-  openToSurprise: boolean;
+  intimacy: string[];
+  openToSurprise: boolean | null;
   notes: string;
   forPartner: string;
 }
