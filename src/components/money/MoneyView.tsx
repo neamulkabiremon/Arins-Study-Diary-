@@ -108,6 +108,7 @@ export function MoneyView() {
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [gmail, setGmail] = useState<GmailStatus | null>(null);
   const [gmailBusy, setGmailBusy] = useState(false);
+  const [gmailError, setGmailError] = useState<string | null>(null);
 
   const categoryOptions = kind === "income" ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
 
@@ -184,18 +185,23 @@ export function MoneyView() {
 
   async function connectGmail() {
     setGmailBusy(true);
+    setGmailError(null);
     setError(null);
     try {
       const { url } = await apiGmailAuthUrl();
       window.location.href = url;
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not start Gmail connect");
+      const msg =
+        err instanceof Error ? err.message : "Could not start Gmail connect";
+      setGmailError(msg);
+      setError(msg);
       setGmailBusy(false);
     }
   }
 
   async function syncGmail() {
     setGmailBusy(true);
+    setGmailError(null);
     setError(null);
     setOk(null);
     try {
@@ -205,7 +211,9 @@ export function MoneyView() {
       );
       await Promise.all([load(), loadGmail()]);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Gmail sync failed");
+      const msg = err instanceof Error ? err.message : "Gmail sync failed";
+      setGmailError(msg);
+      setError(msg);
     } finally {
       setGmailBusy(false);
     }
@@ -213,13 +221,17 @@ export function MoneyView() {
 
   async function disconnectGmail() {
     setGmailBusy(true);
+    setGmailError(null);
     setError(null);
     try {
       await apiGmailDisconnect();
       setOk("Gmail disconnected.");
       await loadGmail();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not disconnect Gmail");
+      const msg =
+        err instanceof Error ? err.message : "Could not disconnect Gmail";
+      setGmailError(msg);
+      setError(msg);
     } finally {
       setGmailBusy(false);
     }
@@ -475,7 +487,7 @@ export function MoneyView() {
         </div>
       </Card>
 
-      <Card className="animate-rise-delay space-y-3">
+      <Card className="animate-rise-delay scroll-mt-24 space-y-3 pb-2">
         <div>
           <p className="text-sm font-semibold text-ink">Bank mail (Gmail)</p>
           <p className="mt-1 text-xs text-ink-muted">
@@ -485,6 +497,11 @@ export function MoneyView() {
             duplicates stay out.
           </p>
         </div>
+        {gmailError ? (
+          <p className="rounded-xl border border-danger/20 bg-danger-soft/80 px-3 py-2 text-sm font-medium text-danger">
+            {gmailError}
+          </p>
+        ) : null}
         {gmail?.connected ? (
           <div className="space-y-2">
             <p className="text-sm text-ink">
@@ -525,6 +542,7 @@ export function MoneyView() {
         ) : (
           <Button
             type="button"
+            className="relative z-10"
             disabled={gmailBusy}
             onClick={() => void connectGmail()}
           >
