@@ -123,24 +123,96 @@ function mapTx(tx: {
   };
 }
 
-/** One-shot style remap: late-month salary → next monthKey (idempotent). */
-async function remapLateSalaryMonthKeys() {
+/** Remap day 28–31 txs into next monthKey (idempotent). */
+async function remapLateMonthKeys(person: MoneyPerson, monthHint?: string) {
   const col = await moneyTransactions();
+  const filter: Record<string, unknown> = { person };
+  // Touch current + previous calendar month rows (late days may need to move).
+  if (monthHint && /^\d{4}-\d{2}$/.test(monthHint)) {
+    const y = Number(monthHint.slice(0, 4));
+    const m = Number(monthHint.slice(5, 7));
+    const prev =
+      m === 1
+        ? `${y - 1}-12`
+        : `${y}-${String(m - 1).padStart(2, "0")}`;
+    filter.$or = [
+      { monthKey: monthHint },
+      { monthKey: prev },
+      { date: { $regex: `^(${monthHint}|${prev})-` } },
+    ];
+  }
   const rows = await col
-    .find({ kind: "income", category: "Salary" })
-    .project({ date: 1, category: 1, monthKey: 1 })
+    .find(filter)
+    .project({ date: 1, kind: 1, category: 1, monthKey: 1 })
+    .limit(500)
     .toArray();
   for (const tx of rows) {
     const correct = budgetMonthKey({
       date: tx.date,
-      kind: "income",
-      category: tx.category,
+      kind: tx.kind as "income" | "expense",
+      category: String(tx.category),
     });
     if (tx.monthKey !== correct) {
       await col.updateOne(
         { _id: tx._id },
         { $set: { monthKey: correct, updatedAt: new Date() } },
       );
+    }
+  }
+}
+
+/**
+ * Prefer manual/SMS rows: hide Gmail copies of the same spend so Recent
+ * keeps the labeled manual entry and drops the duplicate plugin row.
+ */
+async function hideGmailDuplicatesOfManual(person: MoneyPerson, month: string) {
+  const { merchantsSimilar } = await import("../money-labels.js");
+  const col = await moneyTransactions();
+  const rows = await col
+    .find({
+      person,
+      monthKey: month,
+      hiddenDuplicate: { $ne: true },
+    })
+    .project({
+      amountTk: 1,
+      note: 1,
+      kind: 1,
+      date: 1,
+      source: 1,
+    })
+    .limit(200)
+    .toArray();
+
+  const manuals = rows.filter((r) => r.source !== "gmail");
+  const gmails = rows.filter((r) => r.source === "gmail");
+  if (!manuals.length || !gmails.length) return;
+
+  for (const g of gmails) {
+    for (const m of manuals) {
+      if (g.kind !== m.kind) continue;
+      const dayDiff = Math.abs(
+        Date.parse(`${g.date}T12:00:00Z`) - Date.parse(`${m.date}T12:00:00Z`),
+      );
+      if (dayDiff > 36 * 60 * 60 * 1000) continue; // > ~1.5 days
+      const delta = Math.abs(Number(g.amountTk) - Number(m.amountTk));
+      const tol = Math.max(10, Math.round(Number(m.amountTk) * 0.06));
+      if (delta > tol) continue;
+      const sameName =
+        delta <= 3 ||
+        merchantsSimilar(String(g.note || ""), String(m.note || ""));
+      if (!sameName) continue;
+      await col.updateOne(
+        { _id: g._id },
+        {
+          $set: {
+            hiddenDuplicate: true,
+            needsReview: false,
+            updatedAt: new Date(),
+          },
+        },
+      );
+      break;
     }
   }
 }
@@ -153,8 +225,8 @@ export async function handleMoneySummary(event: APIGatewayProxyEventV2) {
   const txCol = await moneyTransactions();
   const budgetCol = await moneyBudgets();
 
-  // Keep historical salary in the spending month (25–31 → next month).
-  await remapLateSalaryMonthKeys();
+  await remapLateMonthKeys(query.person, query.month);
+  await hideGmailDuplicatesOfManual(query.person, query.month);
 
   const txs = await txCol
     .find({
@@ -425,7 +497,7 @@ export async function handleMoneyExtract(event: APIGatewayProxyEventV2) {
     "You are a Bangladesh (BDT/Tk) personal finance extractor.",
     "Input may be: shop receipt photo, bank/bKash/Nagad/Rocket SMS screenshot, transaction screenshot, salary slip, OR pasted SMS/message text.",
     "Decide if this is income (salary, received money, gift) or expense (purchase, transfer out, bill).",
-    "For salary: set category to Salary and date to the bank credit day (YYYY-MM-DD). Budget month is decided by the app (day 25–31 salary counts toward next month).",
+    "For salary: set category to Salary and date to the bank credit day (YYYY-MM-DD). Budget month is decided by the app (any txn on day 28–31 counts toward next month).",
     "Return ONLY strict JSON (no markdown):",
     "{",
     '  "amountTk": number,',

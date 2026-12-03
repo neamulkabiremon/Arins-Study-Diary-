@@ -209,20 +209,20 @@ export function MoneyView() {
         await apiMoneyUpdateTransaction(editId, body);
         setOk(
           ledgerMonth !== body.date.slice(0, 7)
-            ? `Updated — salary counts in ${monthKeyLabel(ledgerMonth)}.`
+            ? `Updated — day 28+ books in ${monthKeyLabel(ledgerMonth)}.`
             : "Transaction updated.",
         );
       } else {
         await apiMoneyCreateTransaction(body);
         setOk(
           ledgerMonth !== body.date.slice(0, 7)
-            ? `Added — salary counts in ${monthKeyLabel(ledgerMonth)}.`
+            ? `Added — day 28+ books in ${monthKeyLabel(ledgerMonth)}.`
             : "Transaction added.",
         );
       }
       resetForm();
       if (ledgerMonth !== month) {
-        setMonth(ledgerMonth); // useEffect reloads for the salary budget month
+        setMonth(ledgerMonth); // day 28+ → next month ledger
       } else {
         await load();
       }
@@ -336,15 +336,12 @@ export function MoneyView() {
 
   const hasTx = Boolean(summary?.recent?.length);
   const hasBudgets = Boolean(summary?.budgets?.length);
-  const salaryBudgetMonth = budgetMonthKey({
+  const ledgerBudgetMonth = budgetMonthKey({
     date,
     kind,
     category,
   });
-  const salaryRollsNext =
-    kind === "income" &&
-    category.toLowerCase() === "salary" &&
-    salaryBudgetMonth !== date.slice(0, 7);
+  const rollsNextMonth = ledgerBudgetMonth !== date.slice(0, 7);
 
   if (!isAllowed) {
     return (
@@ -656,12 +653,12 @@ export function MoneyView() {
                 {sourceType ? ` · detected as ${sourceType}` : ""}
               </p>
             ) : null}
-            {salaryRollsNext ? (
+            {rollsNextMonth ? (
               <p className="mt-2 rounded-xl bg-lavender-soft/60 px-3 py-2 text-xs font-medium text-lavender-deep">
-                Salary on day 25–31 counts toward{" "}
-                <span className="font-bold">{monthKeyLabel(salaryBudgetMonth)}</span>{" "}
-                (credit date stays {date}). Expenses from this pay run against that
-                month.
+                Day 28–31 books under{" "}
+                <span className="font-bold">{monthKeyLabel(ledgerBudgetMonth)}</span>{" "}
+                (bank date stays {date}). Open that month in the picker to see it
+                in Recent.
               </p>
             ) : null}
             <div className="mt-3 flex flex-wrap gap-2">
@@ -751,8 +748,9 @@ export function MoneyView() {
           <Card>
             <h2 className="font-display text-xl text-ink">Recent transactions</h2>
             <p className="mt-1 text-xs text-ink-muted">
-              Plugin (Gmail) sync and manual/SMS rows land here. Edit the name,
-              or Delete if something doubled up.
+              Manual and Gmail rows both show here. If Gmail matches something
+              you already added, the plugin copy is hidden. Day 28–31 belongs to
+              next month — switch the month picker to find those.
             </p>
             {summary?.recent?.length ? (
               <ul className="mt-3 divide-y divide-lavender-soft/80 text-sm">
