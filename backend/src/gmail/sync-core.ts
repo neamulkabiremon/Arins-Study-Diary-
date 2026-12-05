@@ -17,13 +17,15 @@ import type { MoneyKind, MoneyPerson } from "../types.js";
 export const GMAIL_BANK_LABEL = "Money/Bank";
 
 /** Bump when parser semantics change; old gmail rows may be repaired. */
-const PARSE_VERSION = 4;
+const PARSE_VERSION = 5;
 
 /** Keep under Gmail "units per minute per user" (messages.get is expensive). */
 const LIST_MAX = 60;
-const REPAIR_MAX = 25;
+const REPAIR_MAX = 40;
 /** Tiny amounts from the old comma-truncation bug (9 from 9,958 / 1 from 1,765). */
 const TRUNCATION_AMOUNT_MAX = 50;
+/** Near-certain truncation artifacts (first digit before a thousands comma). */
+const TRUNCATION_DIGIT_MAX = 20;
 const FETCH_GAP_MS = 120;
 
 export type GmailSyncResult = {
@@ -105,6 +107,11 @@ async function accessTokenForUser(userId: string): Promise<{
   };
 }
 
+function isTruncatedArtifact(amountTk: number): boolean {
+  const n = Number(amountTk);
+  return Number.isFinite(n) && n > 0 && n < TRUNCATION_DIGIT_MAX;
+}
+
 function needsRepair(existing: {
   amountTk?: number;
   ledger?: string | null;
@@ -112,9 +119,12 @@ function needsRepair(existing: {
   gmailParseVersion?: number | null;
 }): boolean {
   if ((existing.gmailParseVersion || 0) < PARSE_VERSION) return true;
+  if (isTruncatedArtifact(Number(existing.amountTk))) return true;
   if (
     Number(existing.amountTk) > 0 &&
-    Number(existing.amountTk) < TRUNCATION_AMOUNT_MAX
+    Number(existing.amountTk) < TRUNCATION_AMOUNT_MAX &&
+    (existing.ledger === "credit_card" ||
+      /credit card/i.test(String(existing.note || "")))
   ) {
     return true;
   }
@@ -149,6 +159,7 @@ export async function syncGmailBankForUser(opts: {
       source: "gmail",
       externalId: { $exists: true, $ne: null },
       $or: [
+        { amountTk: { $gt: 0, $lt: TRUNCATION_DIGIT_MAX } },
         { amountTk: { $gt: 0, $lt: TRUNCATION_AMOUNT_MAX } },
         { gmailParseVersion: { $lt: PARSE_VERSION } },
         { note: { $regex: /miler|mobile\s*biller/i } },
@@ -342,23 +353,28 @@ export async function syncGmailBankForUser(opts: {
         category,
       });
 
+      // Prefer exact fingerprint, then merchant-similar tiny/legacy row, then any
+      // leftover truncated row for this Gmail message (fixes 9→9958 / 1→1765).
+      const tinyOrLegacy = msgRows.find((r) => {
+        const id = String(r.externalId || "");
+        if (id === extId) return false;
+        if (!isTruncatedArtifact(Number(r.amountTk)) && id !== job.id) {
+          return false;
+        }
+        if (id === job.id) return true;
+        return merchantsSimilar(
+          `${parsed.merchant} ${parsed.note}`,
+          String(r.note || ""),
+        );
+      });
+
       const existing =
         byExternal.get(extId) ||
-        // Migrate legacy one-row-per-message onto the matching charge
         (legacyBare &&
         Math.abs(Number(legacyBare.amountTk) - parsed.amountTk) <= 3
           ? legacyBare
           : undefined) ||
-        (legacyBare &&
-        job.mode === "repair" &&
-        Number(legacyBare.amountTk) < TRUNCATION_AMOUNT_MAX &&
-        // truncated 9 vs 9958 — same merchant hint in note
-        merchantsSimilar(
-          `${parsed.merchant} ${parsed.note}`,
-          String(legacyBare.note || ""),
-        )
-          ? legacyBare
-          : undefined);
+        tinyOrLegacy;
 
       if (existing) {
         await txCol.updateOne(
@@ -378,16 +394,47 @@ export async function syncGmailBankForUser(opts: {
             },
           },
         );
-        byExternal.set(extId, existing);
-        if (String(existing.externalId) === job.id) {
-          byExternal.delete(job.id);
+        const oldId = String(existing.externalId || "");
+        byExternal.set(extId, {
+          ...existing,
+          amountTk: parsed.amountTk,
+          externalId: extId,
+          note,
+        });
+        if (oldId && oldId !== extId) byExternal.delete(oldId);
+        // Mark as fixed so we don't reuse the same tiny row for another charge
+        const idx = msgRows.findIndex(
+          (r) => String(r._id) === String(existing._id),
+        );
+        if (idx >= 0) {
+          msgRows[idx] = {
+            ...msgRows[idx],
+            amountTk: parsed.amountTk,
+            externalId: extId,
+            note,
+          };
         }
         repaired += 1;
         continue;
       }
 
       if (await alreadyBookedElsewhere(parsed, ownedIds)) {
-        skipped += 1;
+        // Correct amount already exists under another label — drop leftover truncation row
+        const orphan = msgRows.find(
+          (r) =>
+            isTruncatedArtifact(Number(r.amountTk)) &&
+            merchantsSimilar(
+              `${parsed.merchant} ${parsed.note}`,
+              String(r.note || ""),
+            ),
+        );
+        if (orphan) {
+          await txCol.deleteOne({ _id: orphan._id });
+          byExternal.delete(String(orphan.externalId || ""));
+          repaired += 1;
+        } else {
+          skipped += 1;
+        }
         continue;
       }
 
@@ -415,38 +462,21 @@ export async function syncGmailBankForUser(opts: {
       added += 1;
     }
 
-    // If legacy bare row remains (wrong amount, no merchant match), fix via first parsed charge
-    if (legacyBare && byExternal.has(job.id)) {
-      const first = parsedList[0];
-      if (first) {
-        const extId = externalIdFor(job.id, first);
-        if (!byExternal.has(extId)) {
-          await txCol.updateOne(
-            { _id: legacyBare._id },
-            {
-              $set: {
-                amountTk: first.amountTk,
-                note: first.note,
-                date: first.date,
-                monthKey: budgetMonthKey({
-                  date: first.date,
-                  kind: first.kind,
-                  category: first.category,
-                }),
-                ledger: first.ledger,
-                category: first.category as never,
-                needsReview: first.needsReview,
-                externalId: extId,
-                gmailParseVersion: PARSE_VERSION,
-                updatedAt: new Date(),
-              },
-            },
-          );
-          byExternal.delete(job.id);
-          byExternal.set(extId, legacyBare);
-          repaired += 1;
-        }
+    // Nuke leftover comma-truncation artifacts for this message (1 Tk, 3 Tk, 9 Tk…)
+    const leftoverTinies = msgRows.filter((r) =>
+      isTruncatedArtifact(Number(r.amountTk)),
+    );
+    for (const orphan of leftoverTinies) {
+      // Skip if we already rewrote this row to a fingerprint with a real amount
+      const current = byExternal.get(String(orphan.externalId || ""));
+      if (current && !isTruncatedArtifact(Number(current.amountTk))) continue;
+      const stillTiny = await txCol.findOne({ _id: orphan._id });
+      if (!stillTiny || !isTruncatedArtifact(Number(stillTiny.amountTk))) {
+        continue;
       }
+      await txCol.deleteOne({ _id: orphan._id });
+      byExternal.delete(String(orphan.externalId || ""));
+      repaired += 1;
     }
   }
 

@@ -18,9 +18,21 @@ function usdToTk(): number {
   return Number.isFinite(n) && n > 0 ? n : 122;
 }
 
+/** Normalize odd spaces / thousand-separators Gmail HTML leaves behind. */
+function normalizeMoneyText(raw: string): string {
+  return raw
+    .replace(/[\u00A0\u202F\u2007\u2009]/g, " ")
+    // Arabic / fullwidth / low-9 commas → ASCII
+    .replace(/[\u066C\u201A\u060C\uFF0C]/g, ",")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&#44;/g, ",")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 /** Normalize "9,958" / "9, 958" / "9 958" / "1.765,50" style tokens to a number. */
 function parseAmountToken(raw: string): { amount: number; currency: "TK" | "USD" } | null {
-  let cleaned = raw
+  let cleaned = normalizeMoneyText(raw)
     .replace(/[^\d.,]/g, "")
     .replace(/\s+/g, "")
     .trim();
@@ -43,15 +55,20 @@ function parseAmountToken(raw: string): { amount: number; currency: "TK" | "USD"
   return { amount, currency };
 }
 
-/** Grab amount right after a label; allows spaces around thousand commas. */
+/** Grab amount right after a label; prefers thousand-grouped figures (9,958). */
 function matchLabeledAmount(text: string, label: RegExp): string | null {
-  const re = new RegExp(
-    `${label.source}\\s*([0-9][0-9\\s,]*(?:\\.[0-9]+)?)`,
-    label.flags.includes("i") ? "i" : "",
+  const flags = label.flags.includes("i") ? "i" : "";
+  // Prefer 1,234 / 9,958.13 style so we never stop at the first digit before a comma.
+  const grouped = new RegExp(
+    `${label.source}\\s*([0-9]{1,3}(?:[,\\s][0-9]{3})+(?:\\.[0-9]+)?)`,
+    flags,
   );
-  const m = text.match(re);
+  const plain = new RegExp(
+    `${label.source}\\s*([0-9]+(?:\\.[0-9]+)?)`,
+    flags,
+  );
+  const m = text.match(grouped) || text.match(plain);
   if (!m?.[1]) return null;
-  // Collapse "9, 958" / "9 958" → parseable token
   return m[1].replace(/\s+/g, "").trim();
 }
 
@@ -293,25 +310,35 @@ type CcCharge = {
  */
 function extractCreditCardCharges(text: string): CcCharge[] {
   const charges: CcCharge[] = [];
-  const blockRe =
-    /Merchant Name\s+(.+?)\s+Transacted Amount\s+([0-9][0-9\s,]*(?:\.[0-9]+)?)/gi;
-  let m: RegExpExecArray | null;
-  while ((m = blockRe.exec(text)) !== null) {
-    const after = text.slice(m.index, m.index + 420);
-    const dateRaw =
-      after.match(
-        /Transaction Date and Time\s+(\d{1,2}[-\/]\d{1,2}[-\/]\d{2,4})/i,
-      )?.[1] || null;
+  // Split on each Merchant Name so quoted thread replies still yield every charge.
+  const parts = text.split(/(?=Merchant Name\s+)/i);
+  for (const part of parts) {
+    if (!/Merchant Name\s+/i.test(part) || !/Transacted Amount/i.test(part)) {
+      continue;
+    }
     const merchant =
-      m[1]
-        .replace(/\s+/g, " ")
-        .replace(/\s+Transacted.*$/i, "")
-        .replace(/\s+Particulars.*$/i, "")
+      part
+        .match(
+          /Merchant Name\s+(.+?)(?:\s+Transacted Amount|\s+Transacted Currency|\s+Particulars|$)/i,
+        )?.[1]
+        ?.replace(/\s+/g, " ")
         .trim()
         .slice(0, 80) || null;
+    const amountRaw =
+      matchLabeledAmount(part, /Transacted Amount/i) ||
+      // Fallback: first thousand-grouped number after the label
+      part.match(
+        /Transacted Amount[^0-9]{0,12}([0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]+)?)/i,
+      )?.[1] ||
+      null;
+    if (!amountRaw) continue;
+    const dateRaw =
+      part.match(
+        /Transaction Date and Time\s+(\d{1,2}[-\/]\d{1,2}[-\/]\d{2,4})/i,
+      )?.[1] || null;
     charges.push({
       merchant,
-      amountRaw: m[2].replace(/\s+/g, "").trim(),
+      amountRaw: amountRaw.replace(/\s+/g, "").trim(),
       dateRaw,
     });
   }
@@ -371,7 +398,7 @@ export function parseBracTransactions(opts: {
   body: string;
   internalDateIso: string;
 }): ParsedBankTx[] {
-  const text = `${opts.subject}\n${opts.body}`.replace(/\s+/g, " ").trim();
+  const text = normalizeMoneyText(`${opts.subject}\n${opts.body}`);
   if (!text || shouldSkip(text)) return [];
   const date = extractDate(text, opts.internalDateIso);
   const out: ParsedBankTx[] = [];
