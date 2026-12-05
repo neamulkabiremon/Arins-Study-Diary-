@@ -77,12 +77,12 @@ Parameters:
     Default: "122"
   PhotoStorage:
     Type: String
-    Default: dual
+    Default: s3
     AllowedValues:
       - gridfs
       - s3
       - dual
-    Description: gridfs = legacy only; dual = GridFS+S3; s3 = S3 only
+    Description: gridfs = legacy only; dual = GridFS+S3; s3 = S3 writes (GridFS read fallback until Phase 5)
   MediaSigningEnabled:
     Type: String
     Default: "true"

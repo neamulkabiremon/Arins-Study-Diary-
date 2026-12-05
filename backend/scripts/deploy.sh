@@ -67,7 +67,8 @@ aws ssm put-parameter \
   --type SecureString \
   --value "file://$PRIV_PEM_FILE" \
   --overwrite >/dev/null
-PHOTO_STORAGE_MODE="${PHOTO_STORAGE:-dual}"
+# Phase 4 default: S3 writes only; GridFS read fallback remains in code until Phase 5.
+PHOTO_STORAGE_MODE="${PHOTO_STORAGE:-s3}"
 MEDIA_SIGNING_ENABLED="${MEDIA_SIGNING_ENABLED:-true}"
 
 OVERRIDE_ARGS=(

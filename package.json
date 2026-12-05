@@ -15,6 +15,8 @@
     "backend:deploy": "backend/scripts/deploy.sh",
     "backend:test-bedrock": "backend/scripts/test-bedrock.sh",
     "media:inventory": "npm --prefix backend run media:inventory",
+    "media:migrate": "npm --prefix backend run media:migrate",
+    "media:archive-gridfs": "npm --prefix backend run media:archive-gridfs",
     "media:keys": "npm --prefix backend run media:keys"
   },
   "dependencies": {

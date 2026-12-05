@@ -8,6 +8,8 @@
     "build": "node esbuild.config.mjs",
     "typecheck": "tsc --noEmit",
     "media:inventory": "tsx scripts/media-inventory.ts",
+    "media:migrate": "tsx scripts/migrate-gridfs-to-s3.ts",
+    "media:archive-gridfs": "tsx scripts/archive-gridfs-to-s3.ts",
     "media:keys": "bash scripts/ensure-media-keys.sh",
     "package": "npm run build && sam package --template-file template.yaml --output-template-file .aws-sam/packaged.yaml --s3-bucket \"$SAM_BUCKET\"",
     "deploy": "npm run build && sam deploy --template-file template.yaml --stack-name arins-study-diary-api --capabilities CAPABILITY_IAM --resolve-s3 --no-confirm-changeset"
