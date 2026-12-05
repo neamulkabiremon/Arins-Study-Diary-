@@ -119,26 +119,46 @@ export async function handleGmailDisconnect(event: APIGatewayProxyEventV2) {
 export async function handleGmailSync(event: APIGatewayProxyEventV2) {
   const user = await requireUser(event);
   const person: MoneyPerson = user.role === "arin" ? "arin" : "emon";
-  const result = await syncGmailBankForUser({
-    userId: user.id,
-    person,
-  });
-  return json(
-    200,
-    {
-      ok: true,
-      email: result.email,
-      label: GMAIL_BANK_LABEL,
-      scanned: result.scanned,
-      added: result.added,
-      skipped: result.skipped,
-      unparsed: result.unparsed,
-      aiLabeled: result.aiLabeled,
-      repaired: result.repaired,
-    },
-    event,
-  );
-}
+  try {
+    const result = await syncGmailBankForUser({
+      userId: user.id,
+      person,
+    });
+    return json(
+      200,
+      {
+        ok: true,
+        email: result.email,
+        label: GMAIL_BANK_LABEL,
+        scanned: result.scanned,
+        added: result.added,
+        skipped: result.skipped,
+        unparsed: result.unparsed,
+        aiLabeled: result.aiLabeled,
+        repaired: result.repaired,
+        quotaHit: Boolean(result.quotaHit),
+        message: result.message,
+      },
+      event,
+    );
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    const status =
+      err && typeof err === "object" && "statusCode" in err
+        ? Number((err as { statusCode: unknown }).statusCode)
+        : 500;
+    if (status === 429 || /rate limit|quota exceeded/i.test(msg)) {
+      return json(
+        429,
+        {
+          error:
+            "Gmail rate limit — too many reads in one minute. Wait about a minute, then Sync again.",
+        },
+        event,
+      );
+    }
+    throw err;
+  }
 
 /** Kept for token refresh helper used elsewhere if needed. */
 export async function refreshStoredGmailToken(userId: string) {

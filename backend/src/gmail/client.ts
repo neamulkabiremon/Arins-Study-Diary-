@@ -94,9 +94,17 @@ async function gmailGet<T>(accessToken: string, path: string): Promise<T> {
   });
   const data = (await res.json()) as T & { error?: { message?: string } };
   if (!res.ok) {
+    const raw = data.error?.message || `Gmail API ${res.status}`;
+    const quota =
+      res.status === 429 ||
+      /quota exceeded|rate limit|units per minute/i.test(raw);
     throw Object.assign(
-      new Error(data.error?.message || `Gmail API ${res.status}`),
-      { statusCode: res.status },
+      new Error(
+        quota
+          ? "Gmail rate limit — too many reads in one minute. Wait about a minute, then Sync again."
+          : raw,
+      ),
+      { statusCode: quota ? 429 : res.status },
     );
   }
   return data;

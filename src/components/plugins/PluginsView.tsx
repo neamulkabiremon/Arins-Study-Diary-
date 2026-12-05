@@ -116,8 +116,14 @@ function PluginsInner() {
           ? `, repaired ${res.repaired}`
           : "";
       setOk(
-        `Accountant sync · scanned ${res.scanned}, added ${res.added}, skipped ${res.skipped}, unparsed ${res.unparsed}${aiBit}${repairBit}. Check Money for anything marked Review.`,
+        res.message ||
+          `Accountant sync · scanned ${res.scanned}, added ${res.added}, skipped ${res.skipped}, unparsed ${res.unparsed}${aiBit}${repairBit}. Check Money for anything marked Review.`,
       );
+      if (res.quotaHit) {
+        setGmailError(
+          "Gmail rate limit — wait ~1 minute, then Sync again for remaining mail.",
+        );
+      }
       await loadGmail();
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Gmail sync failed";

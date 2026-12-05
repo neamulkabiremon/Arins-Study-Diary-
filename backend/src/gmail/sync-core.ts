@@ -12,6 +12,14 @@ import type { MoneyKind, MoneyPerson } from "../types.js";
 
 export const GMAIL_BANK_LABEL = "Money/Bank";
 
+/** Bump when parser semantics change; old gmail rows may be repaired. */
+const PARSE_VERSION = 2;
+
+/** Keep under Gmail "units per minute per user" (messages.get is expensive). */
+const LIST_MAX = 40;
+const REPAIR_MAX = 8;
+const FETCH_GAP_MS = 120;
+
 export type GmailSyncResult = {
   email: string;
   scanned: number;
@@ -20,11 +28,29 @@ export type GmailSyncResult = {
   unparsed: number;
   aiLabeled: number;
   repaired: number;
+  quotaHit?: boolean;
+  message?: string;
 };
 
 function textCardMark(note: string): string | null {
   const m = note.match(/card \*{2,}\d{4}/i);
   return m ? m[0] : null;
+}
+
+function sleep(ms: number) {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+function isQuotaError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  const status =
+    err && typeof err === "object" && "statusCode" in err
+      ? Number((err as { statusCode: unknown }).statusCode)
+      : 0;
+  return (
+    status === 429 ||
+    /quota exceeded|rate limit|units per minute/i.test(msg)
+  );
 }
 
 function shiftDay(isoDay: string, delta: number): string {
@@ -63,18 +89,44 @@ async function accessTokenForUser(userId: string): Promise<{
   };
 }
 
+function needsRepair(existing: {
+  amountTk?: number;
+  ledger?: string | null;
+  note?: string | null;
+  gmailParseVersion?: number | null;
+}): boolean {
+  if ((existing.gmailParseVersion || 0) < PARSE_VERSION) return true;
+  // Old comma-truncation bug left tiny amounts (5 from 5,434 / 3 from 3,990).
+  if (Number(existing.amountTk) > 0 && Number(existing.amountTk) < 25) {
+    return true;
+  }
+  return false;
+}
+
 /** Sync Money/Bank label for one connected user into the ledger. */
 export async function syncGmailBankForUser(opts: {
   userId: string;
   person: MoneyPerson;
 }): Promise<GmailSyncResult> {
   const { accessToken, email } = await accessTokenForUser(opts.userId);
-  const listed = await listLabelMessages(accessToken, GMAIL_BANK_LABEL, 100);
+  const listed = await listLabelMessages(accessToken, GMAIL_BANK_LABEL, LIST_MAX);
   const txCol = await moneyTransactions();
   let added = 0;
   let skipped = 0;
   let unparsed = 0;
   let aiLabeled = 0;
+  let repaired = 0;
+  let quotaHit = false;
+
+  const ids = listed.map((m) => m.id);
+  const existingRows = ids.length
+    ? await txCol
+        .find({ source: "gmail", externalId: { $in: ids } })
+        .toArray()
+    : [];
+  const byExternal = new Map(
+    existingRows.map((r) => [String(r.externalId), r]),
+  );
 
   async function alreadyBookedElsewhere(parsed: {
     kind: MoneyKind;
@@ -108,10 +160,39 @@ export async function syncGmailBankForUser(opts: {
     return false;
   }
 
-  let repaired = 0;
-
+  // Fetch only: (1) brand-new ids, (2) a few repair candidates. Never re-GET every mail.
+  const toFetch: { id: string; mode: "new" | "repair" }[] = [];
+  let repairSlots = REPAIR_MAX;
   for (const item of listed) {
-    const msg = await getMessage(accessToken, item.id);
+    const existing = byExternal.get(item.id);
+    if (!existing) {
+      toFetch.push({ id: item.id, mode: "new" });
+      continue;
+    }
+    if (repairSlots > 0 && needsRepair(existing)) {
+      toFetch.push({ id: item.id, mode: "repair" });
+      repairSlots -= 1;
+    } else {
+      skipped += 1;
+    }
+  }
+
+  for (let i = 0; i < toFetch.length; i += 1) {
+    const job = toFetch[i];
+    if (i > 0) await sleep(FETCH_GAP_MS);
+
+    let msg: Awaited<ReturnType<typeof getMessage>>;
+    try {
+      msg = await getMessage(accessToken, job.id);
+    } catch (err) {
+      if (isQuotaError(err)) {
+        quotaHit = true;
+        skipped += toFetch.length - i;
+        break;
+      }
+      throw err;
+    }
+
     const parsed = parseBracEmail({
       subject: msg.subject,
       body: msg.body,
@@ -122,10 +203,7 @@ export async function syncGmailBankForUser(opts: {
       continue;
     }
 
-    const existing = await txCol.findOne({
-      source: "gmail",
-      externalId: item.id,
-    });
+    const existing = byExternal.get(job.id);
 
     let displayName = (parsed.merchant || parsed.note || "Bank transaction")
       .replace(/^Review ·\s*/i, "")
@@ -167,7 +245,6 @@ export async function syncGmailBankForUser(opts: {
       }
     }
 
-    // Keep credit-card markers in the note so ledger stays correct after edits/reload.
     const cardMark = textCardMark(parsed.note);
     const noteCore =
       parsed.ledger === "credit_card"
@@ -190,36 +267,23 @@ export async function syncGmailBankForUser(opts: {
     });
 
     if (existing) {
-      const amountWrong =
-        Math.abs(Number(existing.amountTk) - parsed.amountTk) >= 1;
-      const ledgerWrong = (existing.ledger || "bank") !== ledger;
-      const dateWrong = existing.date !== parsed.date;
-      // Repair truncated comma-amounts / wrong bank tagging on prior syncs.
-      if (
-        amountWrong ||
-        ledgerWrong ||
-        dateWrong ||
-        (ledger === "credit_card" && !/credit card/i.test(existing.note || ""))
-      ) {
-        await txCol.updateOne(
-          { _id: existing._id },
-          {
-            $set: {
-              amountTk: parsed.amountTk,
-              category: category as never,
-              note,
-              date: parsed.date,
-              monthKey,
-              ledger,
-              needsReview,
-              updatedAt: now,
-            },
+      await txCol.updateOne(
+        { _id: existing._id },
+        {
+          $set: {
+            amountTk: parsed.amountTk,
+            category: category as never,
+            note,
+            date: parsed.date,
+            monthKey,
+            ledger,
+            needsReview,
+            gmailParseVersion: PARSE_VERSION,
+            updatedAt: now,
           },
-        );
-        repaired += 1;
-      } else {
-        skipped += 1;
-      }
+        },
+      );
+      repaired += 1;
       continue;
     }
 
@@ -239,9 +303,10 @@ export async function syncGmailBankForUser(opts: {
       ledger,
       receiptFileId: null,
       source: "gmail",
-      externalId: item.id,
+      externalId: job.id,
       gmailEmail: email,
       needsReview,
+      gmailParseVersion: PARSE_VERSION,
       createdBy: opts.userId,
       createdAt: now,
       updatedAt: now,
@@ -271,5 +336,9 @@ export async function syncGmailBankForUser(opts: {
     unparsed,
     aiLabeled,
     repaired,
+    quotaHit,
+    message: quotaHit
+      ? "Gmail rate limit hit — synced what we could. Wait ~1 minute and sync again for the rest."
+      : undefined,
   };
 }

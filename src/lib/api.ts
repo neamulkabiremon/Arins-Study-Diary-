@@ -204,6 +204,8 @@ export async function apiGmailSync() {
     unparsed: number;
     aiLabeled?: number;
     repaired?: number;
+    quotaHit?: boolean;
+    message?: string;
   };
 }
 
