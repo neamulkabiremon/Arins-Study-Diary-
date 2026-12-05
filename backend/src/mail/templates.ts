@@ -1021,6 +1021,81 @@ ${opts.diaryUrl ? opts.diaryUrl : ""}
   return { subject, text, html };
 }
 
+/** Gentle “plan tomorrow?” — once per evening, never spammy. */
+export function planConfirmNudgeEmail(opts: {
+  firstName: string;
+  partnerName: string;
+  forPartner?: boolean;
+  diaryUrl?: string | null;
+}) {
+  const url = `${diaryBaseUrl(opts.diaryUrl)}/tomorrow`;
+  const subject = opts.forPartner
+    ? `${opts.firstName} might love a soft plan nudge · Study Diary`
+    : `${opts.firstName}, lock tomorrow’s plan? · Study Diary`;
+  const text = opts.forPartner
+    ? `Hey ${opts.partnerName},
+
+${opts.firstName} hasn’t locked tomorrow’s plan yet. One gentle cheer in Notes goes a long way — no nagging, just love.
+
+Open Together → Notes: ${diaryBaseUrl(opts.diaryUrl)}/together?tab=notes
+
+— Study Diary`
+    : `Hey ${opts.firstName},
+
+Tomorrow isn’t locked yet. Two minutes with Frog / Plan Tomorrow and you’re set.
+
+${url}
+
+— Study Diary`;
+
+  const html = wrap(
+    opts.forPartner
+      ? `
+    <p style="margin:0 0 6px;font-size:11px;font-weight:700;letter-spacing:0.16em;text-transform:uppercase;color:${BRAND.lavender};">Soft nudge</p>
+    <h1 style="margin:0 0 12px;font-size:26px;line-height:1.25;color:${BRAND.lavenderDeep};">${escapeHtml(opts.firstName)} hasn’t locked tomorrow</h1>
+    <p style="margin:0 0 20px;font-size:15px;line-height:1.55;color:${BRAND.muted};">One kind note beats a dozen reminders. Optional — only if you both opted in.</p>
+    <a href="${escapeHtml(`${diaryBaseUrl(opts.diaryUrl)}/together?tab=notes`)}" style="display:inline-block;padding:14px 22px;border-radius:999px;background:${BRAND.lavenderDeep};color:#fff;font-weight:700;text-decoration:none;">Cheer them in Notes</a>
+  `
+      : `
+    <p style="margin:0 0 6px;font-size:11px;font-weight:700;letter-spacing:0.16em;text-transform:uppercase;color:${BRAND.lavender};">Tonight</p>
+    <h1 style="margin:0 0 12px;font-size:26px;line-height:1.25;color:${BRAND.lavenderDeep};">Lock tomorrow’s plan?</h1>
+    <p style="margin:0 0 20px;font-size:15px;line-height:1.55;color:${BRAND.muted};">Hey ${escapeHtml(opts.firstName)} — a confirmed plan tonight makes tomorrow kinder.</p>
+    <a href="${escapeHtml(url)}" style="display:inline-block;padding:14px 22px;border-radius:999px;background:${BRAND.lavenderDeep};color:#fff;font-weight:700;text-decoration:none;">Plan tomorrow</a>
+  `,
+  );
+  return { subject, text, html };
+}
+
+/** Sunday “Us this week” duo digest. */
+export function weekUsDigestEmail(opts: {
+  firstName: string;
+  weekStart: string;
+  lines: string[];
+  diaryUrl?: string | null;
+}) {
+  const url = `${diaryBaseUrl(opts.diaryUrl)}/together?tab=board`;
+  const subject = `Us this week · from ${opts.weekStart} · Study Diary`;
+  const text = `Hey ${opts.firstName},
+
+Here’s your duo week:
+
+${opts.lines.map((l) => `• ${l}`).join("\n")}
+
+Open Together: ${url}
+
+— Study Diary · Arin & Emon`;
+  const html = wrap(`
+    <p style="margin:0 0 6px;font-size:11px;font-weight:700;letter-spacing:0.16em;text-transform:uppercase;color:${BRAND.lavender};">Us this week</p>
+    <h1 style="margin:0 0 12px;font-size:26px;line-height:1.25;color:${BRAND.lavenderDeep};">Your duo digest</h1>
+    <p style="margin:0 0 16px;font-size:15px;line-height:1.55;color:${BRAND.muted};">Week of ${escapeHtml(opts.weekStart)} — a soft look at how you both showed up.</p>
+    <ul style="margin:0 0 22px;padding-left:18px;font-size:15px;line-height:1.6;color:${BRAND.ink};">
+      ${opts.lines.map((l) => `<li style="margin:0 0 6px;">${escapeHtml(l)}</li>`).join("")}
+    </ul>
+    <a href="${escapeHtml(url)}" style="display:inline-block;padding:14px 22px;border-radius:999px;background:${BRAND.lavenderDeep};color:#fff;font-weight:700;text-decoration:none;">Open Together</a>
+  `);
+  return { subject, text, html };
+}
+
 function escapeHtml(s: string) {
   return s
     .replace(/&/g, "&amp;")

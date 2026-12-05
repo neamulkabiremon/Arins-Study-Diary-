@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { FrogAiEntryButton } from "@/components/frog/FrogFloatingRoom";
 import { DayCompleteModal } from "@/components/today/DayCompleteModal";
+import { EveningCloseRitual } from "@/components/today/EveningCloseRitual";
 import { FrogCard } from "@/components/today/FrogCard";
 import { HandwrittenPlanCard } from "@/components/today/HandwrittenPlanCard";
 import { MoodCheckIn } from "@/components/today/MoodCheckIn";
@@ -283,6 +284,8 @@ export function TodayView() {
       <div className="pt-1 opacity-80 max-lg:pt-3">
         <MotivationalBanner dateStr={todayDate} />
       </div>
+
+      {!demoMode ? <EveningCloseRitual /> : null}
 
       <DayCompleteModal
         open={celebrate}

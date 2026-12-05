@@ -52,11 +52,14 @@ export type MoneyIncomeCategory =
 export type MoneyCategory = MoneyExpenseCategory | MoneyIncomeCategory;
 
 export interface FocusStatus {
+  /** Task id, or "free" for open study presence. */
   taskId: string;
   taskTitle?: string | null;
   minutes: number;
   endsAt: Date;
   startedAt: Date;
+  /** Soft label shown to partner (“ICT revision”). */
+  note?: string | null;
 }
 
 /** Emon Admin can toggle these per person (missing = enabled). */
@@ -83,6 +86,16 @@ export interface UserDoc {
   moodDate?: string | null;
   focusStatus?: FocusStatus | null;
   featureFlags?: Partial<UserFeatureFlags> | null;
+  /**
+   * Soft accountability prefs (missing = safe defaults).
+   * partnerNudgeOptIn default false — never spam partner without consent.
+   */
+  nudgePrefs?: {
+    /** Email me if tomorrow’s plan isn’t confirmed (default true when diary on). */
+    planConfirmEmail?: boolean;
+    /** Allow partner to get one gentle nudge about my missing plan (default false). */
+    partnerNudgeOptIn?: boolean;
+  } | null;
   /** Routines, habits, goals, streak comebacks — per user. */
   productivity?: {
     routines: Array<{
@@ -375,6 +388,31 @@ export interface FrogProjectDoc {
   pinned: boolean;
   /** Optional emoji/short mark for the list */
   icon?: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/** Durable Frog facts (exam path, weak subjects, preferences). */
+export interface FrogMemoryDoc {
+  _id?: ObjectId;
+  ownerId: string;
+  kind: "exam" | "weak" | "habit" | "pref" | "note";
+  text: string;
+  pinned: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/** One evening close ritual per user per Dhaka day. */
+export interface EveningCloseDoc {
+  _id?: ObjectId;
+  ownerId: string;
+  closeDate: string;
+  finished: string;
+  slipped: string;
+  lineToPartner: string;
+  seededTomorrow: boolean;
+  noteSent: boolean;
   createdAt: Date;
   updatedAt: Date;
 }

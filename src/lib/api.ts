@@ -611,7 +611,8 @@ export async function apiFocus(body: {
   action: "start" | "clear";
   taskId?: string;
   taskTitle?: string | null;
-  minutes?: 2 | 25 | 50;
+  minutes?: 2 | 15 | 25 | 50;
+  note?: string | null;
 }) {
   const res = await fetch(`${apiBase()}/focus`, {
     method: "POST",
@@ -626,6 +627,178 @@ export async function apiFocus(body: {
   return data as {
     ok: boolean;
     focusStatus: import("@/lib/types").FocusStatus | null;
+  };
+}
+
+export async function apiGetEveningClose(date?: string) {
+  const q = date ? `?date=${encodeURIComponent(date)}` : "";
+  const res = await fetch(`${apiBase()}/evening-close${q}`, {
+    headers: { ...authHeader() },
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not load evening close");
+  return data as {
+    closeDate: string;
+    close: {
+      finished: string;
+      slipped: string;
+      lineToPartner: string;
+      seededTomorrow: boolean;
+      noteSent: boolean;
+      updatedAt: string;
+    } | null;
+  };
+}
+
+export async function apiPostEveningClose(body: {
+  finished?: string;
+  slipped?: string;
+  lineToPartner?: string;
+  seedTomorrow?: boolean;
+  sendToPartner?: boolean;
+}) {
+  const res = await fetch(`${apiBase()}/evening-close`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...authHeader(),
+    },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not save evening close");
+  return data as {
+    ok: boolean;
+    closeDate: string;
+    seededTomorrow: boolean;
+    noteSent: boolean;
+  };
+}
+
+export async function apiWeekDigest() {
+  const res = await fetch(`${apiBase()}/together/week-digest`, {
+    headers: { ...authHeader() },
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not load week digest");
+  return data as {
+    today: string;
+    weekStart: string;
+    people: Array<{
+      role: "arin" | "emon";
+      displayName: string;
+      streak: number;
+      weekStars: number;
+      weekDone: number;
+      weekTotal: number;
+      topTasks: string[];
+      monthProgressPct: number;
+      dateEligible: boolean;
+      walletBalance: number;
+    }>;
+    photos: Array<{
+      planDate: string;
+      photoFileId: string;
+      photoS3Key: string | null;
+      ownerId: string;
+    }>;
+    safeToSpendTk: number | null;
+    extraDateCost: number;
+  };
+}
+
+export async function apiTogetherTimeline(month?: string) {
+  const q = month ? `?month=${encodeURIComponent(month)}` : "";
+  const res = await fetch(`${apiBase()}/together/timeline${q}`, {
+    headers: { ...authHeader() },
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not load timeline");
+  return data as {
+    month: string;
+    items: Array<{
+      at: string;
+      kind: "photo" | "note" | "date" | "star" | "close";
+      title: string;
+      body?: string | null;
+      photoFileId?: string | null;
+    }>;
+  };
+}
+
+export async function apiListFrogMemories() {
+  const res = await fetch(`${apiBase()}/frog/memories`, {
+    headers: { ...authHeader() },
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not load memories");
+  return data as {
+    memories: Array<{
+      id: string;
+      kind: string;
+      text: string;
+      pinned: boolean;
+      updatedAt: string;
+    }>;
+  };
+}
+
+export async function apiCreateFrogMemory(body: {
+  kind?: string;
+  text: string;
+  pinned?: boolean;
+}) {
+  const res = await fetch(`${apiBase()}/frog/memories`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...authHeader(),
+    },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not save memory");
+  return data as { ok: boolean; memory: { id: string; text: string; kind: string } };
+}
+
+export async function apiDeleteFrogMemory(id: string) {
+  const res = await fetch(`${apiBase()}/frog/memories/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    headers: { ...authHeader() },
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not delete memory");
+  return data as { ok: boolean };
+}
+
+export async function apiGetNudgePrefs() {
+  const res = await fetch(`${apiBase()}/nudge-prefs`, {
+    headers: { ...authHeader() },
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not load nudge prefs");
+  return data as {
+    prefs: { planConfirmEmail: boolean; partnerNudgeOptIn: boolean };
+  };
+}
+
+export async function apiSetNudgePrefs(prefs: {
+  planConfirmEmail?: boolean;
+  partnerNudgeOptIn?: boolean;
+}) {
+  const res = await fetch(`${apiBase()}/nudge-prefs`, {
+    method: "PUT",
+    headers: {
+      "Content-Type": "application/json",
+      ...authHeader(),
+    },
+    body: JSON.stringify(prefs),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not save nudge prefs");
+  return data as {
+    ok: boolean;
+    prefs: { planConfirmEmail: boolean; partnerNudgeOptIn: boolean };
   };
 }
 

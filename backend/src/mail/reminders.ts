@@ -1,6 +1,11 @@
 import { formatInTimeZone } from "date-fns-tz";
 import { ObjectId, type Collection, type Document } from "mongodb";
-import { DHAKA_TZ, dhakaDateString } from "../dates.js";
+import {
+  DHAKA_TZ,
+  dhakaDateString,
+  dhakaTomorrowString,
+  weekStartMonday,
+} from "../dates.js";
 import { flagsFromUser } from "../feature-flags.js";
 import { awards, getDb, plans, users } from "../mongo.js";
 import {
@@ -21,8 +26,13 @@ import { sendMail } from "./smtp.js";
 import {
   dayCompleteEmail,
   nightlyDigestEmail,
+  planConfirmNudgeEmail,
   taskReminderEmail,
+  weekUsDigestEmail,
 } from "./templates.js";
+import { resolveNudgePrefs } from "../routes/nudge-prefs.js";
+import { EXTRA_DATE_COST } from "../reward-rules.js";
+import { getWallet } from "../wallet.js";
 
 async function ownerProfile(ownerId: string): Promise<{
   email: string;
@@ -118,16 +128,210 @@ export async function tickTaskReminders(now = new Date()): Promise<{
   sent: number;
   middaySent: number;
   nightlySent: number;
+  planNudgeSent: number;
+  weekDigestSent: number;
 }> {
   const reminders = await sendTimedReminders(now);
   const midday = await sendMiddayCheckIns(now);
   const nightly = await sendNightlyDigests(now);
+  const planNudge = await sendPlanConfirmNudges(now);
+  const weekDigest = await sendSundayUsDigests(now);
   return {
     checked: reminders.checked,
     sent: reminders.sent,
     middaySent: midday.sent,
     nightlySent: nightly.sent,
+    planNudgeSent: planNudge.sent,
+    weekDigestSent: weekDigest.sent,
   };
+}
+
+/**
+ * 20:00–20:02 Asia/Dhaka — one email if tomorrow’s plan isn’t confirmed.
+ * Partner nudge only when BOTH opted in (never surprise-spam).
+ */
+async function sendPlanConfirmNudges(now: Date): Promise<{ sent: number }> {
+  const hour = Number(formatInTimeZone(now, DHAKA_TZ, "H"));
+  const minute = Number(formatInTimeZone(now, DHAKA_TZ, "m"));
+  if (hour !== 20 || minute > 2) return { sent: 0 };
+
+  const tomorrowDate = dhakaTomorrowString(now);
+
+  const userCol = await users();
+  const planCol = await plans();
+  const db = await getDb();
+  const log = db.collection("mail_log");
+  const duo = await userCol.find({ role: { $in: ["arin", "emon"] } }).toArray();
+  let sent = 0;
+
+  for (const doc of duo) {
+    const flags = flagsFromUser(doc);
+    if (!flags.diary) continue;
+    const prefs = resolveNudgePrefs(doc.nudgePrefs);
+    if (!prefs.planConfirmEmail) continue;
+
+    const ownerId = String(doc._id);
+    const tomorrowPlan = await planCol.findOne({
+      ownerId,
+      planDate: tomorrowDate,
+    });
+    if (tomorrowPlan?.confirmed) continue;
+
+    const profile = await ownerProfile(ownerId);
+    if (!profile) continue;
+
+    const selfKey = `plan-nudge:${tomorrowDate}:${ownerId}`;
+    const reserved = await reserveMailKey(log, {
+      key: selfKey,
+      type: "plan_confirm_nudge",
+      planDate: tomorrowDate,
+      ownerId,
+      role: profile.role,
+      to: profile.email,
+    });
+    if (reserved) {
+      const mail = planConfirmNudgeEmail({
+        firstName: profile.firstName,
+        partnerName: profile.partnerName,
+        diaryUrl: process.env.DIARY_APP_URL,
+      });
+      const result = await sendMail({ to: profile.email, ...mail });
+      await finalizeMailKey(log, selfKey, {
+        subject: mail.subject,
+        ok: result.ok,
+        skipped: result.skipped ?? false,
+        error: result.error ?? null,
+      });
+      if (result.ok) sent += 1;
+    }
+
+    // Partner nudge — only if both opted in
+    if (!prefs.partnerNudgeOptIn) continue;
+    const partnerRole = doc.role === "arin" ? "emon" : "arin";
+    const partner = duo.find((u) => u.role === partnerRole);
+    if (!partner) continue;
+    const partnerPrefs = resolveNudgePrefs(partner.nudgePrefs);
+    if (!partnerPrefs.partnerNudgeOptIn) continue;
+    if (!partner.email) continue;
+
+    const partnerKey = `plan-nudge-partner:${tomorrowDate}:${ownerId}`;
+    const partnerReserved = await reserveMailKey(log, {
+      key: partnerKey,
+      type: "plan_confirm_partner_nudge",
+      planDate: tomorrowDate,
+      ownerId,
+      role: partner.role,
+      to: String(partner.email).toLowerCase(),
+    });
+    if (!partnerReserved) continue;
+
+    const partnerName =
+      (partner.displayName || partnerRole).split(/\s+/)[0] || "friend";
+    const mail = planConfirmNudgeEmail({
+      firstName: profile.firstName,
+      partnerName,
+      forPartner: true,
+      diaryUrl: process.env.DIARY_APP_URL,
+    });
+    const result = await sendMail({
+      to: String(partner.email).toLowerCase(),
+      ...mail,
+    });
+    await finalizeMailKey(log, partnerKey, {
+      subject: mail.subject,
+      ok: result.ok,
+      skipped: result.skipped ?? false,
+      error: result.error ?? null,
+    });
+    if (result.ok) sent += 1;
+  }
+
+  return { sent };
+}
+
+/** Sunday 10:00–10:02 Asia/Dhaka — Us this week digest. */
+async function sendSundayUsDigests(now: Date): Promise<{ sent: number }> {
+  const hour = Number(formatInTimeZone(now, DHAKA_TZ, "H"));
+  const minute = Number(formatInTimeZone(now, DHAKA_TZ, "m"));
+  const weekday = formatInTimeZone(now, DHAKA_TZ, "i"); // 1=Mon … 7=Sun
+  if (weekday !== "7" || hour !== 10 || minute > 2) return { sent: 0 };
+
+  const today = dhakaDateString(now);
+  const weekStart = weekStartMonday(today);
+  const userCol = await users();
+  const planCol = await plans();
+  const awardCol = await awards();
+  const db = await getDb();
+  const log = db.collection("mail_log");
+  const duo = await userCol.find({ role: { $in: ["arin", "emon"] } }).toArray();
+  if (duo.length < 1) return { sent: 0 };
+
+  const lines: string[] = [];
+  for (const u of duo) {
+    const id = String(u._id);
+    const name = (u.displayName || u.role).split(/\s+/)[0] || u.role;
+    const weekPlans = await planCol
+      .find({
+        ownerId: id,
+        planDate: { $gte: weekStart, $lte: today },
+        confirmed: true,
+      })
+      .toArray();
+    let done = 0;
+    let total = 0;
+    for (const p of weekPlans) {
+      for (const t of p.tasks ?? []) {
+        total += 1;
+        if (t.completed) done += 1;
+      }
+    }
+    const stars = await awardCol.countDocuments({
+      ownerId: id,
+      studyStar: true,
+      awardDate: { $gte: weekStart, $lte: today },
+    });
+    const streak = await computeStreak(id, today);
+    const wallet = await getWallet(id);
+    lines.push(
+      `${name}: ${done}/${total} tasks · ${stars} stars · streak ${streak} · ${wallet.balance} pts (date ~${EXTRA_DATE_COST})`,
+    );
+  }
+
+  let sent = 0;
+  for (const u of duo) {
+    const flags = flagsFromUser(u);
+    if (!flags.diary || !u.email) continue;
+    const ownerId = String(u._id);
+    const key = `week-us:${weekStart}:${ownerId}`;
+    const reserved = await reserveMailKey(log, {
+      key,
+      type: "week_us_digest",
+      weekStart,
+      ownerId,
+      role: u.role,
+      to: String(u.email).toLowerCase(),
+    });
+    if (!reserved) continue;
+    const firstName = (u.displayName || u.role).split(/\s+/)[0] || "friend";
+    const mail = weekUsDigestEmail({
+      firstName,
+      weekStart,
+      lines,
+      diaryUrl: process.env.DIARY_APP_URL,
+    });
+    const result = await sendMail({
+      to: String(u.email).toLowerCase(),
+      ...mail,
+    });
+    await finalizeMailKey(log, key, {
+      subject: mail.subject,
+      ok: result.ok,
+      skipped: result.skipped ?? false,
+      error: result.error ?? null,
+    });
+    if (result.ok) sent += 1;
+  }
+  return { sent };
 }
 
 async function sendTimedReminders(now: Date): Promise<{

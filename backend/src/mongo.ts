@@ -3,7 +3,9 @@ import type {
   DailyPlanDoc,
   EncouragementDoc,
   DatePlanDoc,
+  EveningCloseDoc,
   FrogConversationDoc,
+  FrogMemoryDoc,
   FrogProjectDoc,
   GmailConnectionDoc,
   MediaObjectDoc,
@@ -160,6 +162,14 @@ async function ensureIndexes(database: Db) {
     { key: { ownerId: 1, pinned: -1, updatedAt: -1 } },
     { key: { ownerId: 1, name: 1 } },
   ]);
+  await database.collection<FrogMemoryDoc>("frog_memories").createIndexes([
+    { key: { ownerId: 1, pinned: -1, updatedAt: -1 } },
+    { key: { ownerId: 1, kind: 1, updatedAt: -1 } },
+  ]);
+  await database.collection<EveningCloseDoc>("evening_closes").createIndexes([
+    { key: { ownerId: 1, closeDate: 1 }, unique: true },
+    { key: { closeDate: -1 } },
+  ]);
   // One saved plan per person per date (Arin + Emon both keep answers).
   try {
     await database.collection("date_plans").dropIndex("dateKey_1");
@@ -232,6 +242,14 @@ export async function frogConversations(): Promise<
 
 export async function frogProjects(): Promise<Collection<FrogProjectDoc>> {
   return (await getDb()).collection<FrogProjectDoc>("frog_projects");
+}
+
+export async function frogMemories(): Promise<Collection<FrogMemoryDoc>> {
+  return (await getDb()).collection<FrogMemoryDoc>("frog_memories");
+}
+
+export async function eveningCloses(): Promise<Collection<EveningCloseDoc>> {
+  return (await getDb()).collection<EveningCloseDoc>("evening_closes");
 }
 
 export async function datePlans(): Promise<Collection<DatePlanDoc>> {

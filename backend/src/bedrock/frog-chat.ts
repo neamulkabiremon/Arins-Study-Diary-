@@ -91,6 +91,7 @@ export function buildFrogSystem(opts: {
   diaryContext?: string | null;
   projectName?: string | null;
   projectInstructions?: string | null;
+  memoryContext?: string | null;
 }): string {
   let sys = BASE_SYSTEM + modeExtra(opts.mode ?? "general");
   if (opts.projectName?.trim() || opts.projectInstructions?.trim()) {
@@ -98,6 +99,9 @@ export function buildFrogSystem(opts: {
     if (opts.projectInstructions?.trim()) {
       sys += `\nFollow these project instructions carefully:\n${opts.projectInstructions.trim().slice(0, 8000)}`;
     }
+  }
+  if (opts.memoryContext?.trim()) {
+    sys += `\n\n${opts.memoryContext.trim().slice(0, 4000)}`;
   }
   if (opts.diaryContext?.trim()) {
     sys += `\n\nOptional diary snapshot (use only if relevant; do not invent beyond this):\n${opts.diaryContext.trim().slice(0, 6000)}`;
@@ -192,6 +196,7 @@ export async function completeFrogReply(
     diaryContext?: string | null;
     projectName?: string | null;
     projectInstructions?: string | null;
+    memoryContext?: string | null;
     modelId?: string | null;
     maxTokens?: number;
   } = {},
@@ -230,6 +235,7 @@ export async function* streamFrogReply(
     diaryContext?: string | null;
     projectName?: string | null;
     projectInstructions?: string | null;
+    memoryContext?: string | null;
     modelId?: string | null;
     maxTokens?: number;
   } = {},

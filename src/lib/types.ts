@@ -61,6 +61,7 @@ export interface FocusStatus {
   minutes: number;
   endsAt: string;
   startedAt: string;
+  note?: string | null;
 }
 
 export interface WishlistItem {

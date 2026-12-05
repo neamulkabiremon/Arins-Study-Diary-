@@ -5,6 +5,9 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { LavenderSprig } from "@/components/illustrations/Lavender";
 import { DuoLeaderboard } from "@/components/together/DuoLeaderboard";
 import { MemoriesGallery } from "@/components/together/MemoriesGallery";
+import { MemoriesTimeline } from "@/components/together/MemoriesTimeline";
+import { StudyPresence } from "@/components/together/StudyPresence";
+import { UsWeekDigest } from "@/components/together/UsWeekDigest";
 import { NotesView } from "@/components/notes/NotesView";
 import { Tag } from "@/components/ui/Tag";
 import { apiGetPartnerToday, hasApiBaseUrl } from "@/lib/api";
@@ -277,11 +280,24 @@ function TogetherInner() {
       {tab === "notes" ? (
         <NotesView embedded />
       ) : tab === "memories" ? (
-        <MemoriesGallery who="partner" />
+        <div className="space-y-8">
+          <MemoriesTimeline />
+          <MemoriesGallery who="partner" />
+        </div>
       ) : tab === "board" ? (
-        <DuoLeaderboard />
+        <div className="space-y-5">
+          <UsWeekDigest />
+          <DuoLeaderboard />
+        </div>
       ) : (
         <>
+          {data ? (
+            <StudyPresence
+              partnerName={partnerName}
+              partnerFocus={data.partner.focusStatus}
+              onChanged={() => void load()}
+            />
+          ) : null}
           {loading ? (
             <p className="text-sm text-ink-muted">Loading…</p>
           ) : null}

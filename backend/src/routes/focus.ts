@@ -18,21 +18,20 @@ export async function handleFocus(event: APIGatewayProxyEventV2) {
     return json(200, { ok: true, focusStatus: null }, event);
   }
 
-  if (!body.taskId || !body.minutes) {
-    return json(
-      400,
-      { error: "Start focus needs taskId and minutes (2, 25, or 50)." },
-      event,
-    );
+  const minutes = body.minutes ?? 25;
+  if (![2, 15, 25, 50].includes(minutes)) {
+    return json(400, { error: "minutes must be 2, 15, 25, or 50." }, event);
   }
 
-  const endsAt = new Date(now.getTime() + body.minutes * 60 * 1000);
+  const taskId = (body.taskId || "free").trim() || "free";
+  const endsAt = new Date(now.getTime() + minutes * 60 * 1000);
   const focusStatus = {
-    taskId: body.taskId,
-    taskTitle: body.taskTitle ?? null,
-    minutes: body.minutes,
+    taskId,
+    taskTitle: body.taskTitle ?? (taskId === "free" ? "Studying" : null),
+    minutes,
     endsAt,
     startedAt: now,
+    note: body.note?.trim() || null,
   };
 
   await col.updateOne(

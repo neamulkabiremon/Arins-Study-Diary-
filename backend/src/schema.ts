@@ -134,9 +134,34 @@ export const moodSchema = z.object({
 
 export const focusSchema = z.object({
   action: z.enum(["start", "clear"]),
-  taskId: z.string().min(1).optional(),
+  /** Omit or "free" for open study presence (Together). */
+  taskId: z.string().min(1).max(80).optional(),
   taskTitle: z.string().max(300).optional().nullable(),
-  minutes: z.union([z.literal(2), z.literal(25), z.literal(50)]).optional(),
+  minutes: z
+    .union([z.literal(2), z.literal(25), z.literal(50), z.literal(15)])
+    .optional(),
+  note: z.string().max(120).optional().nullable(),
+});
+
+export const eveningCloseSchema = z.object({
+  finished: z.string().max(500).optional().default(""),
+  slipped: z.string().max(500).optional().default(""),
+  lineToPartner: z.string().max(400).optional().default(""),
+  /** Copy incomplete today tasks onto tomorrow (unconfirmed draft). */
+  seedTomorrow: z.boolean().optional().default(true),
+  /** Also post lineToPartner as an encouragement note (emails partner). */
+  sendToPartner: z.boolean().optional().default(false),
+});
+
+export const frogMemorySchema = z.object({
+  kind: z.enum(["exam", "weak", "habit", "pref", "note"]).default("note"),
+  text: z.string().min(1).max(500),
+  pinned: z.boolean().optional().default(false),
+});
+
+export const nudgePrefsSchema = z.object({
+  planConfirmEmail: z.boolean().optional(),
+  partnerNudgeOptIn: z.boolean().optional(),
 });
 
 export const addTaskSchema = z.object({

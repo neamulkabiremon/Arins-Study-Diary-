@@ -330,6 +330,7 @@ type PreparedChat = {
   regenerate: boolean;
   mode: FrogMode;
   diaryContext: string | null;
+  memoryContext: string | null;
   /** When regenerating, replace last assistant instead of pushing user+assistant */
   replaceAssistantOnly: boolean;
   modelRequested: FrogModelTier;
@@ -356,6 +357,8 @@ async function prepareChat(
   const mode = (body.mode ?? "general") as FrogMode;
   const diaryContext =
     body.useDiaryContext && body.diaryContext ? body.diaryContext : null;
+  const { loadFrogMemoryContext } = await import("./frog-memory.js");
+  const memoryContext = await loadFrogMemoryContext(user.id);
   const temporary = Boolean(body.temporary);
   const now = new Date();
   const displayContent =
@@ -423,6 +426,7 @@ async function prepareChat(
       regenerate: false,
       mode,
       diaryContext,
+      memoryContext,
       replaceAssistantOnly: false,
       ...pickModel(message || displayContent),
     };
@@ -464,6 +468,7 @@ async function prepareChat(
       regenerate: true,
       mode,
       diaryContext,
+      memoryContext,
       replaceAssistantOnly: true,
       ...pickModel(lastUser.content),
     };
@@ -504,6 +509,7 @@ async function prepareChat(
       regenerate: false,
       mode,
       diaryContext,
+      memoryContext,
       replaceAssistantOnly: false,
       ...pickModel(message || displayContent),
     };
@@ -532,6 +538,7 @@ async function prepareChat(
       regenerate: false,
       mode,
       diaryContext,
+      memoryContext,
       replaceAssistantOnly: false,
       ...pickModel(message || displayContent),
     };
@@ -560,6 +567,7 @@ async function prepareChat(
     regenerate: false,
     mode,
     diaryContext,
+    memoryContext,
     replaceAssistantOnly: false,
     ...pickModel(message || displayContent),
   };
@@ -844,6 +852,7 @@ function frogReplyOpts(prepared: PreparedChat) {
   return {
     mode: prepared.mode,
     diaryContext: prepared.diaryContext,
+    memoryContext: prepared.memoryContext,
     projectName: prepared.projectName,
     projectInstructions: prepared.projectInstructions,
     modelId: prepared.modelId,

@@ -4,7 +4,13 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AvatarCropModal } from "@/components/layout/AvatarCropModal";
-import { apiMe, apiUpdateAvatar, hasApiBaseUrl } from "@/lib/api";
+import {
+  apiGetNudgePrefs,
+  apiMe,
+  apiSetNudgePrefs,
+  apiUpdateAvatar,
+  hasApiBaseUrl,
+} from "@/lib/api";
 import { useDiary } from "@/lib/diary-store";
 import {
   disableNotificationOptIn,
@@ -39,11 +45,21 @@ export function AccountMenu() {
   const [photoBusy, setPhotoBusy] = useState(false);
   const [cropFile, setCropFile] = useState<File | null>(null);
   const [notifyOn, setNotifyOn] = useState(false);
+  const [planConfirmEmail, setPlanConfirmEmail] = useState(true);
+  const [partnerNudgeOptIn, setPartnerNudgeOptIn] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     setNotifyOn(notificationsOptedIn());
+    if (open && hasApiBaseUrl() && getToken()) {
+      void apiGetNudgePrefs()
+        .then(({ prefs }) => {
+          setPlanConfirmEmail(prefs.planConfirmEmail);
+          setPartnerNudgeOptIn(prefs.partnerNudgeOptIn);
+        })
+        .catch(() => undefined);
+    }
   }, [open]);
 
   useEffect(() => {
@@ -349,6 +365,35 @@ export function AccountMenu() {
                   ? "Browser reminders · on"
                   : "Enable browser reminders"}
               </button>
+              <button
+                type="button"
+                className="min-h-11 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-white/90 transition hover:bg-white/10"
+                onClick={() => {
+                  const next = !planConfirmEmail;
+                  setPlanConfirmEmail(next);
+                  void apiSetNudgePrefs({ planConfirmEmail: next }).catch(
+                    () => setPlanConfirmEmail(!next),
+                  );
+                }}
+              >
+                Plan email nudge · {planConfirmEmail ? "on" : "off"}
+              </button>
+              <button
+                type="button"
+                className="min-h-11 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-white/90 transition hover:bg-white/10"
+                onClick={() => {
+                  const next = !partnerNudgeOptIn;
+                  setPartnerNudgeOptIn(next);
+                  void apiSetNudgePrefs({ partnerNudgeOptIn: next }).catch(
+                    () => setPartnerNudgeOptIn(!next),
+                  );
+                }}
+              >
+                Partner plan nudge · {partnerNudgeOptIn ? "on" : "off"}
+              </button>
+              <p className="px-3 pb-2 text-[10px] leading-relaxed text-white/40">
+                Partner nudge only sends if both of you turn it on.
+              </p>
             </div>
           </div>
 

@@ -171,6 +171,7 @@ export async function handleGetPartnerToday(event: APIGatewayProxyEventV2) {
           taskId: focusRaw.taskId,
           taskTitle: focusRaw.taskTitle ?? null,
           minutes: focusRaw.minutes,
+          note: focusRaw.note ?? null,
           endsAt:
             focusRaw.endsAt instanceof Date
               ? focusRaw.endsAt.toISOString()

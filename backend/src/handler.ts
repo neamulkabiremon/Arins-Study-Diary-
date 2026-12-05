@@ -29,6 +29,23 @@ import {
   handleFulfillReward,
 } from "./routes/rewards.js";
 import { handleFocus } from "./routes/focus.js";
+import {
+  handleGetEveningClose,
+  handlePostEveningClose,
+} from "./routes/evening-close.js";
+import {
+  handleCreateFrogMemory,
+  handleDeleteFrogMemory,
+  handleListFrogMemories,
+} from "./routes/frog-memory.js";
+import {
+  handleGetNudgePrefs,
+  handleSetNudgePrefs,
+} from "./routes/nudge-prefs.js";
+import {
+  handleTogetherTimeline,
+  handleWeekDigest,
+} from "./routes/together-digest.js";
 import { handleSetMood } from "./routes/mood.js";
 import { handleGetPhoto, handlePhotoGallery } from "./routes/photos.js";
 import { handlePresence } from "./routes/presence.js";
@@ -254,6 +271,33 @@ async function route(event: APIGatewayProxyEventV2) {
   }
   if (method === "GET" && path === "/together/leaderboard") {
     return handleGetLeaderboard(event);
+  }
+  if (method === "GET" && path === "/together/week-digest") {
+    return handleWeekDigest(event);
+  }
+  if (method === "GET" && path === "/together/timeline") {
+    return handleTogetherTimeline(event);
+  }
+  if (method === "GET" && path === "/evening-close") {
+    return handleGetEveningClose(event);
+  }
+  if (method === "POST" && path === "/evening-close") {
+    return handlePostEveningClose(event);
+  }
+  if (method === "GET" && path === "/nudge-prefs") {
+    return handleGetNudgePrefs(event);
+  }
+  if (method === "PUT" && path === "/nudge-prefs") {
+    return handleSetNudgePrefs(event);
+  }
+  if (method === "GET" && path === "/frog/memories") {
+    return handleListFrogMemories(event);
+  }
+  if (method === "POST" && path === "/frog/memories") {
+    return handleCreateFrogMemory(event);
+  }
+  if (method === "DELETE" && path.startsWith("/frog/memories/")) {
+    return handleDeleteFrogMemory(event, path.slice("/frog/memories/".length));
   }
   if (method === "GET" && path === "/encouragement") {
     return handleListNotes(event);

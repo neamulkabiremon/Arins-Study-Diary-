@@ -5,6 +5,7 @@ import {
   FrogMarkdown,
   stripPartialFrogActions,
 } from "@/components/frog/FrogMarkdown";
+import { FrogMemoryPanel } from "@/components/frog/FrogMemoryPanel";
 import {
   contentHasEmbeddedImage,
   FrogImageGenerating,
@@ -1586,6 +1587,10 @@ export function FrogChatShell({
             </Button>
           ) : null}
         </header>
+
+        <div className="shrink-0 border-b border-lavender-soft/40 px-3 py-2 sm:px-4">
+          <FrogMemoryPanel />
+        </div>
 
         <div className="flex shrink-0 gap-1.5 overflow-x-auto border-b border-lavender-soft/40 px-3 py-2 sm:px-4">
           {MODES.map((m) => (
