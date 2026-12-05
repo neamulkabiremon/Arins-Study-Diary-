@@ -217,7 +217,12 @@ export async function getMessage(
   const body = rawBody
     .replace(/<style[\s\S]*?<\/style>/gi, " ")
     .replace(/<[^>]+>/g, " ")
-    .replace(/&nbsp;/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&#44;/gi, ",")
+    .replace(/&amp;/gi, "&")
+    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
+    // Keep thousand groups glued: "9, 958" / "9 958" near amounts
+    .replace(/(\d)\s*,\s*(\d{3})\b/g, "$1,$2")
     .replace(/\s+/g, " ")
     .trim();
   return {

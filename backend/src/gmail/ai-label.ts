@@ -68,10 +68,11 @@ export async function aiLabelTransaction(opts: {
     "Rules:",
     "- Shwapno, Agora, Prince Bazar, Meena, Chaldal, Unimart, grocery, restaurant, cafe → Food",
     "- ATM / cash withdrawal / OTHER BANK ATM → Personal, label like ATM cash withdrawal",
+    "- Mobile Biller / Bill Payment for Mob No / prepaid recharge → Personal, label Mobile recharge (include last digits of number)",
     "- bKash/Nagad/Rocket top-up or wallet → Personal",
     "- Cursor, AWS, Netflix, Spotify, SaaS → Subscriptions",
     "- Uber/Pathao → Transport",
-    "label = short clean merchant name (max 48 chars), no balance text.",
+    "label = short clean merchant name (max 48 chars), no balance text. Never invent words like miler.",
   ].join("\n");
 
   try {

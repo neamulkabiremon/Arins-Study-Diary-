@@ -13,11 +13,13 @@ import type { MoneyKind, MoneyPerson } from "../types.js";
 export const GMAIL_BANK_LABEL = "Money/Bank";
 
 /** Bump when parser semantics change; old gmail rows may be repaired. */
-const PARSE_VERSION = 2;
+const PARSE_VERSION = 3;
 
 /** Keep under Gmail "units per minute per user" (messages.get is expensive). */
-const LIST_MAX = 40;
-const REPAIR_MAX = 8;
+const LIST_MAX = 50;
+const REPAIR_MAX = 20;
+/** Tiny amounts from the old comma-truncation bug (9 from 9,958 / 1 from 1,765). */
+const TRUNCATION_AMOUNT_MAX = 50;
 const FETCH_GAP_MS = 120;
 
 export type GmailSyncResult = {
@@ -97,7 +99,18 @@ function needsRepair(existing: {
 }): boolean {
   if ((existing.gmailParseVersion || 0) < PARSE_VERSION) return true;
   // Old comma-truncation bug left tiny amounts (5 from 5,434 / 3 from 3,990).
-  if (Number(existing.amountTk) > 0 && Number(existing.amountTk) < 25) {
+  if (
+    Number(existing.amountTk) > 0 &&
+    Number(existing.amountTk) < TRUNCATION_AMOUNT_MAX
+  ) {
+    return true;
+  }
+  // Mis-labeled mobile top-ups / "miler" junk from subject "Mobile Biller"
+  if (
+    /miler|mobile\s*biller|bill\s*payment\s+for\s+mob/i.test(
+      String(existing.note || ""),
+    )
+  ) {
     return true;
   }
   return false;
@@ -118,7 +131,31 @@ export async function syncGmailBankForUser(opts: {
   let repaired = 0;
   let quotaHit = false;
 
-  const ids = listed.map((m) => m.id);
+  // Also re-fetch older gmail rows that still look comma-truncated / mislabeled,
+  // even when they fell outside the latest LIST_MAX inbox window.
+  const staleBad = await txCol
+    .find({
+      person: opts.person,
+      source: "gmail",
+      externalId: { $exists: true, $ne: null },
+      $or: [
+        { amountTk: { $gt: 0, $lt: TRUNCATION_AMOUNT_MAX } },
+        { gmailParseVersion: { $lt: PARSE_VERSION } },
+        { note: { $regex: /miler|mobile\s*biller/i } },
+      ],
+    })
+    .project({ externalId: 1 })
+    .sort({ updatedAt: -1 })
+    .limit(REPAIR_MAX)
+    .toArray();
+
+  const listedIds = new Set(listed.map((m) => m.id));
+  const repairExtra = staleBad
+    .map((r) => String(r.externalId || ""))
+    .filter((id) => id && !listedIds.has(id))
+    .slice(0, REPAIR_MAX);
+
+  const ids = [...listed.map((m) => m.id), ...repairExtra];
   const existingRows = ids.length
     ? await txCol
         .find({ source: "gmail", externalId: { $in: ids } })
@@ -160,7 +197,7 @@ export async function syncGmailBankForUser(opts: {
     return false;
   }
 
-  // Fetch only: (1) brand-new ids, (2) a few repair candidates. Never re-GET every mail.
+  // Fetch only: (1) brand-new ids, (2) repair candidates (inbox + DB-stale).
   const toFetch: { id: string; mode: "new" | "repair" }[] = [];
   let repairSlots = REPAIR_MAX;
   for (const item of listed) {
@@ -175,6 +212,14 @@ export async function syncGmailBankForUser(opts: {
     } else {
       skipped += 1;
     }
+  }
+  for (const id of repairExtra) {
+    if (repairSlots <= 0) break;
+    if (toFetch.some((j) => j.id === id)) continue;
+    const existing = byExternal.get(id);
+    if (!existing || !needsRepair(existing)) continue;
+    toFetch.push({ id, mode: "repair" });
+    repairSlots -= 1;
   }
 
   for (let i = 0; i < toFetch.length; i += 1) {

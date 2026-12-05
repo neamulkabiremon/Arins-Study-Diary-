@@ -18,15 +18,41 @@ function usdToTk(): number {
   return Number.isFinite(n) && n > 0 ? n : 122;
 }
 
+/** Normalize "9,958" / "9, 958" / "9 958" / "1.765,50" style tokens to a number. */
 function parseAmountToken(raw: string): { amount: number; currency: "TK" | "USD" } | null {
-  const cleaned = raw.replace(/,/g, "").trim();
-  const m = cleaned.match(/^(?:TK|Tk|BDT|USD|\$)?\s*([0-9]+(?:\.[0-9]+)?)$/i);
+  let cleaned = raw
+    .replace(/[^\d.,]/g, "")
+    .replace(/\s+/g, "")
+    .trim();
+  if (!cleaned) return null;
+
+  // European-style 1.765,50 → 1765.50
+  if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(cleaned)) {
+    cleaned = cleaned.replace(/\./g, "").replace(",", ".");
+  } else {
+    // Strip thousand separators (comma or space-inserted comma already gone)
+    cleaned = cleaned.replace(/,/g, "");
+  }
+
+  const m = cleaned.match(/^([0-9]+(?:\.[0-9]+)?)$/);
   if (!m) return null;
   const amount = Number(m[1]);
   if (!Number.isFinite(amount) || amount <= 0) return null;
   const currency =
-    /\$|USD/i.test(raw) || cleaned.startsWith("$") ? "USD" : "TK";
+    /\$|USD/i.test(raw) || /^\s*\$/.test(raw) ? "USD" : "TK";
   return { amount, currency };
+}
+
+/** Grab amount right after a label; allows spaces around thousand commas. */
+function matchLabeledAmount(text: string, label: RegExp): string | null {
+  const re = new RegExp(
+    `${label.source}\\s*([0-9][0-9\\s,]*(?:\\.[0-9]+)?)`,
+    label.flags.includes("i") ? "i" : "",
+  );
+  const m = text.match(re);
+  if (!m?.[1]) return null;
+  // Collapse "9, 958" / "9 958" → parseable token
+  return m[1].replace(/\s+/g, "").trim();
 }
 
 function toTk(parsed: { amount: number; currency: "TK" | "USD" }): number {
@@ -53,17 +79,34 @@ function classifyExpense(merchant: string | null, text: string): {
     return { category: "Transport", needsReview: false, label: merchant };
   }
   if (
-    /shwapno|swapno|agora|prince\s*bazar|princebazar|meena|chaldal|unimart|uni\s*mart|universal\s*mart|lavender|daily\s*bazar|mina\s*bazar|foodpanda|hungrynaki|pizzahut|burger\s*king|kfc|starbucks|restaurant|cafe|mart\b|bazar|kacha\s*bazar|nutrition|grocery/i.test(
+    /shwapno|swapno|agora|prince\s*bazar|princebazar|meena|chaldal|unimart|uni\s*mart|universal\s*mart|lavender|daily\s*bazar|mina\s*bazar|foodpanda|hungrynaki|pizza\s*hut|pizzahut|dessert\s*delight|burger\s*king|kfc|starbucks|restaurant|cafe|mart\b|bazar|kacha\s*bazar|nutrition|grocery|best\s*buy/i.test(
       m,
     )
   ) {
     return { category: "Food", needsReview: false, label: merchant };
   }
-  if (/medical|pharmacy|hospital|prescription|labaid|popular diagnostic/i.test(m)) {
+  if (
+    /medical|pharmacy|pharma|hospital|prescription|labaid|popular diagnostic|islami\s*pharma/i.test(
+      m,
+    )
+  ) {
     return { category: "Health", needsReview: false, label: merchant };
   }
   if (/rent|house|apartment|landlord/i.test(m)) {
     return { category: "Housing", needsReview: false, label: merchant };
+  }
+  // Mobile top-up / Astha "Mobile Biller" / Bill Payment for Mob No
+  if (
+    /mobile\s*biller|bill\s*payment\s+for\s+mob|mob\s*no\s*:|mobile\s*recharge|prepaid\s*recharge|flexiload|skitto/i.test(
+      m,
+    )
+  ) {
+    const mob = m.match(/mob(?:ile)?\s*no\s*:?\s*([0-9*]+)/i)?.[1];
+    return {
+      category: "Personal",
+      needsReview: false,
+      label: mob ? `Mobile recharge (${mob})` : "Mobile recharge",
+    };
   }
   if (/desco|wasa|titas|internet|gp |robi|banglalink|utility|electric|gas bill/i.test(m)) {
     return { category: "Utilities", needsReview: false, label: merchant };
@@ -196,11 +239,11 @@ export function parseBracEmail(opts: {
 
   // Credit card bill payment from A/C → bank cash out (not card spend)
   if (/payment was made for your credit card|credit card.*debited|debited.*credit card|pay credit card bill/i.test(text)) {
-    const amt =
-      text.match(/(?:TK|Tk|BDT)\s*([0-9,.]+)/i) ||
-      text.match(/debited by\s*(?:TK|Tk|BDT)?\s*([0-9,.]+)/i);
-    if (amt) {
-      const parsed = parseAmountToken(`TK${amt[1]}`);
+    const rawAmt =
+      matchLabeledAmount(text, /debited by\s*(?:TK|Tk|BDT)?/i) ||
+      matchLabeledAmount(text, /(?:TK|Tk|BDT)/i);
+    if (rawAmt) {
+      const parsed = parseAmountToken(`TK${rawAmt}`);
       if (parsed) {
         return {
           kind: "expense",
@@ -216,16 +259,42 @@ export function parseBracEmail(opts: {
     }
   }
 
+  // Astha / BRAC "Mobile Biller" — prepaid recharge from bank A/C (not a mystery merchant)
+  if (
+    /mobile\s*biller|bill\s*payment\s+for\s+mob|mob\s*no\s*:/i.test(text) &&
+    /debited/i.test(text)
+  ) {
+    const rawAmt =
+      matchLabeledAmount(text, /debited by\s*(?:TK|Tk|BDT)?/i) ||
+      matchLabeledAmount(text, /(?:TK|Tk|BDT)/i);
+    if (rawAmt) {
+      const parsed = parseAmountToken(`TK${rawAmt}`);
+      if (parsed) {
+        const mob =
+          text.match(/mob(?:ile)?\s*no\s*:?\s*([0-9*]+)/i)?.[1] || null;
+        const label = mob ? `Mobile recharge (${mob})` : "Mobile recharge";
+        return {
+          kind: "expense",
+          amountTk: toTk(parsed),
+          category: "Personal",
+          note: buildNote(["BRAC bank", label], false),
+          date,
+          merchant: label,
+          needsReview: false,
+          ledger: "bank",
+        };
+      }
+    }
+  }
+
   // Credit card "Transaction Alert" / Transacted Amount → credit_card ledger (***2713)
   const isCcAlert =
     /transaction alert for your brac bank credit card/i.test(text) ||
     (/transacted amount/i.test(text) &&
       /brac bank credit card|credit card/i.test(text) &&
       /(?:\*{2,}|\bending\s*)2713\b|card number/i.test(text));
-  const ccAmt = text.match(
-    /Transacted Amount\s*([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]+)?|[0-9]+(?:\.[0-9]+)?)/i,
-  );
-  if (ccAmt && (isCcAlert || /credit card/i.test(text))) {
+  const ccAmtRaw = matchLabeledAmount(text, /Transacted Amount/i);
+  if (ccAmtRaw && (isCcAlert || /credit card/i.test(text))) {
     const merchantRaw =
       text
         .match(
@@ -240,7 +309,7 @@ export function parseBracEmail(opts: {
         .replace(/\s{2,}.*$/, "")
         .trim()
         .slice(0, 80) || null;
-    const parsedAmt = parseAmountToken(`TK${ccAmt[1]}`);
+    const parsedAmt = parseAmountToken(`TK${ccAmtRaw}`);
     if (parsedAmt) {
       const amountTk = toTk(parsedAmt);
       const cls = classifyExpense(merchant, text);
@@ -411,9 +480,9 @@ export function parseBracEmail(opts: {
   }
 
   // debited by Tk X
-  const debited = text.match(/debited by\s*(?:TK|Tk|BDT)?\s*([0-9,.]+)/i);
-  if (debited) {
-    const parsed = parseAmountToken(`TK${debited[1]}`);
+  const debitedRaw = matchLabeledAmount(text, /debited by\s*(?:TK|Tk|BDT)?/i);
+  if (debitedRaw) {
+    const parsed = parseAmountToken(`TK${debitedRaw}`);
     if (parsed) {
       const dest =
         text.match(
