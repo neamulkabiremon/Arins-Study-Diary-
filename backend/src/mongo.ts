@@ -6,6 +6,7 @@ import type {
   FrogConversationDoc,
   FrogProjectDoc,
   GmailConnectionDoc,
+  MediaObjectDoc,
   MoneyBudgetDoc,
   MoneyLabelRuleDoc,
   MoneyMonthLimitDoc,
@@ -133,6 +134,11 @@ async function ensureIndexes(database: Db) {
     .createIndexes([
       { key: { person: 1, monthKey: 1 }, unique: true },
     ]);
+  await database.collection<MediaObjectDoc>("media_objects").createIndexes([
+    { key: { ownerId: 1, createdAt: -1 } },
+    { key: { s3Key: 1 }, unique: true },
+    { key: { gridFsId: 1 }, sparse: true },
+  ]);
   await database.collection<MoneyLabelRuleDoc>("money_label_rules").createIndexes([
     {
       key: { person: 1, kind: 1, merchantKey: 1 },
@@ -212,6 +218,10 @@ export async function moneyMonthLimits(): Promise<
   Collection<MoneyMonthLimitDoc>
 > {
   return (await getDb()).collection<MoneyMonthLimitDoc>("money_month_limits");
+}
+
+export async function mediaObjects(): Promise<Collection<MediaObjectDoc>> {
+  return (await getDb()).collection<MediaObjectDoc>("media_objects");
 }
 
 export async function frogConversations(): Promise<

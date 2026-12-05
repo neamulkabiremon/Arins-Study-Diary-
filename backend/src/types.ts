@@ -130,6 +130,10 @@ export interface DailyPlanDoc {
   ownerId: string;
   planDate: string;
   photoFileId?: string | null;
+  /** Where bytes live after media migration / dual-write. */
+  photoStorage?: "gridfs" | "s3" | "dual" | null;
+  photoS3Key?: string | null;
+  photoSha256?: string | null;
   confirmed: boolean;
   tasks: StudyTaskDoc[];
   createdAt: Date;
@@ -168,6 +172,9 @@ export interface RewardClaimDoc {
     place?: string | null;
   } | null;
   fulfillPhotoId?: string | null;
+  fulfillPhotoStorage?: "gridfs" | "s3" | "dual" | null;
+  fulfillPhotoS3Key?: string | null;
+  fulfillPhotoSha256?: string | null;
   claimedAt: Date;
   fulfilled: boolean;
   fulfilledAt?: Date | null;
@@ -247,6 +254,9 @@ export interface MoneyTransactionDoc {
   /** bank = cash/debit; credit_card = card spend (not bank cash until bill paid) */
   ledger?: MoneyLedger | null;
   receiptFileId?: string | null;
+  receiptStorage?: "gridfs" | "s3" | "dual" | null;
+  receiptS3Key?: string | null;
+  receiptSha256?: string | null;
   /** e.g. gmail bank sync */
   source?: string | null;
   /** Gmail message id (dedupe) */
@@ -277,6 +287,22 @@ export interface GmailConnectionDoc {
   /** YYYY-MM-DD Asia/Dhaka when daily auto-sync last succeeded */
   lastAutoSyncDhakaDate?: string | null;
   lastAutoSyncAt?: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/** Index row for S3 / dual photo storage (id matches legacy GridFS file id when dual). */
+export interface MediaObjectDoc {
+  _id: ObjectId;
+  ownerId: string;
+  kind: "notebook" | "fulfillment" | "receipt";
+  mimeType: string;
+  s3Key: string;
+  sha256: string;
+  bytes: number;
+  gridFsId?: string | null;
+  storage: "gridfs" | "s3" | "dual";
+  planDate?: string | null;
   createdAt: Date;
   updatedAt: Date;
 }

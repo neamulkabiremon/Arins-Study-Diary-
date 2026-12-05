@@ -47,6 +47,29 @@ cd "$BACKEND"
 npm install
 npm run build
 
+# CloudFront media signing keys → SSM (CloudFormation resolves EncodedKey from SSM)
+bash "$BACKEND/scripts/ensure-media-keys.sh"
+MEDIA_CF_DIR="$BACKEND/.secrets/media-cf"
+PUB_PEM_FILE="$MEDIA_CF_DIR/public_key.pem"
+PRIV_PEM_FILE="$MEDIA_CF_DIR/private_key.pem"
+SSM_PUB="${MEDIA_PUBLIC_KEY_SSM:-/arins-diary/media/cf-public-key}"
+SSM_PRIV="${MEDIA_PRIVATE_KEY_SSM:-/arins-diary/media/cf-private-key}"
+echo "Upserting media signing PEMs in SSM ($SSM_PUB, $SSM_PRIV)…"
+aws ssm put-parameter \
+  --region "$REGION" \
+  --name "$SSM_PUB" \
+  --type String \
+  --value "file://$PUB_PEM_FILE" \
+  --overwrite >/dev/null
+aws ssm put-parameter \
+  --region "$REGION" \
+  --name "$SSM_PRIV" \
+  --type SecureString \
+  --value "file://$PRIV_PEM_FILE" \
+  --overwrite >/dev/null
+PHOTO_STORAGE_MODE="${PHOTO_STORAGE:-dual}"
+MEDIA_SIGNING_ENABLED="${MEDIA_SIGNING_ENABLED:-true}"
+
 OVERRIDE_ARGS=(
   "MongoDbUri=${MONGODB_URI}"
   "MongoDbName=${DB_NAME}"
@@ -69,9 +92,13 @@ OVERRIDE_ARGS=(
   "GoogleClientSecret=${GOOGLE_CLIENT_SECRET:-}"
   "GoogleRedirectUri=${GOOGLE_REDIRECT_URI_DEPLOY:-https://arins-study-diary.vercel.app/api/auth/gmail/callback}"
   "GmailUsdToTk=${GMAIL_USD_TO_TK:-122}"
+  "PhotoStorage=${PHOTO_STORAGE_MODE}"
+  "MediaSigningEnabled=${MEDIA_SIGNING_ENABLED}"
+  "MediaPublicKeySsmParam=${SSM_PUB}"
+  "MediaPrivateKeySsmParam=${SSM_PRIV}"
 )
 
-echo "Deploying stack=$STACK region=$REGION ..."
+echo "Deploying stack=$STACK region=$REGION PHOTO_STORAGE=${PHOTO_STORAGE_MODE} ..."
 sam deploy \
   --template-file template.yaml \
   --stack-name "$STACK" \
@@ -88,4 +115,22 @@ aws cloudformation describe-stacks \
   --stack-name "$STACK" \
   --region "$REGION" \
   --query "Stacks[0].Outputs[?OutputKey=='ApiEndpoint'].OutputValue" \
+  --output text
+echo "Media bucket:"
+aws cloudformation describe-stacks \
+  --stack-name "$STACK" \
+  --region "$REGION" \
+  --query "Stacks[0].Outputs[?OutputKey=='MediaBucketName'].OutputValue" \
+  --output text
+echo "Media CloudFront:"
+aws cloudformation describe-stacks \
+  --stack-name "$STACK" \
+  --region "$REGION" \
+  --query "Stacks[0].Outputs[?OutputKey=='MediaCloudFrontDomain'].OutputValue" \
+  --output text
+echo "Media CF Key Pair Id:"
+aws cloudformation describe-stacks \
+  --stack-name "$STACK" \
+  --region "$REGION" \
+  --query "Stacks[0].Outputs[?OutputKey=='MediaCloudFrontKeyPairId'].OutputValue" \
   --output text

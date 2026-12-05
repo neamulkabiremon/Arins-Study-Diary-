@@ -98,7 +98,15 @@ async function fileFromPreviewOrPath(opts: {
 
   if (opts.canFetchPath && opts.photoPath) {
     const photo = await apiGetPhoto(opts.photoPath);
-    return dataUrlToFile(photo.dataUrl);
+    if (photo.dataUrl) return dataUrlToFile(photo.dataUrl);
+    if (photo.url) {
+      const res = await fetch(photo.url);
+      const blob = await res.blob();
+      const ext = (photo.mimeType.split("/")[1] || "jpeg").replace("jpeg", "jpg");
+      return new File([blob], `notebook.${ext}`, {
+        type: photo.mimeType || blob.type || "image/jpeg",
+      });
+    }
   }
 
   return null;

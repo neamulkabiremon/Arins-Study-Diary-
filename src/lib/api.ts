@@ -479,7 +479,27 @@ export async function apiGetPhoto(fileId: string) {
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error ?? "Could not load photo");
-  return data as { mimeType: string; dataUrl: string };
+  const mimeType = String(data.mimeType || "image/jpeg");
+  const url =
+    typeof data.url === "string" && data.url.length > 0 ? data.url : null;
+  const dataUrl =
+    typeof data.dataUrl === "string" && data.dataUrl.length > 0
+      ? data.dataUrl
+      : null;
+  // Prefer CDN/S3 signed URL; keep dataUrl for GridFS fallback.
+  const displayUrl = url || dataUrl;
+  if (!displayUrl) {
+    throw new Error("Photo response missing url/dataUrl");
+  }
+  return {
+    mimeType,
+    url,
+    dataUrl,
+    expiresAt: typeof data.expiresAt === "string" ? data.expiresAt : null,
+    via: typeof data.via === "string" ? data.via : null,
+    /** Ready for <img src> — signed CDN URL or legacy data URL */
+    displayUrl,
+  };
 }
 
 export async function apiToggleTask(taskId: string, completed: boolean) {

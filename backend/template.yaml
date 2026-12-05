@@ -75,6 +75,27 @@ Parameters:
   GmailUsdToTk:
     Type: String
     Default: "122"
+  PhotoStorage:
+    Type: String
+    Default: dual
+    AllowedValues:
+      - gridfs
+      - s3
+      - dual
+    Description: gridfs = legacy only; dual = GridFS+S3; s3 = S3 only
+  MediaSigningEnabled:
+    Type: String
+    Default: "true"
+    AllowedValues:
+      - "true"
+      - "false"
+    Description: When true, load CF signing PEMs from SSM (/arins-diary/media/cf-*-key)
+  MediaPublicKeySsmParam:
+    Type: String
+    Default: /arins-diary/media/cf-public-key
+  MediaPrivateKeySsmParam:
+    Type: String
+    Default: /arins-diary/media/cf-private-key
 
 Globals:
   Function:
@@ -114,8 +135,186 @@ Globals:
         GOOGLE_CLIENT_SECRET: !Ref GoogleClientSecret
         GOOGLE_REDIRECT_URI: !Ref GoogleRedirectUri
         GMAIL_USD_TO_TK: !Ref GmailUsdToTk
+        PHOTO_STORAGE: !Ref PhotoStorage
+        MEDIA_BUCKET: !Ref DiaryMediaBucket
+        MEDIA_URL_TTL_SECONDS: "900"
+        CLOUDFRONT_DOMAIN: !GetAtt DiaryMediaDistribution.DomainName
+        CLOUDFRONT_KEY_PAIR_ID: !If
+          - HasMediaSigning
+          - !Ref DiaryMediaPublicKey
+          - ""
+        CLOUDFRONT_PRIVATE_KEY_SSM: !If
+          - HasMediaSigning
+          - !Ref MediaPrivateKeySsmParam
+          - ""
+        # Optional plaintext PEM for local/dev only (never set in prod deploy)
+        CLOUDFRONT_PRIVATE_KEY: ""
+
+Conditions:
+  HasMediaSigning: !Equals [!Ref MediaSigningEnabled, "true"]
 
 Resources:
+  DiaryMediaBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+            BucketKeyEnabled: true
+      VersioningConfiguration:
+        Status: Enabled
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      CorsConfiguration:
+        CorsRules:
+          - AllowedOrigins:
+              - "https://arins-study-diary.vercel.app"
+              - "https://arins-study-diary-git-main-neamul-kabir-emons-projects.vercel.app"
+              - "http://localhost:3000"
+              - "http://localhost:3001"
+            AllowedMethods:
+              - GET
+              - HEAD
+            AllowedHeaders:
+              - "*"
+            MaxAge: 3000
+      LifecycleConfiguration:
+        Rules:
+          - Id: AbortIncompleteMultipart
+            Status: Enabled
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 1
+          - Id: TransitionNoncurrentToIA
+            Status: Enabled
+            NoncurrentVersionTransitions:
+              - TransitionInDays: 90
+                StorageClass: STANDARD_IA
+
+  DiaryMediaBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref DiaryMediaBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: AllowCloudFrontOACRead
+            Effect: Allow
+            Principal:
+              Service: cloudfront.amazonaws.com
+            Action: s3:GetObject
+            Resource: !Sub "${DiaryMediaBucket.Arn}/*"
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub "arn:aws:cloudfront::${AWS::AccountId}:distribution/${DiaryMediaDistribution}"
+
+  DiaryMediaOAC:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub "${AWS::StackName}-media-oac"
+        Description: OAC for diary media bucket
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  DiaryMediaPublicKey:
+    Type: AWS::CloudFront::PublicKey
+    Condition: HasMediaSigning
+    Properties:
+      PublicKeyConfig:
+        CallerReference: arins-diary-media-signing-key-v1
+        Name: !Sub "${AWS::StackName}-media-pub"
+        EncodedKey: !Sub "{{resolve:ssm:${MediaPublicKeySsmParam}}}"
+        Comment: Signed URL key for private notebook/receipt photos
+
+  DiaryMediaKeyGroup:
+    Type: AWS::CloudFront::KeyGroup
+    Condition: HasMediaSigning
+    Properties:
+      KeyGroupConfig:
+        Name: !Sub "${AWS::StackName}-media-kg"
+        Items:
+          - !Ref DiaryMediaPublicKey
+        Comment: Trusted key group for media signed URLs
+
+  DiaryMediaCachePolicy:
+    Type: AWS::CloudFront::CachePolicy
+    Properties:
+      CachePolicyConfig:
+        Name: !Sub "${AWS::StackName}-media-cache"
+        DefaultTTL: 86400
+        MaxTTL: 31536000
+        MinTTL: 0
+        ParametersInCacheKeyAndForwardedToOrigin:
+          EnableAcceptEncodingGzip: true
+          EnableAcceptEncodingBrotli: true
+          CookiesConfig:
+            CookieBehavior: none
+          HeadersConfig:
+            HeaderBehavior: none
+          QueryStringsConfig:
+            # CloudFront signed URLs use query params (Expires, Signature, Key-Pair-Id)
+            QueryStringBehavior: all
+
+  DiaryMediaCorsResponseHeaders:
+    Type: AWS::CloudFront::ResponseHeadersPolicy
+    Properties:
+      ResponseHeadersPolicyConfig:
+        Name: !Sub "${AWS::StackName}-media-cors"
+        CorsConfig:
+          AccessControlAllowCredentials: false
+          AccessControlAllowHeaders:
+            Items:
+              - "*"
+          AccessControlAllowMethods:
+            Items:
+              - GET
+              - HEAD
+          AccessControlAllowOrigins:
+            Items:
+              - "https://arins-study-diary.vercel.app"
+              - "http://localhost:3000"
+              - "http://localhost:3001"
+          AccessControlMaxAgeSec: 600
+          OriginOverride: true
+
+  DiaryMediaDistribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: !Sub "${AWS::StackName} private media"
+        HttpVersion: http2
+        IPV6Enabled: true
+        DefaultRootObject: ""
+        Origins:
+          - Id: MediaS3Origin
+            DomainName: !GetAtt DiaryMediaBucket.RegionalDomainName
+            OriginAccessControlId: !GetAtt DiaryMediaOAC.Id
+            S3OriginConfig: {}
+        DefaultCacheBehavior:
+          TargetOriginId: MediaS3Origin
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods:
+            - GET
+            - HEAD
+            - OPTIONS
+          CachedMethods:
+            - GET
+            - HEAD
+          Compress: true
+          CachePolicyId: !Ref DiaryMediaCachePolicy
+          ResponseHeadersPolicyId: !Ref DiaryMediaCorsResponseHeaders
+          TrustedKeyGroups: !If
+            - HasMediaSigning
+            - - !Ref DiaryMediaKeyGroup
+            - !Ref AWS::NoValue
+        PriceClass: PriceClass_100
+
   DiaryApi:
     Type: AWS::Serverless::HttpApi
     Properties:
@@ -155,6 +354,24 @@ Resources:
               Action:
                 - bedrock:InvokeModel
               Resource: "*"
+            - Effect: Allow
+              Action:
+                - s3:PutObject
+                - s3:GetObject
+                - s3:HeadObject
+                - s3:DeleteObject
+                - s3:AbortMultipartUpload
+              Resource: !Sub "${DiaryMediaBucket.Arn}/*"
+            - Effect: Allow
+              Action:
+                - s3:ListBucket
+              Resource: !GetAtt DiaryMediaBucket.Arn
+            - Effect: Allow
+              Action:
+                - ssm:GetParameter
+                - ssm:GetParameters
+              Resource:
+                - !Sub "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/arins-diary/media/*"
       Events:
         Proxy:
           Type: HttpApi
@@ -235,3 +452,13 @@ Outputs:
     Value: !Ref DiaryFunction
   TickFunctionName:
     Value: !Ref DiaryTickFunction
+  MediaBucketName:
+    Description: Private S3 bucket for notebook/receipt/fulfillment photos
+    Value: !Ref DiaryMediaBucket
+  MediaCloudFrontDomain:
+    Description: CloudFront domain for signed media URLs
+    Value: !GetAtt DiaryMediaDistribution.DomainName
+  MediaCloudFrontKeyPairId:
+    Condition: HasMediaSigning
+    Description: CloudFront public key id (Key-Pair-Id for signed URLs)
+    Value: !Ref DiaryMediaPublicKey

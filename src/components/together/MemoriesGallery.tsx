@@ -38,7 +38,7 @@ export function MemoriesGallery({
           res.items.slice(0, 24).map(async (it) => {
             try {
               const photo = await apiGetPhoto(it.photoFileId);
-              next[it.photoFileId] = photo.dataUrl;
+              next[it.photoFileId] = photo.displayUrl;
             } catch {
               /* skip */
             }

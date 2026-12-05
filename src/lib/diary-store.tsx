@@ -63,7 +63,7 @@ async function withPhotoUrl(plan: DailyPlan | null): Promise<DailyPlan | null> {
   if (!plan.photoPath) return { ...plan, photoUrl: null };
   try {
     const photo = await apiGetPhoto(plan.photoPath);
-    return { ...plan, photoUrl: photo.dataUrl };
+    return { ...plan, photoUrl: photo.displayUrl };
   } catch {
     return { ...plan, photoUrl: null };
   }

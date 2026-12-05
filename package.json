@@ -13,7 +13,9 @@
     "backend:build": "npm --prefix backend run build",
     "backend:typecheck": "npm --prefix backend run typecheck",
     "backend:deploy": "backend/scripts/deploy.sh",
-    "backend:test-bedrock": "backend/scripts/test-bedrock.sh"
+    "backend:test-bedrock": "backend/scripts/test-bedrock.sh",
+    "media:inventory": "npm --prefix backend run media:inventory",
+    "media:keys": "npm --prefix backend run media:keys"
   },
   "dependencies": {
     "@supabase/ssr": "^0.7.0",
