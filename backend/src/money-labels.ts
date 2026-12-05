@@ -75,7 +75,7 @@ export function builtinCategory(
   }
 
   if (
-    /shwapno|swapno|agora|prince\s*bazar|princebazar|meena|chaldal|unimart|uni\s*mart|universal\s*mart|lavender|daily\s*bazar|mina\s*bazar|foodpanda|hungrynaki|pizzahut|burger\s*king|kfc|starbucks|cafe|restaurant|grocery|nutrition|mart\b|bazar|kacha\s*bazar|swapno/i.test(
+    /shwapno|swapno|agora|prince\s*bazar|princebazar|meena|chaldal|unimart|uni\s*mart|universal\s*mart|lavender|daily\s*bazar|mina\s*bazar|foodpanda|hungrynaki|pizza\s*hut|pizzahut|dessert\s*delight|burger\s*king|kfc|starbucks|cafe|restaurant|grocery|nutrition|mart\b|bazar|kacha\s*bazar|swapno/i.test(
       m,
     )
   ) {
@@ -95,10 +95,16 @@ export function builtinCategory(
   if (/bkash|nagad|rocket|npsb|wallet|add money/i.test(m)) return "Personal";
   if (/desco|wasa|titas|internet|utility|electric/i.test(m)) return "Utilities";
   if (/rent|housing|apartment/i.test(m)) return "Housing";
-  if (/daraz|pickaboo|shopping|shajgoj|ajkerdeal|ryans|startech/i.test(m)) {
+  if (
+    /daraz|pickaboo|shopping|shajgoj|ajkerdeal|ryans|startech|best\s*buy|aci\s*logistics/i.test(
+      m,
+    )
+  ) {
     return "Shopping";
   }
-  if (/medical|pharmacy|hospital|labaid/i.test(m)) return "Health";
+  if (/medical|pharmacy|pharma|hospital|labaid|islami\s*pharma/i.test(m)) {
+    return "Health";
+  }
   if (/dps|fdr|savings/i.test(m)) return "Savings";
   return null;
 }

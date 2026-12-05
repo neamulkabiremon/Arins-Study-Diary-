@@ -66,13 +66,15 @@ export async function aiLabelTransaction(opts: {
     `text: ${raw.slice(0, 500)}`,
     `category must be one of: ${allowed.join(", ")}`,
     "Rules:",
-    "- Shwapno, Agora, Prince Bazar, Meena, Chaldal, Unimart, grocery, restaurant, cafe → Food",
+    "- Shwapno, Agora, Universal Mart, Pizza Hut, Dessert Delight, grocery, restaurant, cafe → Food",
+    "- Shajgoj, Best Buy, Daraz, Star Tech → Shopping",
+    "- Islami Pharma / pharmacy / hospital → Health",
     "- ATM / cash withdrawal / OTHER BANK ATM → Personal, label like ATM cash withdrawal",
     "- Mobile Biller / Bill Payment for Mob No / prepaid recharge → Personal, label Mobile recharge (include last digits of number)",
     "- bKash/Nagad/Rocket top-up or wallet → Personal",
     "- Cursor, AWS, Netflix, Spotify, SaaS → Subscriptions",
     "- Uber/Pathao → Transport",
-    "label = short clean merchant name (max 48 chars), no balance text. Never invent words like miler.",
+    "label = short clean brand name (max 48 chars), e.g. Shajgoj not SHAJGOJ (JFP) DHAKA. Never invent words like miler.",
   ].join("\n");
 
   try {

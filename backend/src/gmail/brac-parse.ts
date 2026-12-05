@@ -79,7 +79,7 @@ function classifyExpense(merchant: string | null, text: string): {
     return { category: "Transport", needsReview: false, label: merchant };
   }
   if (
-    /shwapno|swapno|agora|prince\s*bazar|princebazar|meena|chaldal|unimart|uni\s*mart|universal\s*mart|lavender|daily\s*bazar|mina\s*bazar|foodpanda|hungrynaki|pizza\s*hut|pizzahut|dessert\s*delight|burger\s*king|kfc|starbucks|restaurant|cafe|mart\b|bazar|kacha\s*bazar|nutrition|grocery|best\s*buy/i.test(
+    /shwapno|swapno|agora|prince\s*bazar|princebazar|meena|chaldal|unimart|uni\s*mart|universal\s*mart|lavender|daily\s*bazar|mina\s*bazar|foodpanda|hungrynaki|pizza\s*hut|pizzahut|dessert\s*delight|burger\s*king|kfc|starbucks|restaurant|cafe|mart\b|bazar|kacha\s*bazar|nutrition|grocery/i.test(
       m,
     )
   ) {
@@ -112,7 +112,7 @@ function classifyExpense(merchant: string | null, text: string): {
     return { category: "Utilities", needsReview: false, label: merchant };
   }
   if (
-    /daraz|pickaboo|shopping|apparel|store|shajgoj|ajkerdeal|ryans|startech/i.test(
+    /daraz|pickaboo|shopping|apparel|store|shajgoj|ajkerdeal|ryans|startech|best\s*buy|aci\s*logistics/i.test(
       m,
     )
   ) {
@@ -225,17 +225,156 @@ function buildNote(
   return needsReview ? `Review · ${core}` : core;
 }
 
+/** Human-friendly merchant names from noisy BRAC alert text. */
+export function prettyMerchant(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  let s = raw
+    .replace(/\s+/g, " ")
+    .replace(/\s*\(JFP\)\s*/gi, " ")
+    .replace(/\bLIMITED\b/gi, "")
+    .replace(/\bLTD\.?\b/gi, "")
+    .replace(/\bDHAKA\b/gi, "")
+    .replace(/\bBD\b/gi, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+  if (!s) return null;
+
+  const rules: Array<{ re: RegExp; label: string }> = [
+    { re: /universal\s*mart/i, label: "Universal Mart" },
+    { re: /aci\s*logistics/i, label: "ACI Logistics" },
+    { re: /best\s*buy/i, label: "Best Buy Gulshan" },
+    { re: /dessert\s*delight/i, label: "Dessert Delight" },
+    { re: /pizza\s*hut/i, label: "Pizza Hut" },
+    { re: /islami\s*pharma/i, label: "Islami Pharma" },
+    { re: /shajgoj/i, label: "Shajgoj" },
+    { re: /united\s*khilk/i, label: "United Khilk" },
+    { re: /foodpanda/i, label: "Foodpanda" },
+    { re: /hungrynaki/i, label: "HungryNaki" },
+    { re: /shwapno|swapno/i, label: "Shwapno" },
+    { re: /\bagora\b/i, label: "Agora" },
+    { re: /chaldal/i, label: "Chaldal" },
+    { re: /meena\s*bazar/i, label: "Meena Bazar" },
+    { re: /unimart|uni\s*mart/i, label: "Unimart" },
+    { re: /daraz/i, label: "Daraz" },
+    { re: /startech/i, label: "Star Tech" },
+    { re: /ryans/i, label: "Ryans" },
+  ];
+  for (const r of rules) {
+    if (r.re.test(s)) return r.label;
+  }
+
+  // Title-case leftover ALLCAPS merchant blobs
+  if (s === s.toUpperCase() && /[A-Z]/.test(s)) {
+    s = s
+      .toLowerCase()
+      .replace(/\b([a-z])/g, (c) => c.toUpperCase());
+  }
+  return s.slice(0, 64);
+}
+
+/** Stable id suffix so one Gmail reply with N charges becomes N ledger rows. */
+export function txFingerprint(tx: Pick<ParsedBankTx, "date" | "amountTk" | "merchant">): string {
+  const m = (tx.merchant || "x")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "")
+    .slice(0, 24);
+  return `${tx.date}-${tx.amountTk}-${m || "x"}`;
+}
+
+type CcCharge = {
+  merchant: string | null;
+  amountRaw: string;
+  dateRaw: string | null;
+};
+
 /**
- * Best-effort BRAC parser. Returns null when the mail is not a money movement.
+ * BRAC often replies in the same thread for same-day purchases, so one body
+ * (or a reply that quotes earlier alerts) can contain many Merchant/Amount blocks.
  */
-export function parseBracEmail(opts: {
+function extractCreditCardCharges(text: string): CcCharge[] {
+  const charges: CcCharge[] = [];
+  const blockRe =
+    /Merchant Name\s+(.+?)\s+Transacted Amount\s+([0-9][0-9\s,]*(?:\.[0-9]+)?)/gi;
+  let m: RegExpExecArray | null;
+  while ((m = blockRe.exec(text)) !== null) {
+    const after = text.slice(m.index, m.index + 420);
+    const dateRaw =
+      after.match(
+        /Transaction Date and Time\s+(\d{1,2}[-\/]\d{1,2}[-\/]\d{2,4})/i,
+      )?.[1] || null;
+    const merchant =
+      m[1]
+        .replace(/\s+/g, " ")
+        .replace(/\s+Transacted.*$/i, "")
+        .replace(/\s+Particulars.*$/i, "")
+        .trim()
+        .slice(0, 80) || null;
+    charges.push({
+      merchant,
+      amountRaw: m[2].replace(/\s+/g, "").trim(),
+      dateRaw,
+    });
+  }
+  // Dedup identical merchant+amount+date (quoted reply repeats)
+  const seen = new Set<string>();
+  const unique: CcCharge[] = [];
+  for (const c of charges) {
+    const key = `${c.merchant}|${c.amountRaw}|${c.dateRaw || ""}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    unique.push(c);
+  }
+  return unique;
+}
+
+function creditCardTxFromCharge(
+  charge: CcCharge,
+  fallbackIso: string,
+  cardHint: string,
+): ParsedBankTx | null {
+  const parsedAmt = parseAmountToken(`TK${charge.amountRaw}`);
+  if (!parsedAmt) return null;
+  const amountTk = toTk(parsedAmt);
+  const date = charge.dateRaw
+    ? extractDate(charge.dateRaw, fallbackIso)
+    : extractDate("", fallbackIso);
+  const pretty = prettyMerchant(charge.merchant) || charge.merchant;
+  const cls = classifyExpense(pretty, `${pretty || ""} ${charge.merchant || ""}`);
+  const label = prettyMerchant(cls.label) || cls.label || pretty || "Card purchase";
+  // Prefer rule category; if Other, keep needsReview so AI can refine
+  return {
+    kind: "expense",
+    amountTk,
+    category: cls.category,
+    note: buildNote(
+      [
+        "BRAC credit card",
+        label,
+        `card ***${cardHint}`,
+        `৳${amountTk.toLocaleString("en-BD")}`,
+      ],
+      cls.needsReview,
+    ),
+    date,
+    merchant: label,
+    needsReview: cls.needsReview,
+    ledger: "credit_card",
+  };
+}
+
+/**
+ * Parse all money movements in one Gmail message.
+ * Credit-card thread replies can yield multiple rows.
+ */
+export function parseBracTransactions(opts: {
   subject: string;
   body: string;
   internalDateIso: string;
-}): ParsedBankTx | null {
+}): ParsedBankTx[] {
   const text = `${opts.subject}\n${opts.body}`.replace(/\s+/g, " ").trim();
-  if (!text || shouldSkip(text)) return null;
+  if (!text || shouldSkip(text)) return [];
   const date = extractDate(text, opts.internalDateIso);
+  const out: ParsedBankTx[] = [];
 
   // Credit card bill payment from A/C → bank cash out (not card spend)
   if (/payment was made for your credit card|credit card.*debited|debited.*credit card|pay credit card bill/i.test(text)) {
@@ -245,7 +384,7 @@ export function parseBracEmail(opts: {
     if (rawAmt) {
       const parsed = parseAmountToken(`TK${rawAmt}`);
       if (parsed) {
-        return {
+        out.push({
           kind: "expense",
           amountTk: toTk(parsed),
           category: "CreditCardPayment",
@@ -254,12 +393,13 @@ export function parseBracEmail(opts: {
           merchant: "Credit card payment",
           needsReview: false,
           ledger: "bank",
-        };
+        });
+        return out;
       }
     }
   }
 
-  // Astha / BRAC "Mobile Biller" — prepaid recharge from bank A/C (not a mystery merchant)
+  // Astha / BRAC "Mobile Biller" — prepaid recharge from bank A/C
   if (
     /mobile\s*biller|bill\s*payment\s+for\s+mob|mob\s*no\s*:/i.test(text) &&
     /debited/i.test(text)
@@ -273,7 +413,7 @@ export function parseBracEmail(opts: {
         const mob =
           text.match(/mob(?:ile)?\s*no\s*:?\s*([0-9*]+)/i)?.[1] || null;
         const label = mob ? `Mobile recharge (${mob})` : "Mobile recharge";
-        return {
+        out.push({
           kind: "expense",
           amountTk: toTk(parsed),
           category: "Personal",
@@ -282,59 +422,48 @@ export function parseBracEmail(opts: {
           merchant: label,
           needsReview: false,
           ledger: "bank",
-        };
+        });
+        return out;
       }
     }
   }
 
-  // Credit card "Transaction Alert" / Transacted Amount → credit_card ledger (***2713)
+  // Credit card alerts — extract EVERY charge (thread replies quote earlier ones)
   const isCcAlert =
     /transaction alert for your brac bank credit card/i.test(text) ||
     (/transacted amount/i.test(text) &&
       /brac bank credit card|credit card/i.test(text) &&
       /(?:\*{2,}|\bending\s*)2713\b|card number/i.test(text));
-  const ccAmtRaw = matchLabeledAmount(text, /Transacted Amount/i);
-  if (ccAmtRaw && (isCcAlert || /credit card/i.test(text))) {
-    const merchantRaw =
-      text
-        .match(
-          /Merchant Name\s+(.+?)(?:\s+Transacted Amount|\s+Transacted Currency|\s+Particulars|$)/i,
-        )?.[1]
-        ?.trim()
-        .replace(/\s+/g, " ") || null;
-    // Drop trailing table junk if any leaked in
-    const merchant =
-      merchantRaw
-        ?.replace(/\s+Transacted.*$/i, "")
-        .replace(/\s{2,}.*$/, "")
-        .trim()
-        .slice(0, 80) || null;
-    const parsedAmt = parseAmountToken(`TK${ccAmtRaw}`);
-    if (parsedAmt) {
-      const amountTk = toTk(parsedAmt);
-      const cls = classifyExpense(merchant, text);
-      const cardHint =
-        text.match(/(?:\*{2,}|\bending\s*)(\d{4})\b/i)?.[1] || "2713";
-      return {
-        kind: "expense",
-        amountTk,
-        category: cls.category,
-        note: buildNote(
-          [
-            "BRAC credit card",
-            cls.label,
-            `card ***${cardHint}`,
-            `৳${amountTk.toLocaleString("en-BD")}`,
-          ],
-          cls.needsReview,
-        ),
-        date,
-        merchant: cls.label,
-        needsReview: cls.needsReview,
-        ledger: "credit_card",
-      };
+  if (isCcAlert || (/transacted amount/i.test(text) && /credit card/i.test(text))) {
+    const cardHint =
+      text.match(/(?:\*{2,}|\bending\s*)(\d{4})\b/i)?.[1] || "2713";
+    const charges = extractCreditCardCharges(text);
+    for (const charge of charges) {
+      const tx = creditCardTxFromCharge(charge, opts.internalDateIso, cardHint);
+      if (tx) out.push(tx);
     }
+    if (out.length) return out;
   }
+
+  const single = parseBracEmailLegacyRest(text, date, opts.internalDateIso);
+  return single ? [single] : [];
+}
+
+/** @deprecated Prefer parseBracTransactions — kept for one-tx callers. */
+export function parseBracEmail(opts: {
+  subject: string;
+  body: string;
+  internalDateIso: string;
+}): ParsedBankTx | null {
+  return parseBracTransactions(opts)[0] || null;
+}
+
+/** Non-CC fallbacks (ATM, debit, salary, …) — at most one row. */
+function parseBracEmailLegacyRest(
+  text: string,
+  date: string,
+  _internalDateIso: string,
+): ParsedBankTx | null {
 
   // TK / $ X transacted at MERCHANT
   const transacted = text.match(

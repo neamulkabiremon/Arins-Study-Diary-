@@ -1,4 +1,8 @@
-import { parseBracEmail } from "./brac-parse.js";
+import {
+  parseBracTransactions,
+  txFingerprint,
+  type ParsedBankTx,
+} from "./brac-parse.js";
 import { getMessage, listLabelMessages, refreshAccessToken } from "./client.js";
 import { aiLabelTransaction, shouldAskAi } from "./ai-label.js";
 import {
@@ -13,11 +17,11 @@ import type { MoneyKind, MoneyPerson } from "../types.js";
 export const GMAIL_BANK_LABEL = "Money/Bank";
 
 /** Bump when parser semantics change; old gmail rows may be repaired. */
-const PARSE_VERSION = 3;
+const PARSE_VERSION = 4;
 
 /** Keep under Gmail "units per minute per user" (messages.get is expensive). */
-const LIST_MAX = 50;
-const REPAIR_MAX = 20;
+const LIST_MAX = 60;
+const REPAIR_MAX = 25;
 /** Tiny amounts from the old comma-truncation bug (9 from 9,958 / 1 from 1,765). */
 const TRUNCATION_AMOUNT_MAX = 50;
 const FETCH_GAP_MS = 120;
@@ -61,6 +65,16 @@ function shiftDay(isoDay: string, delta: number): string {
   return d.toISOString().slice(0, 10);
 }
 
+/** Gmail message id, stripping multi-charge `#fingerprint` suffix. */
+function baseMessageId(externalId: string): string {
+  const i = externalId.indexOf("#");
+  return i >= 0 ? externalId.slice(0, i) : externalId;
+}
+
+function externalIdFor(messageId: string, parsed: ParsedBankTx): string {
+  return `${messageId}#${txFingerprint(parsed)}`;
+}
+
 async function accessTokenForUser(userId: string): Promise<{
   accessToken: string;
   email: string;
@@ -98,14 +112,12 @@ function needsRepair(existing: {
   gmailParseVersion?: number | null;
 }): boolean {
   if ((existing.gmailParseVersion || 0) < PARSE_VERSION) return true;
-  // Old comma-truncation bug left tiny amounts (5 from 5,434 / 3 from 3,990).
   if (
     Number(existing.amountTk) > 0 &&
     Number(existing.amountTk) < TRUNCATION_AMOUNT_MAX
   ) {
     return true;
   }
-  // Mis-labeled mobile top-ups / "miler" junk from subject "Mobile Biller"
   if (
     /miler|mobile\s*biller|bill\s*payment\s+for\s+mob/i.test(
       String(existing.note || ""),
@@ -131,8 +143,6 @@ export async function syncGmailBankForUser(opts: {
   let repaired = 0;
   let quotaHit = false;
 
-  // Also re-fetch older gmail rows that still look comma-truncated / mislabeled,
-  // even when they fell outside the latest LIST_MAX inbox window.
   const staleBad = await txCol
     .find({
       person: opts.person,
@@ -150,28 +160,43 @@ export async function syncGmailBankForUser(opts: {
     .toArray();
 
   const listedIds = new Set(listed.map((m) => m.id));
-  const repairExtra = staleBad
-    .map((r) => String(r.externalId || ""))
-    .filter((id) => id && !listedIds.has(id))
-    .slice(0, REPAIR_MAX);
+  const repairExtra = [
+    ...new Set(
+      staleBad
+        .map((r) => baseMessageId(String(r.externalId || "")))
+        .filter((id) => id && !listedIds.has(id)),
+    ),
+  ].slice(0, REPAIR_MAX);
 
-  const ids = [...listed.map((m) => m.id), ...repairExtra];
-  const existingRows = ids.length
+  const messageIds = [...listed.map((m) => m.id), ...repairExtra];
+
+  // Load any rows for these messages (legacy bare id OR id#fingerprint)
+  const existingRows = messageIds.length
     ? await txCol
-        .find({ source: "gmail", externalId: { $in: ids } })
+        .find({
+          source: "gmail",
+          $or: messageIds.flatMap((id) => [
+            { externalId: id },
+            { externalId: { $regex: `^${id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}#` } },
+          ]),
+        })
         .toArray()
     : [];
   const byExternal = new Map(
     existingRows.map((r) => [String(r.externalId), r]),
   );
+  const rowsByMessage = new Map<string, typeof existingRows>();
+  for (const row of existingRows) {
+    const mid = baseMessageId(String(row.externalId || ""));
+    const list = rowsByMessage.get(mid) || [];
+    list.push(row);
+    rowsByMessage.set(mid, list);
+  }
 
-  async function alreadyBookedElsewhere(parsed: {
-    kind: MoneyKind;
-    amountTk: number;
-    date: string;
-    note: string;
-    merchant: string | null;
-  }): Promise<boolean> {
+  async function alreadyBookedElsewhere(
+    parsed: ParsedBankTx,
+    ignoreExternalIds: Set<string>,
+  ): Promise<boolean> {
     const days = [
       shiftDay(parsed.date, -1),
       parsed.date,
@@ -183,12 +208,13 @@ export async function syncGmailBankForUser(opts: {
         kind: parsed.kind,
         date: { $in: days },
       })
-      .project({ amountTk: 1, note: 1 })
-      .limit(80)
+      .project({ amountTk: 1, note: 1, externalId: 1 })
+      .limit(100)
       .toArray();
     const label = `${parsed.merchant || ""} ${parsed.note}`;
     const tol = Math.max(10, Math.round(parsed.amountTk * 0.06));
     for (const row of near) {
+      if (ignoreExternalIds.has(String(row.externalId || ""))) continue;
       const delta = Math.abs(Number(row.amountTk) - parsed.amountTk);
       if (delta > tol) continue;
       if (delta <= 3) return true;
@@ -197,16 +223,15 @@ export async function syncGmailBankForUser(opts: {
     return false;
   }
 
-  // Fetch only: (1) brand-new ids, (2) repair candidates (inbox + DB-stale).
   const toFetch: { id: string; mode: "new" | "repair" }[] = [];
   let repairSlots = REPAIR_MAX;
   for (const item of listed) {
-    const existing = byExternal.get(item.id);
-    if (!existing) {
+    const rows = rowsByMessage.get(item.id) || [];
+    if (!rows.length) {
       toFetch.push({ id: item.id, mode: "new" });
       continue;
     }
-    if (repairSlots > 0 && needsRepair(existing)) {
+    if (repairSlots > 0 && rows.some((r) => needsRepair(r))) {
       toFetch.push({ id: item.id, mode: "repair" });
       repairSlots -= 1;
     } else {
@@ -216,8 +241,8 @@ export async function syncGmailBankForUser(opts: {
   for (const id of repairExtra) {
     if (repairSlots <= 0) break;
     if (toFetch.some((j) => j.id === id)) continue;
-    const existing = byExternal.get(id);
-    if (!existing || !needsRepair(existing)) continue;
+    const rows = rowsByMessage.get(id) || [];
+    if (!rows.length || !rows.some((r) => needsRepair(r))) continue;
     toFetch.push({ id, mode: "repair" });
     repairSlots -= 1;
   }
@@ -238,125 +263,191 @@ export async function syncGmailBankForUser(opts: {
       throw err;
     }
 
-    const parsed = parseBracEmail({
+    const parsedList = parseBracTransactions({
       subject: msg.subject,
       body: msg.body,
       internalDateIso: msg.internalDateIso,
     });
-    if (!parsed) {
+    if (!parsedList.length) {
       unparsed += 1;
       continue;
     }
 
-    const existing = byExternal.get(job.id);
+    const msgRows = rowsByMessage.get(job.id) || [];
+    const legacyBare = msgRows.find((r) => String(r.externalId) === job.id);
+    const ownedIds = new Set(msgRows.map((r) => String(r.externalId)));
 
-    let displayName = (parsed.merchant || parsed.note || "Bank transaction")
-      .replace(/^Review ·\s*/i, "")
-      .replace(/^BRAC credit card\s*·\s*/i, "")
-      .replace(/·\s*card \*{2,}\d{4}.*$/i, "")
-      .replace(/·\s*৳[\d,.]+.*$/i, "")
-      .trim();
+    for (const parsed of parsedList) {
+      const extId = externalIdFor(job.id, parsed);
+      ownedIds.add(extId);
 
-    let learned = await resolveLearnedCategory({
-      person: opts.person,
-      kind: parsed.kind,
-      merchant: parsed.merchant,
-      note: displayName,
-      fallback: parsed.category,
-    });
-    let category = learned.category;
-    let needsReview = learned.fromLearning ? false : parsed.needsReview;
+      let displayName = (parsed.merchant || parsed.note || "Bank transaction")
+        .replace(/^Review ·\s*/i, "")
+        .replace(/^BRAC credit card\s*·\s*/i, "")
+        .replace(/·\s*card \*{2,}\d{4}.*$/i, "")
+        .replace(/·\s*৳[\d,.]+.*$/i, "")
+        .trim();
 
-    if (
-      shouldAskAi({
-        needsReview,
+      let learned = await resolveLearnedCategory({
+        person: opts.person,
+        kind: parsed.kind,
+        merchant: parsed.merchant,
+        note: displayName,
+        fallback: parsed.category,
+      });
+      let category = learned.category;
+      let needsReview = learned.fromLearning ? false : parsed.needsReview;
+
+      if (
+        shouldAskAi({
+          needsReview,
+          category,
+          label: displayName,
+        })
+      ) {
+        const ai = await aiLabelTransaction({
+          person: opts.person,
+          kind: parsed.kind,
+          amountTk: parsed.amountTk,
+          merchant: parsed.merchant,
+          note: displayName,
+          subject: msg.subject,
+        });
+        if (ai && ai.confidence >= 0.55) {
+          category = ai.category;
+          displayName = ai.label || displayName;
+          needsReview = ai.confidence < 0.75;
+          aiLabeled += 1;
+        }
+      }
+
+      const cardMark = textCardMark(parsed.note);
+      const noteCore =
+        parsed.ledger === "credit_card"
+          ? ["BRAC credit card", displayName, cardMark]
+              .filter(Boolean)
+              .join(" · ")
+          : displayName;
+      const note = needsReview ? `Review · ${noteCore}` : noteCore;
+      const ledger = normalizeLedger({
+        kind: parsed.kind,
         category,
-        label: displayName,
-      })
-    ) {
-      const ai = await aiLabelTransaction({
+        note,
+        ledger: parsed.ledger,
+      });
+      const now = new Date();
+      const monthKey = budgetMonthKey({
+        date: parsed.date,
+        kind: parsed.kind,
+        category,
+      });
+
+      const existing =
+        byExternal.get(extId) ||
+        // Migrate legacy one-row-per-message onto the matching charge
+        (legacyBare &&
+        Math.abs(Number(legacyBare.amountTk) - parsed.amountTk) <= 3
+          ? legacyBare
+          : undefined) ||
+        (legacyBare &&
+        job.mode === "repair" &&
+        Number(legacyBare.amountTk) < TRUNCATION_AMOUNT_MAX &&
+        // truncated 9 vs 9958 — same merchant hint in note
+        merchantsSimilar(
+          `${parsed.merchant} ${parsed.note}`,
+          String(legacyBare.note || ""),
+        )
+          ? legacyBare
+          : undefined);
+
+      if (existing) {
+        await txCol.updateOne(
+          { _id: existing._id },
+          {
+            $set: {
+              amountTk: parsed.amountTk,
+              category: category as never,
+              note,
+              date: parsed.date,
+              monthKey,
+              ledger,
+              needsReview,
+              externalId: extId,
+              gmailParseVersion: PARSE_VERSION,
+              updatedAt: now,
+            },
+          },
+        );
+        byExternal.set(extId, existing);
+        if (String(existing.externalId) === job.id) {
+          byExternal.delete(job.id);
+        }
+        repaired += 1;
+        continue;
+      }
+
+      if (await alreadyBookedElsewhere(parsed, ownedIds)) {
+        skipped += 1;
+        continue;
+      }
+
+      const insert = {
         person: opts.person,
         kind: parsed.kind,
         amountTk: parsed.amountTk,
-        merchant: parsed.merchant,
-        note: displayName,
-        subject: msg.subject,
-      });
-      if (ai && ai.confidence >= 0.55) {
-        category = ai.category;
-        displayName = ai.label || displayName;
-        needsReview = ai.confidence < 0.75;
-        aiLabeled += 1;
+        category: category as never,
+        note,
+        date: parsed.date,
+        monthKey,
+        ledger,
+        receiptFileId: null,
+        source: "gmail" as const,
+        externalId: extId,
+        gmailEmail: email,
+        needsReview,
+        gmailParseVersion: PARSE_VERSION,
+        createdBy: opts.userId,
+        createdAt: now,
+        updatedAt: now,
+      };
+      const { insertedId } = await txCol.insertOne(insert);
+      byExternal.set(extId, { _id: insertedId, ...insert });
+      added += 1;
+    }
+
+    // If legacy bare row remains (wrong amount, no merchant match), fix via first parsed charge
+    if (legacyBare && byExternal.has(job.id)) {
+      const first = parsedList[0];
+      if (first) {
+        const extId = externalIdFor(job.id, first);
+        if (!byExternal.has(extId)) {
+          await txCol.updateOne(
+            { _id: legacyBare._id },
+            {
+              $set: {
+                amountTk: first.amountTk,
+                note: first.note,
+                date: first.date,
+                monthKey: budgetMonthKey({
+                  date: first.date,
+                  kind: first.kind,
+                  category: first.category,
+                }),
+                ledger: first.ledger,
+                category: first.category as never,
+                needsReview: first.needsReview,
+                externalId: extId,
+                gmailParseVersion: PARSE_VERSION,
+                updatedAt: new Date(),
+              },
+            },
+          );
+          byExternal.delete(job.id);
+          byExternal.set(extId, legacyBare);
+          repaired += 1;
+        }
       }
     }
-
-    const cardMark = textCardMark(parsed.note);
-    const noteCore =
-      parsed.ledger === "credit_card"
-        ? ["BRAC credit card", displayName, cardMark]
-            .filter(Boolean)
-            .join(" · ")
-        : displayName;
-    const note = needsReview ? `Review · ${noteCore}` : noteCore;
-    const ledger = normalizeLedger({
-      kind: parsed.kind,
-      category,
-      note,
-      ledger: parsed.ledger,
-    });
-    const now = new Date();
-    const monthKey = budgetMonthKey({
-      date: parsed.date,
-      kind: parsed.kind,
-      category,
-    });
-
-    if (existing) {
-      await txCol.updateOne(
-        { _id: existing._id },
-        {
-          $set: {
-            amountTk: parsed.amountTk,
-            category: category as never,
-            note,
-            date: parsed.date,
-            monthKey,
-            ledger,
-            needsReview,
-            gmailParseVersion: PARSE_VERSION,
-            updatedAt: now,
-          },
-        },
-      );
-      repaired += 1;
-      continue;
-    }
-
-    if (await alreadyBookedElsewhere(parsed)) {
-      skipped += 1;
-      continue;
-    }
-
-    await txCol.insertOne({
-      person: opts.person,
-      kind: parsed.kind,
-      amountTk: parsed.amountTk,
-      category: category as never,
-      note,
-      date: parsed.date,
-      monthKey,
-      ledger,
-      receiptFileId: null,
-      source: "gmail",
-      externalId: job.id,
-      gmailEmail: email,
-      needsReview,
-      gmailParseVersion: PARSE_VERSION,
-      createdBy: opts.userId,
-      createdAt: now,
-      updatedAt: now,
-    });
-    added += 1;
   }
 
   const connCol = await gmailConnections();
