@@ -26,6 +26,8 @@ export type RewardChoice =
 export type MoodKind = "tired" | "okay" | "sharp";
 export type MoneyPerson = "arin" | "emon";
 export type MoneyKind = "income" | "expense";
+/** Bank/debit cash vs credit card charges. */
+export type MoneyLedger = "bank" | "credit_card";
 export type MoneyExpenseCategory =
   | "Food"
   | "Transport"
@@ -38,7 +40,9 @@ export type MoneyExpenseCategory =
   | "Personal"
   | "Subscriptions"
   | "Savings"
-  | "Other";
+  | "Other"
+  /** Paying the credit card bill from bank (not a shopping category). */
+  | "CreditCardPayment";
 export type MoneyIncomeCategory =
   | "Salary"
   | "Freelance"
@@ -240,6 +244,8 @@ export interface MoneyTransactionDoc {
   note?: string | null;
   date: string;
   monthKey: string;
+  /** bank = cash/debit; credit_card = card spend (not bank cash until bill paid) */
+  ledger?: MoneyLedger | null;
   receiptFileId?: string | null;
   /** e.g. gmail bank sync */
   source?: string | null;
@@ -266,6 +272,9 @@ export interface GmailConnectionDoc {
   lastSyncAdded?: number;
   lastSyncSkipped?: number;
   lastSyncUnparsed?: number;
+  /** YYYY-MM-DD Asia/Dhaka when daily auto-sync last succeeded */
+  lastAutoSyncDhakaDate?: string | null;
+  lastAutoSyncAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }

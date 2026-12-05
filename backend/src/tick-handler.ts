@@ -6,6 +6,22 @@ export const handler: Handler = async () => {
   const started = Date.now();
   const { tickTaskReminders } = await import("./mail/reminders.js");
   const result = await tickTaskReminders();
-  log.info("tick.schedule", { ...result, ms: Date.now() - started });
-  return { ok: true, source: "schedule", ...result };
+
+  let gmailAuto: Record<string, unknown> = { ran: false };
+  try {
+    const { tickGmailBankAutoSync } = await import("./gmail/auto-sync.js");
+    gmailAuto = await tickGmailBankAutoSync();
+  } catch (err) {
+    log.error("tick.gmail_auto_sync", {
+      message: err instanceof Error ? err.message : String(err),
+    });
+    gmailAuto = { ran: false, error: true };
+  }
+
+  log.info("tick.schedule", {
+    ...result,
+    gmailAuto,
+    ms: Date.now() - started,
+  });
+  return { ok: true, source: "schedule", ...result, gmailAuto };
 };

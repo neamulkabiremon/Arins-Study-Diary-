@@ -241,6 +241,7 @@ export const uploadBodySchema = extractBodySchema;
 
 export const moneyPersonSchema = z.enum(["arin", "emon"]);
 export const moneyKindSchema = z.enum(["income", "expense"]);
+export const moneyLedgerSchema = z.enum(["bank", "credit_card"]);
 export const moneyExpenseCategorySchema = z.enum([
   "Food",
   "Transport",
@@ -254,6 +255,7 @@ export const moneyExpenseCategorySchema = z.enum([
   "Subscriptions",
   "Savings",
   "Other",
+  "CreditCardPayment",
 ]);
 export const moneyIncomeCategorySchema = z.enum([
   "Salary",
@@ -282,6 +284,7 @@ export const moneyTransactionCreateSchema = z
     category: moneyCategorySchema,
     note: z.string().max(500).optional().nullable(),
     date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    ledger: moneyLedgerSchema.optional().nullable(),
     receiptFileId: z.string().min(1).max(120).optional().nullable(),
   })
   .superRefine((v, ctx) => {
@@ -315,6 +318,7 @@ export const moneyTransactionUpdateSchema = z
     category: moneyCategorySchema.optional(),
     note: z.string().max(500).optional().nullable(),
     date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    ledger: moneyLedgerSchema.optional().nullable(),
     receiptFileId: z.string().min(1).max(120).optional().nullable(),
   })
   .superRefine((v, ctx) => {

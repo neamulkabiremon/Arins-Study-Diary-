@@ -107,8 +107,12 @@ function PluginsInner() {
     setOk(null);
     try {
       const res = await apiGmailSync();
+      const aiBit =
+        typeof res.aiLabeled === "number" && res.aiLabeled > 0
+          ? `, AI-labeled ${res.aiLabeled}`
+          : "";
       setOk(
-        `Accountant sync · scanned ${res.scanned}, added ${res.added}, skipped ${res.skipped}, unparsed ${res.unparsed}. Check Money for anything marked Review.`,
+        `Accountant sync · scanned ${res.scanned}, added ${res.added}, skipped ${res.skipped}, unparsed ${res.unparsed}${aiBit}. Check Money for anything marked Review.`,
       );
       await loadGmail();
     } catch (err) {
@@ -168,7 +172,8 @@ function PluginsInner() {
         </h1>
         <p className="mt-1.5 text-sm text-ink-muted">
           Add inbox helpers here — Money stays a clean ledger. Bank mail lands
-          as income, expense, or savings; unclear ones stay editable.
+          as income, expense, or savings; unclear ones get smart labels (and
+          stay editable).
         </p>
       </header>
 
@@ -182,13 +187,15 @@ function PluginsInner() {
             <p className="mt-1 text-xs leading-relaxed text-ink-muted">
               Connect the inbox with the{" "}
               <span className="font-medium text-ink">Money/Bank</span> label
-              (BRAC alerts). Sync never double-books something you already added
-              manually. Marts like Shwapno / Agora / Prince Bazar start as Food;
-              when you Edit a name or category on{" "}
+              (BRAC alerts). Sync runs automatically every morning (~7:00
+              Asia/Dhaka) and never double-books something you already added
+              manually. Groceries (Shwapno / Agora / Prince Bazar…), ATM cash,
+              wallets, and subscriptions are labeled intelligently — unclear
+              merchants get an AI pass. When you Edit a name or category on{" "}
               <Link href="/money" className="font-semibold text-lavender underline">
                 Money
               </Link>
-              , the plugin remembers and uses that label next time.
+              , the plugin remembers and uses that next time.
             </p>
           </div>
         </div>
@@ -224,6 +231,13 @@ function PluginsInner() {
                     : ""}
                 </span>
               ) : null}
+            </p>
+            <p className="text-xs text-ink-muted">
+              Daily auto-sync ~7:00 AM Dhaka
+              {gmail.lastAutoSyncDhakaDate
+                ? ` · last auto ${gmail.lastAutoSyncDhakaDate}`
+                : " · waiting for next morning run"}
+              .
             </p>
             <div className="flex flex-wrap gap-2">
               <Button

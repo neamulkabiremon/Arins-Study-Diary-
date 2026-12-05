@@ -20,6 +20,7 @@ import {
   CREDIT_CARD_LIMIT_TK,
   calendarMonthBounds,
   isCreditCardPayment,
+  normalizeLedger,
   resolveLedger,
   type MoneyLedger,
 } from "../money-ledger.js";
@@ -29,22 +30,6 @@ import type {
   MoneyExpenseCategory,
   MoneyPerson,
 } from "../types.js";
-
-function normalizeLedger(opts: {
-  kind: string;
-  category: string;
-  note?: string | null;
-  ledger?: string | null;
-}): MoneyLedger {
-  if (opts.kind === "income") return "bank";
-  if (opts.category === "CreditCardPayment" || isCreditCardPayment(opts)) {
-    return "bank";
-  }
-  if (opts.ledger === "bank" || opts.ledger === "credit_card") {
-    return opts.ledger;
-  }
-  return resolveLedger(opts);
-}
 
 async function requireMoneyUser(event: APIGatewayProxyEventV2): Promise<AuthUser> {
   const user = await requireUser(event);

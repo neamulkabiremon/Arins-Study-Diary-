@@ -165,6 +165,8 @@ export type GmailStatus = {
   lastSyncAt: string | null;
   lastSyncAdded: number;
   lastSyncSkipped: number;
+  lastAutoSyncDhakaDate?: string | null;
+  autoSync?: string | null;
 };
 
 export async function apiGmailStatus() {
@@ -200,6 +202,7 @@ export async function apiGmailSync() {
     added: number;
     skipped: number;
     unparsed: number;
+    aiLabeled?: number;
   };
 }
 
@@ -230,6 +233,7 @@ export async function apiMoneyCreateTransaction(body: {
   category: string;
   note?: string | null;
   date: string;
+  ledger?: "bank" | "credit_card" | null;
   receiptFileId?: string | null;
 }) {
   const res = await fetch(`${apiBase()}/money/transactions`, {
@@ -254,6 +258,7 @@ export async function apiMoneyUpdateTransaction(
     category: string;
     note?: string | null;
     date: string;
+    ledger?: "bank" | "credit_card" | null;
     receiptFileId?: string | null;
   }>,
 ) {
@@ -337,6 +342,7 @@ export async function apiMoneyExtract(opts: {
       merchant: string;
       kind: "income" | "expense";
       category: string;
+      ledger?: "bank" | "credit_card";
       date: string | null;
       note: string;
       sourceType?: string;

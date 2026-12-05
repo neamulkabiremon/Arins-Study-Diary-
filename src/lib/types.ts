@@ -222,6 +222,8 @@ export interface DemoState {
 
 export type MoneyPerson = "arin" | "emon";
 export type MoneyKind = "income" | "expense";
+/** Bank/debit cash vs credit card charges. */
+export type MoneyLedger = "bank" | "credit_card";
 export type MoneyExpenseCategory =
   | "Food"
   | "Transport"
@@ -234,7 +236,8 @@ export type MoneyExpenseCategory =
   | "Personal"
   | "Subscriptions"
   | "Savings"
-  | "Other";
+  | "Other"
+  | "CreditCardPayment";
 export type MoneyIncomeCategory =
   | "Salary"
   | "Freelance"
@@ -252,6 +255,7 @@ export interface MoneyTransaction {
   note?: string | null;
   date: string;
   monthKey: string;
+  ledger?: MoneyLedger | null;
   receiptFileId?: string | null;
   /** Cash / unclear — rename category or note when ready */
   needsReview?: boolean;
@@ -269,6 +273,15 @@ export interface MoneyBudgetItem {
   leftTk: number;
 }
 
+export interface MoneyCreditCardSummary {
+  limitTk: number;
+  chargedTk: number;
+  paidTk: number;
+  outstandingTk: number;
+  availableTk: number;
+  byCategory: Record<string, number>;
+}
+
 export interface MoneySummary {
   person: MoneyPerson;
   month: string;
@@ -277,6 +290,7 @@ export interface MoneySummary {
     expenseTk: number;
     netTk: number;
   };
+  creditCard?: MoneyCreditCardSummary;
   byCategory: Record<string, number>;
   budgets: MoneyBudgetItem[];
   budgetTotalTk: number;

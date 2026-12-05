@@ -633,12 +633,13 @@ export async function handleExport(event: APIGatewayProxyEventV2) {
       .find({ person, monthKey: month })
       .sort({ date: 1 })
       .toArray();
-    const header = "date,kind,category,amountTk,note,monthKey";
+    const header = "date,kind,category,ledger,amountTk,note,monthKey";
     const lines = rows.map((r) =>
       [
         r.date,
         r.kind,
         r.category,
+        r.ledger === "credit_card" ? "credit_card" : "bank",
         r.amountTk,
         JSON.stringify(r.note ?? ""),
         r.monthKey,

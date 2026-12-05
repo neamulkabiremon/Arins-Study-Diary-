@@ -66,20 +66,38 @@ export function builtinCategory(
   kind: MoneyKind,
   merchant: string | null,
 ): string | null {
-  if (kind !== "expense") return null;
   const m = `${merchant || ""}`.toLowerCase();
+  if (kind === "income") {
+    if (/salary|payroll|eft/i.test(m)) return "Salary";
+    if (/freelance|upwork|fiverr/i.test(m)) return "Freelance";
+    if (/interest|govt interest/i.test(m)) return "Other";
+    return null;
+  }
+
   if (
-    /shwapno|swapno|agora|prince\s*bazar|princebazar|meena|chaldal|unimart|uni\s*mart|lavender|daily\s*bazar|mina\s*bazar|foodpanda|hungrynaki|pizzahut|burger\s*king|kfc|starbucks|cafe/i.test(
+    /shwapno|swapno|agora|prince\s*bazar|princebazar|meena|chaldal|unimart|uni\s*mart|universal\s*mart|lavender|daily\s*bazar|mina\s*bazar|foodpanda|hungrynaki|pizzahut|burger\s*king|kfc|starbucks|cafe|restaurant|grocery|nutrition|mart\b|bazar|kacha\s*bazar|swapno/i.test(
       m,
     )
   ) {
     return "Food";
   }
-  if (/netflix|spotify|cursor|openai|aws|amazon\s*web|subscription/i.test(m)) {
+  if (
+    /netflix|spotify|cursor|openai|aws|amazon\s*web|amazon web services|subscription|pdfleader|adobe|notion|figma|chatgpt|github/i.test(
+      m,
+    )
+  ) {
     return "Subscriptions";
   }
-  if (/uber|pathao|metro|bus\b/i.test(m)) return "Transport";
-  if (/bkash|nagad|rocket/i.test(m)) return "Personal";
+  if (/uber|pathao|metro|bus\b|fuel|petrol|cnng/i.test(m)) return "Transport";
+  if (/\batm\b|other bank atm|cash withdraw|withdrawn/i.test(m)) {
+    return "Personal";
+  }
+  if (/bkash|nagad|rocket|npsb|wallet|add money/i.test(m)) return "Personal";
+  if (/desco|wasa|titas|internet|utility|electric/i.test(m)) return "Utilities";
+  if (/rent|housing|apartment/i.test(m)) return "Housing";
+  if (/daraz|pickaboo|shopping/i.test(m)) return "Shopping";
+  if (/medical|pharmacy|hospital|labaid/i.test(m)) return "Health";
+  if (/dps|fdr|savings/i.test(m)) return "Savings";
   return null;
 }
 

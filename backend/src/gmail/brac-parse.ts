@@ -9,6 +9,8 @@ export type ParsedBankTx = {
   merchant: string | null;
   /** Cash / unclear payee — user should rename later on Money. */
   needsReview: boolean;
+  /** bank = A/C or debit; credit_card = BRAC credit card charge */
+  ledger: "bank" | "credit_card";
 };
 
 function usdToTk(): number {
@@ -51,7 +53,7 @@ function classifyExpense(merchant: string | null, text: string): {
     return { category: "Transport", needsReview: false, label: merchant };
   }
   if (
-    /shwapno|swapno|agora|prince\s*bazar|meena|chaldal|unimart|uni\s*mart|foodpanda|hungrynaki|restaurant|cafe|mart|nutrition|grocery/i.test(
+    /shwapno|swapno|agora|prince\s*bazar|princebazar|meena|chaldal|unimart|uni\s*mart|universal\s*mart|lavender|daily\s*bazar|mina\s*bazar|foodpanda|hungrynaki|pizzahut|burger\s*king|kfc|starbucks|restaurant|cafe|mart\b|bazar|kacha\s*bazar|nutrition|grocery/i.test(
       m,
     )
   ) {
@@ -72,19 +74,26 @@ function classifyExpense(merchant: string | null, text: string): {
   if (/university|course|admission|coaching|book/i.test(m)) {
     return { category: "Education", needsReview: false, label: merchant };
   }
-  // Cash / wallet / unclear — book as Personal and flag for rename
+  // Cash ATM — label clearly; Personal (cash), not Housing
   if (/\batm\b|cash withdraw|withdrawn|other bank atm/i.test(m)) {
     return {
       category: "Personal",
-      needsReview: true,
-      label: merchant || "Cash withdrawal",
+      needsReview: false,
+      label: "ATM cash withdrawal",
+    };
+  }
+  if (/bkash.*add money|add money.*bkash/i.test(m)) {
+    return {
+      category: "Personal",
+      needsReview: false,
+      label: "bKash Add Money",
     };
   }
   if (/bkash|nagad|rocket|npsb|wallet/i.test(m)) {
     return {
       category: "Personal",
       needsReview: true,
-      label: merchant || "Wallet transfer",
+      label: merchant || "Wallet / NPSB transfer",
     };
   }
   if (!merchant || /^[0-9*]+$/.test(merchant.trim())) {
@@ -181,8 +190,8 @@ export function parseBracEmail(opts: {
   if (!text || shouldSkip(text)) return null;
   const date = extractDate(text, opts.internalDateIso);
 
-  // Credit card bill payment from A/C → expense (debt paydown), not shopping
-  if (/payment was made for your credit card|credit card.*debited|debited.*credit card/i.test(text)) {
+  // Credit card bill payment from A/C → bank cash out (not card spend)
+  if (/payment was made for your credit card|credit card.*debited|debited.*credit card|pay credit card bill/i.test(text)) {
     const amt =
       text.match(/(?:TK|Tk|BDT)\s*([0-9,.]+)/i) ||
       text.match(/debited by\s*(?:TK|Tk|BDT)?\s*([0-9,.]+)/i);
@@ -192,17 +201,18 @@ export function parseBracEmail(opts: {
         return {
           kind: "expense",
           amountTk: toTk(parsed),
-          category: "Other",
+          category: "CreditCardPayment",
           note: buildNote(["BRAC credit card payment"], false),
           date,
           merchant: "Credit card payment",
           needsReview: false,
+          ledger: "bank",
         };
       }
     }
   }
 
-  // Credit card "Transacted Amount"
+  // Credit card "Transacted Amount" → credit card ledger
   const ccAmt = text.match(/Transacted Amount\s*([0-9]+(?:\.[0-9]+)?)/i);
   if (ccAmt && /credit card/i.test(text)) {
     const merchant =
@@ -220,6 +230,7 @@ export function parseBracEmail(opts: {
         date,
         merchant: cls.label,
         needsReview: cls.needsReview,
+        ledger: "credit_card",
       };
     }
   }
@@ -237,13 +248,16 @@ export function parseBracEmail(opts: {
       const merchant = transacted[2].trim().replace(/\s+/g, " ");
       const amountTk = toTk(parsed);
       const cls = classifyExpense(merchant, text);
+      const onCreditCard =
+        /credit card|4088-60|ending 2713|card ending 2713/i.test(text) &&
+        !/debit card|#\*{0,3}5598|ending 5598/i.test(text);
       return {
         kind: "expense",
         amountTk,
         category: cls.category,
         note: buildNote(
           [
-            "BRAC card",
+            onCreditCard ? "BRAC credit card" : "BRAC card",
             cls.label,
             parsed.currency === "USD" ? `USD ${parsed.amount}` : null,
           ],
@@ -252,6 +266,7 @@ export function parseBracEmail(opts: {
         date,
         merchant: cls.label,
         needsReview: cls.needsReview,
+        ledger: onCreditCard ? "credit_card" : "bank",
       };
     }
   }
@@ -261,18 +276,38 @@ export function parseBracEmail(opts: {
   if (withdrawn) {
     const parsed = parseAmountToken(`TK${withdrawn[1]}`);
     if (parsed) {
-      const where =
-        text.match(/from\s+([A-Z0-9 .*\-]+?)(?:\.|Balance|Call|$)/i)?.[1]?.trim() ||
-        "ATM";
       return {
         kind: "expense",
         amountTk: toTk(parsed),
         category: "Personal",
-        note: buildNote([`Cash withdrawal · ${where}`], true),
+        note: buildNote(["ATM cash withdrawal"], false),
         date,
-        merchant: where,
-        needsReview: true,
+        merchant: "ATM cash withdrawal",
+        needsReview: false,
+        ledger: "bank",
       };
+    }
+  }
+
+  // Subject/body: OTHER BANK ATM (common BRAC SMS)
+  if (/\bother bank atm\b|\batm\b.*withdraw|cash withdraw/i.test(text)) {
+    const amt =
+      text.match(/(?:TK|Tk|BDT|৳)\s*([0-9,.]+)/i) ||
+      text.match(/([0-9,.]+)\s*(?:TK|Tk|BDT)/i);
+    if (amt?.[1]) {
+      const parsed = parseAmountToken(`TK${amt[1]}`);
+      if (parsed) {
+        return {
+          kind: "expense",
+          amountTk: toTk(parsed),
+          category: "Personal",
+          note: buildNote(["ATM cash withdrawal"], false),
+          date,
+          merchant: "ATM cash withdrawal",
+          needsReview: false,
+          ledger: "bank",
+        };
+      }
     }
   }
 
@@ -291,6 +326,7 @@ export function parseBracEmail(opts: {
           date,
           merchant: "Savings",
           needsReview: false,
+          ledger: "bank",
         };
       }
     }
@@ -313,6 +349,7 @@ export function parseBracEmail(opts: {
         date,
         merchant: null,
         needsReview: inc.needsReview,
+        ledger: "bank",
       };
     }
   }
@@ -335,6 +372,7 @@ export function parseBracEmail(opts: {
           date,
           merchant: null,
           needsReview: inc.needsReview,
+          ledger: "bank",
         };
       }
     }
@@ -350,14 +388,29 @@ export function parseBracEmail(opts: {
           /(?:to|Rocket Wallet No:|BKASH wallet:|Card No:)\s*([A-Z0-9*]+)/i,
         )?.[1] || null;
       const cls = classifyExpense(dest, text);
+      // Paying CC from A/C already handled above; remaining debits are bank cash
+      const category =
+        /credit card/i.test(text) && /pay|payment|bill/i.test(text)
+          ? "CreditCardPayment"
+          : cls.category;
       return {
         kind: "expense",
         amountTk: toTk(parsed),
-        category: cls.category,
-        note: buildNote(["BRAC debit", cls.label], cls.needsReview),
+        category,
+        note: buildNote(
+          [
+            category === "CreditCardPayment"
+              ? "BRAC credit card payment"
+              : "BRAC debit",
+            cls.label,
+          ],
+          category === "CreditCardPayment" ? false : cls.needsReview,
+        ),
         date,
-        merchant: cls.label,
-        needsReview: cls.needsReview,
+        merchant:
+          category === "CreditCardPayment" ? "Credit card payment" : cls.label,
+        needsReview: category === "CreditCardPayment" ? false : cls.needsReview,
+        ledger: "bank",
       };
     }
   }
@@ -376,6 +429,7 @@ export function parseBracEmail(opts: {
         date,
         merchant: null,
         needsReview: inc.needsReview,
+        ledger: "bank",
       };
     }
   }

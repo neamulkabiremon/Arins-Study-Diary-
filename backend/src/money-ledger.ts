@@ -78,3 +78,22 @@ export function calendarMonthBounds(month: string): {
     end: `${month}-${String(last).padStart(2, "0")}`,
   };
 }
+
+/** Normalize create/update/sync ledger using rules + explicit field. */
+export function normalizeLedger(opts: {
+  kind: string;
+  category: string;
+  note?: string | null;
+  ledger?: string | null;
+}): MoneyLedger {
+  if (opts.kind === "income") return "bank";
+  if (opts.category === "CreditCardPayment" || isCreditCardPayment(opts)) {
+    return "bank";
+  }
+  return resolveLedger({
+    kind: opts.kind,
+    category: opts.category,
+    note: opts.note,
+    ledger: opts.ledger,
+  });
+}
