@@ -1054,24 +1054,48 @@ export function MoneyView() {
 
           {view === "bank" ? (
             <Card>
-              <div className="flex items-center justify-between">
-                <h2 className="font-display text-xl text-ink">AI accountant</h2>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-[0.12em] text-lavender">
+                    Month review
+                  </p>
+                  <h2 className="mt-1 font-display text-xl text-ink">
+                    AI accountant
+                  </h2>
+                  <p className="mt-1 text-xs text-ink-muted">
+                    Cashflow diagnosis, budget pressure, and three concrete
+                    next steps in ৳.
+                  </p>
+                </div>
                 <Button disabled={adviceBusy} onClick={() => void askAdvice()}>
-                  {adviceBusy ? "Thinking..." : "Get advice"}
+                  {adviceBusy ? "Reviewing books..." : "Get advice"}
                 </Button>
               </div>
               {advice ? (
-                <div className="mt-3 space-y-2">
-                  <p className="text-sm text-ink">{advice.summary}</p>
-                  <ul className="list-disc pl-5 text-sm text-ink-muted">
-                    {advice.actions.map((a) => (
-                      <li key={a}>{a}</li>
-                    ))}
-                  </ul>
+                <div className="mt-4 space-y-3">
+                  <div className="rounded-2xl bg-ivory/90 px-4 py-3 ring-1 ring-lavender-soft/80">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-lavender">
+                      Accountant note
+                    </p>
+                    <p className="mt-1.5 text-sm leading-relaxed text-ink">
+                      {advice.summary}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-lavender">
+                      Do this week
+                    </p>
+                    <ol className="mt-2 list-decimal space-y-2 pl-5 text-sm leading-relaxed text-ink">
+                      {advice.actions.map((a) => (
+                        <li key={a}>{a}</li>
+                      ))}
+                    </ol>
+                  </div>
                 </div>
               ) : (
-                <p className="mt-2 text-sm text-ink-muted">
-                  Ask for a month review and two action steps.
+                <p className="mt-3 text-sm text-ink-muted">
+                  Run a professional review of this month’s bank ledger —
+                  income vs lifestyle spend, budget overruns, and card risk.
                 </p>
               )}
             </Card>
