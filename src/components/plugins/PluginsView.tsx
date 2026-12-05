@@ -111,8 +111,12 @@ function PluginsInner() {
         typeof res.aiLabeled === "number" && res.aiLabeled > 0
           ? `, AI-labeled ${res.aiLabeled}`
           : "";
+      const repairBit =
+        typeof res.repaired === "number" && res.repaired > 0
+          ? `, repaired ${res.repaired}`
+          : "";
       setOk(
-        `Accountant sync · scanned ${res.scanned}, added ${res.added}, skipped ${res.skipped}, unparsed ${res.unparsed}${aiBit}. Check Money for anything marked Review.`,
+        `Accountant sync · scanned ${res.scanned}, added ${res.added}, skipped ${res.skipped}, unparsed ${res.unparsed}${aiBit}${repairBit}. Check Money for anything marked Review.`,
       );
       await loadGmail();
     } catch (err) {

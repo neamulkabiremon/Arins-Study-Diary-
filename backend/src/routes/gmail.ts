@@ -134,6 +134,7 @@ export async function handleGmailSync(event: APIGatewayProxyEventV2) {
       skipped: result.skipped,
       unparsed: result.unparsed,
       aiLabeled: result.aiLabeled,
+      repaired: result.repaired,
     },
     event,
   );

@@ -19,7 +19,13 @@ export type GmailSyncResult = {
   skipped: number;
   unparsed: number;
   aiLabeled: number;
+  repaired: number;
 };
+
+function textCardMark(note: string): string | null {
+  const m = note.match(/card \*{2,}\d{4}/i);
+  return m ? m[0] : null;
+}
 
 function shiftDay(isoDay: string, delta: number): string {
   const d = new Date(`${isoDay}T12:00:00+06:00`);
@@ -102,16 +108,9 @@ export async function syncGmailBankForUser(opts: {
     return false;
   }
 
-  for (const item of listed) {
-    const existing = await txCol.findOne({
-      source: "gmail",
-      externalId: item.id,
-    });
-    if (existing) {
-      skipped += 1;
-      continue;
-    }
+  let repaired = 0;
 
+  for (const item of listed) {
     const msg = await getMessage(accessToken, item.id);
     const parsed = parseBracEmail({
       subject: msg.subject,
@@ -123,13 +122,16 @@ export async function syncGmailBankForUser(opts: {
       continue;
     }
 
-    if (await alreadyBookedElsewhere(parsed)) {
-      skipped += 1;
-      continue;
-    }
+    const existing = await txCol.findOne({
+      source: "gmail",
+      externalId: item.id,
+    });
 
     let displayName = (parsed.merchant || parsed.note || "Bank transaction")
       .replace(/^Review ·\s*/i, "")
+      .replace(/^BRAC credit card\s*·\s*/i, "")
+      .replace(/·\s*card \*{2,}\d{4}.*$/i, "")
+      .replace(/·\s*৳[\d,.]+.*$/i, "")
       .trim();
 
     let learned = await resolveLearnedCategory({
@@ -165,7 +167,15 @@ export async function syncGmailBankForUser(opts: {
       }
     }
 
-    const note = needsReview ? `Review · ${displayName}` : displayName;
+    // Keep credit-card markers in the note so ledger stays correct after edits/reload.
+    const cardMark = textCardMark(parsed.note);
+    const noteCore =
+      parsed.ledger === "credit_card"
+        ? ["BRAC credit card", displayName, cardMark]
+            .filter(Boolean)
+            .join(" · ")
+        : displayName;
+    const note = needsReview ? `Review · ${noteCore}` : noteCore;
     const ledger = normalizeLedger({
       kind: parsed.kind,
       category,
@@ -178,6 +188,46 @@ export async function syncGmailBankForUser(opts: {
       kind: parsed.kind,
       category,
     });
+
+    if (existing) {
+      const amountWrong =
+        Math.abs(Number(existing.amountTk) - parsed.amountTk) >= 1;
+      const ledgerWrong = (existing.ledger || "bank") !== ledger;
+      const dateWrong = existing.date !== parsed.date;
+      // Repair truncated comma-amounts / wrong bank tagging on prior syncs.
+      if (
+        amountWrong ||
+        ledgerWrong ||
+        dateWrong ||
+        (ledger === "credit_card" && !/credit card/i.test(existing.note || ""))
+      ) {
+        await txCol.updateOne(
+          { _id: existing._id },
+          {
+            $set: {
+              amountTk: parsed.amountTk,
+              category: category as never,
+              note,
+              date: parsed.date,
+              monthKey,
+              ledger,
+              needsReview,
+              updatedAt: now,
+            },
+          },
+        );
+        repaired += 1;
+      } else {
+        skipped += 1;
+      }
+      continue;
+    }
+
+    if (await alreadyBookedElsewhere(parsed)) {
+      skipped += 1;
+      continue;
+    }
+
     await txCol.insertOne({
       person: opts.person,
       kind: parsed.kind,
@@ -220,5 +270,6 @@ export async function syncGmailBankForUser(opts: {
     skipped,
     unparsed,
     aiLabeled,
+    repaired,
   };
 }

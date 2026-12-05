@@ -10,7 +10,7 @@ const DEBIT_CARD_RE = /ending\s*5598|card ending 5598|#?\*{2,}5598|5598\b/i;
 
 /** Credit product markers (BRAC Visa/MC ending 2713). */
 const CREDIT_PRODUCT_RE =
-  /4088-60|ending\s*2713|card ending 2713|#?\*{2,}2713|brac bank credit card\s*\(|brac credit card/i;
+  /4088-60|ending\s*2713|card ending 2713|#?\*{2,}2713|card \*{2,}2713|brac bank credit card|brac credit card/i;
 
 export function isCreditCardPayment(tx: {
   category?: string | null;

@@ -203,6 +203,7 @@ export async function apiGmailSync() {
     skipped: number;
     unparsed: number;
     aiLabeled?: number;
+    repaired?: number;
   };
 }
 

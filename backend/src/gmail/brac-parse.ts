@@ -68,7 +68,11 @@ function classifyExpense(merchant: string | null, text: string): {
   if (/desco|wasa|titas|internet|gp |robi|banglalink|utility|electric|gas bill/i.test(m)) {
     return { category: "Utilities", needsReview: false, label: merchant };
   }
-  if (/daraz|pickaboo|shopping|apparel|store/i.test(m)) {
+  if (
+    /daraz|pickaboo|shopping|apparel|store|shajgoj|ajkerdeal|ryans|startech/i.test(
+      m,
+    )
+  ) {
     return { category: "Shopping", needsReview: false, label: merchant };
   }
   if (/university|course|admission|coaching|book/i.test(m)) {
@@ -212,21 +216,49 @@ export function parseBracEmail(opts: {
     }
   }
 
-  // Credit card "Transacted Amount" → credit card ledger
-  const ccAmt = text.match(/Transacted Amount\s*([0-9]+(?:\.[0-9]+)?)/i);
-  if (ccAmt && /credit card/i.test(text)) {
-    const merchant =
+  // Credit card "Transaction Alert" / Transacted Amount → credit_card ledger (***2713)
+  const isCcAlert =
+    /transaction alert for your brac bank credit card/i.test(text) ||
+    (/transacted amount/i.test(text) &&
+      /brac bank credit card|credit card/i.test(text) &&
+      /(?:\*{2,}|\bending\s*)2713\b|card number/i.test(text));
+  const ccAmt = text.match(
+    /Transacted Amount\s*([0-9]{1,3}(?:,[0-9]{3})*(?:\.[0-9]+)?|[0-9]+(?:\.[0-9]+)?)/i,
+  );
+  if (ccAmt && (isCcAlert || /credit card/i.test(text))) {
+    const merchantRaw =
       text
-        .match(/Merchant Name\s+([A-Z0-9 &.'*\-]+?)(?:\s+Transacted|\s+Particulars|$)/i)?.[1]
-        ?.trim() || null;
-    const amountTk = Math.round(Number(ccAmt[1]));
-    if (amountTk > 0) {
+        .match(
+          /Merchant Name\s+(.+?)(?:\s+Transacted Amount|\s+Transacted Currency|\s+Particulars|$)/i,
+        )?.[1]
+        ?.trim()
+        .replace(/\s+/g, " ") || null;
+    // Drop trailing table junk if any leaked in
+    const merchant =
+      merchantRaw
+        ?.replace(/\s+Transacted.*$/i, "")
+        .replace(/\s{2,}.*$/, "")
+        .trim()
+        .slice(0, 80) || null;
+    const parsedAmt = parseAmountToken(`TK${ccAmt[1]}`);
+    if (parsedAmt) {
+      const amountTk = toTk(parsedAmt);
       const cls = classifyExpense(merchant, text);
+      const cardHint =
+        text.match(/(?:\*{2,}|\bending\s*)(\d{4})\b/i)?.[1] || "2713";
       return {
         kind: "expense",
         amountTk,
         category: cls.category,
-        note: buildNote(["BRAC credit card", cls.label, `৳${amountTk}`], cls.needsReview),
+        note: buildNote(
+          [
+            "BRAC credit card",
+            cls.label,
+            `card ***${cardHint}`,
+            `৳${amountTk.toLocaleString("en-BD")}`,
+          ],
+          cls.needsReview,
+        ),
         date,
         merchant: cls.label,
         needsReview: cls.needsReview,

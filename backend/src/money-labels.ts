@@ -95,7 +95,9 @@ export function builtinCategory(
   if (/bkash|nagad|rocket|npsb|wallet|add money/i.test(m)) return "Personal";
   if (/desco|wasa|titas|internet|utility|electric/i.test(m)) return "Utilities";
   if (/rent|housing|apartment/i.test(m)) return "Housing";
-  if (/daraz|pickaboo|shopping/i.test(m)) return "Shopping";
+  if (/daraz|pickaboo|shopping|shajgoj|ajkerdeal|ryans|startech/i.test(m)) {
+    return "Shopping";
+  }
   if (/medical|pharmacy|hospital|labaid/i.test(m)) return "Health";
   if (/dps|fdr|savings/i.test(m)) return "Savings";
   return null;
