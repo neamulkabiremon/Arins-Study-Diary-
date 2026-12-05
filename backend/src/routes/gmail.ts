@@ -159,6 +159,7 @@ export async function handleGmailSync(event: APIGatewayProxyEventV2) {
     }
     throw err;
   }
+}
 
 /** Kept for token refresh helper used elsewhere if needed. */
 export async function refreshStoredGmailToken(userId: string) {

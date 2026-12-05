@@ -252,6 +252,8 @@ export interface MoneyTransactionDoc {
   /** Gmail message id (dedupe) */
   externalId?: string | null;
   gmailEmail?: string | null;
+  /** Parser generation — bump to re-fetch/repair old Gmail rows sparingly. */
+  gmailParseVersion?: number | null;
   /** Cash / unclear payee — rename on Money when ready */
   needsReview?: boolean;
   createdBy: string;
