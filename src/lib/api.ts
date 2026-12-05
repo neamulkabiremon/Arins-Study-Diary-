@@ -307,6 +307,29 @@ export async function apiMoneySetBudgets(body: {
   };
 }
 
+export async function apiMoneySetMonthLimit(body: {
+  person: MoneyPerson;
+  month: string;
+  limitTk: number;
+}) {
+  const res = await fetch(`${apiBase()}/money/month-limit`, {
+    method: "PUT",
+    headers: {
+      "Content-Type": "application/json",
+      ...authHeader(),
+    },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not save month limit");
+  return data as {
+    person: MoneyPerson;
+    month: string;
+    limitTk: number;
+    cleared: boolean;
+  };
+}
+
 export async function apiMoneyReceiptDraft(person: MoneyPerson, file: File) {
   return apiMoneyExtract({ person, file });
 }

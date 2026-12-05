@@ -42,6 +42,7 @@ import {
   handleMoneyDelete,
   handleMoneyExtract,
   handleMoneyList,
+  handleMoneyMonthLimitSet,
   handleMoneyReceipt,
   handleMoneySummary,
   handleMoneyUpdate,
@@ -229,6 +230,9 @@ async function route(event: APIGatewayProxyEventV2) {
   }
   if (method === "PUT" && path === "/money/budgets") {
     return handleMoneyBudgetsSet(event);
+  }
+  if (method === "PUT" && path === "/money/month-limit") {
+    return handleMoneyMonthLimitSet(event);
   }
   if (method === "POST" && path === "/money/receipt") {
     return handleMoneyReceipt(event);

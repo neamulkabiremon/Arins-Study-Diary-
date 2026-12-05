@@ -358,6 +358,13 @@ export const moneyBudgetsSetSchema = z.object({
     .max(20),
 });
 
+/** Overall monthly spending ceiling (Safe to spend). */
+export const moneyMonthLimitSetSchema = z.object({
+  person: moneyPersonSchema,
+  month: z.string().regex(/^\d{4}-\d{2}$/),
+  limitTk: z.number().nonnegative().max(50_000_000),
+});
+
 export const moneyAdviceBodySchema = z.object({
   person: moneyPersonSchema,
   month: z.string().regex(/^\d{4}-\d{2}$/),

@@ -290,6 +290,17 @@ export interface MoneyBudgetDoc {
   updatedAt: Date;
 }
 
+/** One overall spend ceiling per person per budget month. */
+export interface MoneyMonthLimitDoc {
+  _id?: ObjectId;
+  person: MoneyPerson;
+  monthKey: string;
+  limitTk: number;
+  createdBy: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 /** Learned merchant → category from user edits (Plugin accountant). */
 export interface MoneyLabelRuleDoc {
   _id?: ObjectId;

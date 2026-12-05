@@ -19,6 +19,7 @@ import {
   apiMoneyDeleteTransaction,
   apiMoneyExtract,
   apiMoneySetBudgets,
+  apiMoneySetMonthLimit,
   apiMoneySummary,
   apiMoneyUpdateTransaction,
   apiUpload,
@@ -155,6 +156,8 @@ export function MoneyView() {
       ) as Record<MoneyExpenseCategory, number>,
   );
   const [savingBudget, setSavingBudget] = useState(false);
+  const [monthLimitDraft, setMonthLimitDraft] = useState(0);
+  const [savingMonthLimit, setSavingMonthLimit] = useState(false);
 
   const [advice, setAdvice] = useState<{ summary: string; actions: string[] } | null>(
     null,
@@ -191,6 +194,7 @@ export function MoneyView() {
       setMoneyEnabled(session?.features?.money ?? true);
       const data = await apiMoneySummary(person, month);
       setSummary(data);
+      setMonthLimitDraft(Math.max(0, Math.round(data.monthLimitTk ?? 0)));
       const next: Record<MoneyExpenseCategory, number> = Object.fromEntries(
         EXPENSE_CATEGORIES.map((c) => [c, 0]),
       ) as Record<MoneyExpenseCategory, number>;
@@ -349,6 +353,28 @@ export function MoneyView() {
       setError(err instanceof Error ? err.message : "Could not save budgets");
     } finally {
       setSavingBudget(false);
+    }
+  }
+
+  async function saveMonthLimit() {
+    setSavingMonthLimit(true);
+    setError(null);
+    setOk(null);
+    try {
+      const limitTk = Math.max(0, Math.round(monthLimitDraft || 0));
+      await apiMoneySetMonthLimit({ person, month, limitTk });
+      setOk(
+        limitTk > 0
+          ? `Monthly spend limit set to ${money(limitTk)}.`
+          : "Monthly spend limit cleared.",
+      );
+      await load();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not save month limit",
+      );
+    } finally {
+      setSavingMonthLimit(false);
     }
   }
 
@@ -627,17 +653,47 @@ export function MoneyView() {
                   className="pointer-events-none absolute -right-8 -top-10 h-28 w-28 rounded-full bg-lavender/10"
                   aria-hidden
                 />
-                <div className="relative flex items-center justify-between text-sm">
-                  <p className="font-semibold text-ink">
-                    Safe to spend (budget left)
-                  </p>
-                  <p className="font-display text-lg font-bold tabular-nums text-lavender-deep">
-                    {money(summary?.budgetLeftTk ?? 0)}
-                  </p>
+                <div className="relative flex flex-wrap items-end justify-between gap-3">
+                  <div>
+                    <p className="font-semibold text-ink">
+                      Safe to spend (budget left)
+                    </p>
+                    <p className="mt-1 font-display text-2xl font-bold tabular-nums text-lavender-deep">
+                      {money(summary?.budgetLeftTk ?? 0)}
+                    </p>
+                  </div>
+                  <label className="text-xs font-semibold text-ink">
+                    Monthly limit (Tk)
+                    <div className="mt-1 flex items-center gap-2">
+                      <input
+                        type="number"
+                        min={0}
+                        step={1000}
+                        value={monthLimitDraft || ""}
+                        onChange={(e) =>
+                          setMonthLimitDraft(Number(e.target.value) || 0)
+                        }
+                        className="w-36 rounded-xl border border-lavender-soft bg-white px-3 py-2 text-sm tabular-nums"
+                        disabled={!moneyEnabled}
+                        placeholder="e.g. 80000"
+                      />
+                      <Button
+                        type="button"
+                        disabled={savingMonthLimit || !moneyEnabled}
+                        onClick={() => void saveMonthLimit()}
+                      >
+                        {savingMonthLimit ? "Saving…" : "Save"}
+                      </Button>
+                    </div>
+                  </label>
                 </div>
-                <div className="relative mt-2 h-2.5 overflow-hidden rounded-full bg-lavender-soft/65">
+                <div className="relative mt-3 h-2.5 overflow-hidden rounded-full bg-lavender-soft/65">
                   <div
-                    className="h-full rounded-full bg-lavender transition-[width] duration-500"
+                    className={`h-full rounded-full transition-[width] duration-500 ${
+                      (summary?.budgetLeftTk ?? 0) < 0
+                        ? "bg-danger"
+                        : "bg-lavender"
+                    }`}
                     style={{
                       width: `${Math.min(
                         100,
@@ -653,6 +709,12 @@ export function MoneyView() {
                 <p className="relative mt-2 text-xs text-ink-muted">
                   Budget {money(summary?.budgetTotalTk ?? 0)} · spent{" "}
                   {money(summary?.budgetSpentTk ?? 0)}
+                  {!summary?.monthLimitSaved && (summary?.monthLimitTk ?? 0) > 0
+                    ? " · suggested from last month — Save to lock this month"
+                    : ""}
+                  {(summary?.monthLimitTk ?? 0) <= 0
+                    ? " · set a monthly limit once; edit anytime"
+                    : ""}
                 </p>
               </Card>
             </>
@@ -958,11 +1020,11 @@ export function MoneyView() {
               <div className="flex items-center justify-between gap-3">
                 <div>
                   <h2 className="font-display text-xl text-ink">Category budgets</h2>
-                  {!hasBudgets ? (
-                    <p className="mt-1 text-xs text-ink-muted">
-                      Optional — set Food or Dating first to track safe-to-spend.
-                    </p>
-                  ) : null}
+                  <p className="mt-1 text-xs text-ink-muted">
+                    Optional breakdown. Safe to spend uses your monthly limit
+                    above
+                    {!hasBudgets ? " — category caps are extra." : "."}
+                  </p>
                 </div>
                 <Button disabled={savingBudget} onClick={() => void saveBudgets()}>
                   Save budgets

@@ -293,6 +293,11 @@ export interface MoneySummary {
   creditCard?: MoneyCreditCardSummary;
   byCategory: Record<string, number>;
   budgets: MoneyBudgetItem[];
+  /** Overall monthly spend ceiling (preferred for Safe to spend). */
+  monthLimitTk?: number;
+  /** True when this month has its own saved limit (not just carried suggestion). */
+  monthLimitSaved?: boolean;
+  monthSpentTk?: number;
   budgetTotalTk: number;
   budgetSpentTk: number;
   budgetLeftTk: number;

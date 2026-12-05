@@ -4,12 +4,19 @@ import {
   InvokeModelCommand,
 } from "@aws-sdk/client-bedrock-runtime";
 import { flagsFromUser } from "../feature-flags.js";
-import { ObjectId, moneyBudgets, moneyTransactions, users } from "../mongo.js";
+import {
+  ObjectId,
+  moneyBudgets,
+  moneyMonthLimits,
+  moneyTransactions,
+  users,
+} from "../mongo.js";
 import {
   moneyAdviceBodySchema,
   moneyBudgetsSetSchema,
   moneyExtractBodySchema,
   moneyListQuerySchema,
+  moneyMonthLimitSetSchema,
   moneySummaryQuerySchema,
   moneyTransactionCreateSchema,
   moneyTransactionUpdateSchema,
@@ -235,6 +242,7 @@ export async function handleMoneySummary(event: APIGatewayProxyEventV2) {
   await assertMoneyEnabled(query.person);
   const txCol = await moneyTransactions();
   const budgetCol = await moneyBudgets();
+  const limitCol = await moneyMonthLimits();
 
   await remapLateMonthKeys(query.person, query.month);
   await hideGmailDuplicatesOfManual(query.person, query.month);
@@ -263,9 +271,24 @@ export async function handleMoneySummary(event: APIGatewayProxyEventV2) {
   const budgets = await budgetCol
     .find({ person: query.person, monthKey: query.month })
     .toArray();
+  const monthLimitDoc = await limitCol.findOne({
+    person: query.person,
+    monthKey: query.month,
+  });
+  let monthLimitTk = monthLimitDoc?.limitTk ?? 0;
+  // Soft carry: if this month has no limit yet, suggest last month's ceiling.
+  if (!monthLimitTk) {
+    const prev = await limitCol
+      .find({ person: query.person, monthKey: { $lt: query.month } })
+      .sort({ monthKey: -1 })
+      .limit(1)
+      .toArray();
+    if (prev[0]?.limitTk) monthLimitTk = prev[0].limitTk;
+  }
 
   let income = 0;
   let bankExpense = 0;
+  let lifestyleSpent = 0;
   const byCategory: Record<string, number> = {};
   for (const t of budgetMonthTxs) {
     const led = resolveLedger(t);
@@ -277,6 +300,7 @@ export async function handleMoneySummary(event: APIGatewayProxyEventV2) {
     if (led === "credit_card") continue;
     bankExpense += t.amountTk;
     if (!isCreditCardPayment(t)) {
+      lifestyleSpent += t.amountTk;
       byCategory[t.category] = (byCategory[t.category] || 0) + t.amountTk;
     }
   }
@@ -343,8 +367,13 @@ export async function handleMoneySummary(event: APIGatewayProxyEventV2) {
     spentTk: byCategory[category] || 0,
     leftTk: limitTk - (byCategory[category] || 0),
   }));
-  const budgetTotal = budgetItems.reduce((n, b) => n + b.limitTk, 0);
-  const budgetSpent = budgetItems.reduce((n, b) => n + b.spentTk, 0);
+  const categoryBudgetTotal = budgetItems.reduce((n, b) => n + b.limitTk, 0);
+  const categoryBudgetSpent = budgetItems.reduce((n, b) => n + b.spentTk, 0);
+  // Prefer overall monthly limit for Safe to spend; fall back to category sum.
+  const usingMonthLimit = monthLimitTk > 0;
+  const budgetTotal = usingMonthLimit ? monthLimitTk : categoryBudgetTotal;
+  const budgetSpent = usingMonthLimit ? lifestyleSpent : categoryBudgetSpent;
+  const budgetLeft = budgetTotal - budgetSpent;
 
   return json(
     200,
@@ -366,9 +395,12 @@ export async function handleMoneySummary(event: APIGatewayProxyEventV2) {
       },
       byCategory,
       budgets: budgetItems,
+      monthLimitTk,
+      monthLimitSaved: Boolean(monthLimitDoc),
+      monthSpentTk: lifestyleSpent,
       budgetTotalTk: budgetTotal,
       budgetSpentTk: budgetSpent,
-      budgetLeftTk: budgetTotal - budgetSpent,
+      budgetLeftTk: budgetLeft,
       // Full month list so Plugin (Gmail) rows stay visible to edit/delete.
       recent: txs.slice(0, 80).map(mapTx),
     },
@@ -575,6 +607,43 @@ export async function handleMoneyBudgetsSet(event: APIGatewayProxyEventV2) {
         limitTk: b.limitTk,
       })),
     },
+    event,
+  );
+}
+
+export async function handleMoneyMonthLimitSet(event: APIGatewayProxyEventV2) {
+  const user = await requireMoneyUser(event);
+  const body = moneyMonthLimitSetSchema.parse(parseJsonBody(event));
+  assertPersonAccess(user, body.person);
+  await assertMoneyEnabled(body.person);
+  const col = await moneyMonthLimits();
+  const now = new Date();
+  const limitTk = Math.round(body.limitTk);
+  if (limitTk <= 0) {
+    await col.deleteOne({ person: body.person, monthKey: body.month });
+    return json(
+      200,
+      { person: body.person, month: body.month, limitTk: 0, cleared: true },
+      event,
+    );
+  }
+  await col.updateOne(
+    { person: body.person, monthKey: body.month },
+    {
+      $set: {
+        person: body.person,
+        monthKey: body.month,
+        limitTk,
+        createdBy: user.id,
+        updatedAt: now,
+      },
+      $setOnInsert: { createdAt: now },
+    },
+    { upsert: true },
+  );
+  return json(
+    200,
+    { person: body.person, month: body.month, limitTk, cleared: false },
     event,
   );
 }
