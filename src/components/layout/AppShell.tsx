@@ -78,14 +78,14 @@ export function AppShell({
             <div className="flex min-w-0 items-center gap-2 lg:invisible">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src="/mascot/pip-hop.gif"
+                src="/brand/frogoday-icon.jpg"
                 alt=""
                 width={32}
                 height={32}
-                className="h-8 w-8 shrink-0 object-contain"
+                className="h-8 w-8 shrink-0 rounded-xl object-cover ring-1 ring-lavender-mid/30"
               />
               <p className="font-display text-base text-lavender-deep lg:text-lg">
-                Study Diary
+                Frogoday
               </p>
             </div>
             <AccountMenu />

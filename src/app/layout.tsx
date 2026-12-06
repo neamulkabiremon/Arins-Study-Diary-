@@ -20,34 +20,38 @@ const body = Source_Sans_3({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://arins-study-diary.vercel.app"),
-  title: "Study Diary · Arin & Emon",
+  metadataBase: new URL("https://www.frogoday.com"),
+  title: "Frogoday · Pip is with you",
   description:
-    "A private study diary for Arin and Emon — plans, points, notes, and rewards.",
-  applicationName: "Study Diary",
+    "Soft daily plans with Pip — one Frog first, partner accountability, zero guilt spam.",
+  applicationName: "Frogoday",
   manifest: "/manifest.webmanifest",
+  icons: {
+    icon: [{ url: "/brand/frogoday-icon.jpg", type: "image/jpeg" }],
+    apple: [{ url: "/brand/pip-app-icon.jpg", type: "image/jpeg" }],
+  },
   appleWebApp: {
     capable: true,
-    title: "Study Diary",
+    title: "Frogoday",
     statusBarStyle: "default",
   },
   formatDetection: {
     telephone: false,
   },
   openGraph: {
-    title: "Study Diary · Arin & Emon",
+    title: "Frogoday · Pip is with you",
     description:
-      "Private study diary — plans, points, notes, and rewards for two.",
+      "Soft daily plans with Pip — one Frog first, partner accountability.",
     url: "/",
-    siteName: "Study Diary",
+    siteName: "Frogoday",
     locale: "en_BD",
     type: "website",
   },
   twitter: {
     card: "summary",
-    title: "Study Diary · Arin & Emon",
+    title: "Frogoday · Pip is with you",
     description:
-      "Private study diary — plans, points, notes, and rewards for two.",
+      "Soft daily plans with Pip — one Frog first, partner accountability.",
   },
 };
 

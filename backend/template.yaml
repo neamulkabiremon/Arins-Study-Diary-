@@ -60,7 +60,7 @@ Parameters:
     Default: ""
   DiaryAppUrl:
     Type: String
-    Default: "https://arins-study-diary.vercel.app"
+    Default: "https://www.frogoday.com"
     Description: Public app URL for email deep links
   GoogleClientId:
     Type: String
@@ -71,7 +71,15 @@ Parameters:
     Default: ""
   GoogleRedirectUri:
     Type: String
-    Default: "https://arins-study-diary.vercel.app/api/auth/gmail/callback"
+    Default: "https://www.frogoday.com/api/auth/gmail/callback"
+  ApiCustomDomain:
+    Type: String
+    Default: "api.frogoday.com"
+    Description: Custom API hostname (empty to skip)
+  ApiCertificateArn:
+    Type: String
+    Default: ""
+    Description: Existing ACM cert ARN in this region for ApiCustomDomain (empty to skip custom domain)
   GmailUsdToTk:
     Type: String
     Default: "122"
@@ -152,6 +160,9 @@ Globals:
 
 Conditions:
   HasMediaSigning: !Equals [!Ref MediaSigningEnabled, "true"]
+  HasApiCustomDomain: !And
+    - !Not [!Equals [!Ref ApiCustomDomain, ""]]
+    - !Not [!Equals [!Ref ApiCertificateArn, ""]]
 
 Resources:
   DiaryMediaBucket:
@@ -172,6 +183,8 @@ Resources:
       CorsConfiguration:
         CorsRules:
           - AllowedOrigins:
+              - "https://frogoday.com"
+              - "https://www.frogoday.com"
               - "https://arins-study-diary.vercel.app"
               - "https://arins-study-diary-git-main-neamul-kabir-emons-projects.vercel.app"
               - "http://localhost:3000"
@@ -276,6 +289,8 @@ Resources:
               - HEAD
           AccessControlAllowOrigins:
             Items:
+              - "https://frogoday.com"
+              - "https://www.frogoday.com"
               - "https://arins-study-diary.vercel.app"
               - "http://localhost:3000"
               - "http://localhost:3001"
@@ -320,6 +335,8 @@ Resources:
     Properties:
       CorsConfiguration:
         AllowOrigins:
+          - "https://frogoday.com"
+          - "https://www.frogoday.com"
           - "https://arins-study-diary.vercel.app"
           - "https://arins-study-diary-git-main-neamul-kabir-emons-projects.vercel.app"
           - "http://localhost:3000"
@@ -410,6 +427,24 @@ Resources:
             Description: Tick study reminder + nightly digest emails (Asia/Dhaka)
             Enabled: true
 
+  DiaryApiDomainName:
+    Type: AWS::ApiGatewayV2::DomainName
+    Condition: HasApiCustomDomain
+    Properties:
+      DomainName: !Ref ApiCustomDomain
+      DomainNameConfigurations:
+        - CertificateArn: !Ref ApiCertificateArn
+          EndpointType: REGIONAL
+          SecurityPolicy: TLS_1_2
+
+  DiaryApiMapping:
+    Type: AWS::ApiGatewayV2::ApiMapping
+    Condition: HasApiCustomDomain
+    Properties:
+      ApiId: !Ref DiaryApi
+      DomainName: !Ref DiaryApiDomainName
+      Stage: $default
+
   DiaryApiErrorAlarm:
     Type: AWS::CloudWatch::Alarm
     Properties:
@@ -448,6 +483,14 @@ Outputs:
   ApiEndpoint:
     Description: API Gateway endpoint URL
     Value: !Sub "https://${DiaryApi}.execute-api.${AWS::Region}.amazonaws.com"
+  ApiCustomDomainTarget:
+    Condition: HasApiCustomDomain
+    Description: CNAME target for api.frogoday.com (Regional Domain Name)
+    Value: !GetAtt DiaryApiDomainName.RegionalDomainName
+  ApiCustomDomainUrl:
+    Condition: HasApiCustomDomain
+    Description: Public custom API URL
+    Value: !Sub "https://${ApiCustomDomain}"
   FunctionName:
     Value: !Ref DiaryFunction
   TickFunctionName:

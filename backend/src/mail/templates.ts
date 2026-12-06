@@ -20,7 +20,7 @@ function diaryBaseUrl(override?: string | null) {
   return (
     override ||
     process.env.DIARY_APP_URL ||
-    "https://arins-study-diary.vercel.app"
+    "https://www.frogoday.com"
   ).replace(/\/+$/, "");
 }
 
@@ -80,7 +80,7 @@ function wrap(body: string, footerNote?: string) {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Arin's Study Diary</title>
+  <title>Frogoday</title>
 </head>
 <body style="margin:0;padding:0;background:${BRAND.bg};">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${BRAND.bg};padding:28px 12px;">
@@ -98,7 +98,7 @@ function wrap(body: string, footerNote?: string) {
           <tr>
             <td style="padding:8px 28px 28px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">
               <p style="margin:0;font-size:12px;line-height:1.5;color:${BRAND.soft};">
-                ${footerNote || "Arin's Study Diary · soft nudges, not nagging"}
+                ${footerNote || "Frogoday · soft nudges, not nagging"}
               </p>
             </td>
           </tr>
@@ -1288,7 +1288,7 @@ ${partner} is rooting for you — and so is Pip.
 
 ${buttonLabel}: ${ctaUrl}
 
-— Pip · Study Diary`;
+— Pip · Frogoday`;
 
   const html = wrap(
     `
@@ -1314,8 +1314,8 @@ ${buttonLabel}: ${ctaUrl}
     ${ctaButtonHtml(ctaUrl, buttonLabel)}
   `,
     morning
-      ? "Study Diary · Duo soft wake, Frog edition"
-      : "Study Diary · Duo soft goodnight, Frog edition",
+      ? "Frogoday · soft wake with Pip"
+      : "Frogoday · soft goodnight with Pip",
   );
 
   return { subject, text, html };

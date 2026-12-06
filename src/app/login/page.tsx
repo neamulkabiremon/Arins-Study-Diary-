@@ -2,7 +2,6 @@
 
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { PipMascotGif } from "@/components/illustrations/PipMascot";
 import { Button } from "@/components/ui/Button";
 import { apiLogin, hasApiBaseUrl } from "@/lib/api";
 import { isDemoMode } from "@/lib/mode";
@@ -64,16 +63,15 @@ function LoginForm() {
       />
 
       <div className="animate-rise relative z-10 text-center">
-        <PipMascotGif
-          size="lg"
-          mood="wave"
-          media="video"
-          className="mx-auto !h-24 !w-24 drop-shadow-sm"
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/brand/frogoday-lockup.jpg"
+          alt="Frogoday"
+          width={420}
+          height={180}
+          className="mx-auto h-auto w-[min(100%,22rem)] object-contain drop-shadow-sm"
         />
-        <h1 className="mt-5 font-display text-[2.35rem] leading-none tracking-tight text-lavender-deep sm:text-5xl">
-          Study Diary
-        </h1>
-        <p className="mt-3 text-sm font-semibold uppercase tracking-[0.16em] text-lavender">
+        <p className="mt-4 text-sm font-semibold uppercase tracking-[0.16em] text-lavender">
           Pip is with you
         </p>
         <p className="mx-auto mt-3 max-w-sm text-base leading-relaxed text-ink-muted">

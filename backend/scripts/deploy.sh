@@ -83,21 +83,30 @@ OVERRIDE_ARGS=(
   "BedrockMailModelId=${MAIL_MODEL}"
   "MailAi=${MAIL_AI_FLAG}"
   "AllowedOrigin=${ORIGIN}"
+  "DiaryAppUrl=${DIARY_APP_URL_DEPLOY:-https://www.frogoday.com}"
   "SmtpHost=${SMTP_HOST:-}"
   "SmtpPort=${SMTP_PORT:-587}"
   "SmtpUser=${SMTP_USER:-}"
   "SmtpPass=${SMTP_PASS:-}"
-  "SmtpFrom=${SMTP_FROM_EMAIL:-diary@neamulkabiremon.com}"
+  "SmtpFrom=${SMTP_FROM_EMAIL:-pip@frogoday.com}"
   "ReminderCronSecret=${REMINDER_CRON_SECRET:-}"
   "GoogleClientId=${GOOGLE_CLIENT_ID:-}"
   "GoogleClientSecret=${GOOGLE_CLIENT_SECRET:-}"
-  "GoogleRedirectUri=${GOOGLE_REDIRECT_URI_DEPLOY:-https://arins-study-diary.vercel.app/api/auth/gmail/callback}"
+  "GoogleRedirectUri=${GOOGLE_REDIRECT_URI_DEPLOY:-https://www.frogoday.com/api/auth/gmail/callback}"
   "GmailUsdToTk=${GMAIL_USD_TO_TK:-122}"
   "PhotoStorage=${PHOTO_STORAGE_MODE}"
   "MediaSigningEnabled=${MEDIA_SIGNING_ENABLED}"
   "MediaPublicKeySsmParam=${SSM_PUB}"
   "MediaPrivateKeySsmParam=${SSM_PRIV}"
 )
+
+# Optional custom API domain (only when ACM ARN is set — empty breaks sam overrides)
+if [[ -n "${API_CERTIFICATE_ARN:-}" ]]; then
+  OVERRIDE_ARGS+=(
+    "ApiCustomDomain=${API_CUSTOM_DOMAIN:-api.frogoday.com}"
+    "ApiCertificateArn=${API_CERTIFICATE_ARN}"
+  )
+fi
 
 echo "Deploying stack=$STACK region=$REGION PHOTO_STORAGE=${PHOTO_STORAGE_MODE} ..."
 sam deploy \

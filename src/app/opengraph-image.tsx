@@ -44,7 +44,7 @@ export default function OpenGraphImage() {
               lineHeight: 1.1,
             }}
           >
-            Study Diary
+            Frogoday
           </div>
           <div
             style={{
@@ -54,7 +54,7 @@ export default function OpenGraphImage() {
               lineHeight: 1.35,
             }}
           >
-            Plan tonight. One Frog first. Done.
+            Soft daily plans with Pip — one Frog first.
           </div>
         </div>
       </div>

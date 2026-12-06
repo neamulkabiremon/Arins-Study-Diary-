@@ -1,7 +1,7 @@
 {
-  "name": "Study Diary",
-  "short_name": "Diary",
-  "description": "Everyday planner — Frog first, habits, weekly review, and BDT money.",
+  "name": "Frogoday",
+  "short_name": "Frogoday",
+  "description": "Soft daily plans with Pip — one Frog first, partner accountability.",
   "start_url": "/today",
   "display": "standalone",
   "background_color": "#faf7f3",
@@ -10,21 +10,21 @@
   "categories": ["productivity", "lifestyle"],
   "icons": [
     {
+      "src": "/brand/frogoday-icon.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any"
+    },
+    {
+      "src": "/brand/pip-app-icon.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any"
+    },
+    {
       "src": "/pip-mark.svg",
       "sizes": "any",
       "type": "image/svg+xml",
-      "purpose": "any"
-    },
-    {
-      "src": "/icon",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "/apple-icon",
-      "sizes": "180x180",
-      "type": "image/png",
       "purpose": "any"
     }
   ]

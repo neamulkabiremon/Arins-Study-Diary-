@@ -225,7 +225,7 @@ export function AccountMenu() {
         >
           <div className="shrink-0 border-b border-white/10 px-4 py-3">
             <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/55">
-              Study Diary account
+              Frogoday account
             </p>
             <div className="mt-3 flex items-center gap-3">
               <button
