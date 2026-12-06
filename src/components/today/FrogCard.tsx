@@ -152,7 +152,9 @@ export function FrogCard({
         <div className="mb-3 flex items-center gap-2.5">
           <PipMascotGif
             size="sm"
-            mood={moodHint?.toLowerCase().includes("tired") ? "tired" : "think"}
+            mood={
+              moodHint?.toLowerCase().includes("tired") ? "tired" : "wave"
+            }
           />
           <h2
             id="frog-heading"

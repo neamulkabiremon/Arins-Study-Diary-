@@ -107,11 +107,17 @@ export function TodayView() {
   const headerPipMood =
     mood === "tired"
       ? ("tired" as const)
-      : hourBd < 11
-        ? ("wave" as const)
-        : hourBd >= 21
-          ? ("sleep" as const)
-          : ("happy" as const);
+      : showLowCompletionWarn
+        ? ("sad" as const)
+        : hourBd < 11
+          ? ("wave" as const)
+          : hourBd >= 21
+            ? ("sleep" as const)
+            : doneCount > 0 && !allDone
+              ? ("work" as const)
+              : allDone
+                ? ("cheer" as const)
+                : ("happy" as const);
 
   useEffect(() => {
     if (!allDone) return;
@@ -145,7 +151,7 @@ export function TodayView() {
           <PipMascotGif
             size="sm"
             mood={headerPipMood}
-            className="mb-0.5 hidden shrink-0 sm:block"
+            className="mb-0.5 shrink-0"
           />
           <div className="min-w-0">
           <p className="text-xs font-semibold uppercase tracking-[0.14em] text-lavender lg:hidden">

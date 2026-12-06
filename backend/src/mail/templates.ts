@@ -318,7 +318,11 @@ Open Today: ${todayUrl}
   const html = wrap(
     `
     ${ctaButtonHtml(todayUrl, buttonLabel)}
-    ${pipHeroHtml({ diaryUrl, size: 104 })}
+    ${pipHeroHtml({
+      diaryUrl,
+      size: 104,
+      mood: opts.isFrog ? "work" : "wave",
+    })}
     <p style="margin:0 0 8px;font-size:15px;color:${BRAND.muted};text-align:center;">${escapeHtml(greeting)}</p>
     <h1 style="margin:0 0 12px;font-size:26px;line-height:1.25;font-weight:700;color:${BRAND.ink};text-align:center;">
       ${escapeHtml(bangla || hook)}
@@ -412,15 +416,14 @@ export function nightlyDigestEmail(opts: {
   const frog = opts.tasks.find((t) => t.isFrog);
   const penalty = opts.lowCompletionPenalty;
   const softWarn = opts.variant === "soft_warn";
-  const pipMood: PipMailMood = softWarn
+  // 9pm soft warn / −50 wrap → cry; full clear → cheer; midday → work; else sleep
+  const pipMood: PipMailMood = softWarn || Boolean(penalty)
     ? "sad"
-    : penalty
-      ? "sleep"
-      : done === total && total > 0
-        ? "cheer"
-        : opts.variant === "midday"
-          ? "wave"
-          : "sleep";
+    : done === total && total > 0
+      ? "cheer"
+      : opts.variant === "midday"
+        ? "work"
+        : "sleep";
   const subject =
     copy?.subject ||
     (softWarn
