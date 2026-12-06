@@ -213,13 +213,11 @@ export function TodayView() {
           role="status"
           className="flex items-center gap-3 rounded-2xl border border-amber-200/80 bg-amber-50 px-3 py-2.5 sm:px-4"
         >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/mascot/pip-cry.gif"
-            alt=""
-            width={48}
-            height={48}
-            className="h-12 w-12 shrink-0 object-contain"
+          <PipMascotGif
+            size="sm"
+            mood="sad"
+            media="gif"
+            className="!h-12 !w-12 shrink-0"
           />
           <p className="min-w-0 text-left text-xs font-semibold leading-snug text-amber-900">
             Need {LOW_COMPLETION_MIN_TASKS - doneCount} more ✓ by tonight —
@@ -244,21 +242,19 @@ export function TodayView() {
         </div>
       ) : !todayPlan ? (
         <div className="rounded-[1.5rem] bg-gradient-to-br from-lavender-soft/50 via-card to-[#fff8f1] px-5 py-9 text-center shadow-card">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={
+          <PipMascotGif
+            size="lg"
+            media="video"
+            mood={
               mood === "tired"
-                ? "/mascot/pip-tired.gif"
+                ? "tired"
                 : warnWindow
-                  ? "/mascot/pip-cry.gif"
+                  ? "sad"
                   : hourBd < 11
-                    ? "/mascot/pip-wave.gif"
-                    : "/mascot/pip-hop.gif"
+                    ? "wave"
+                    : "happy"
             }
-            alt=""
-            width={96}
-            height={96}
-            className="mx-auto h-24 w-24 object-contain"
+            className="mx-auto !h-24 !w-24"
           />
           <p className="mt-3 font-display text-xl text-lavender-deep">
             No plan for today yet

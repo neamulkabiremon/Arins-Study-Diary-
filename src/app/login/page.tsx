@@ -2,6 +2,7 @@
 
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { PipMascotGif } from "@/components/illustrations/PipMascot";
 import { Button } from "@/components/ui/Button";
 import { apiLogin, hasApiBaseUrl } from "@/lib/api";
 import { isDemoMode } from "@/lib/mode";
@@ -63,13 +64,11 @@ function LoginForm() {
       />
 
       <div className="animate-rise relative z-10 text-center">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src="/mascot/pip-wave.gif"
-          alt=""
-          width={96}
-          height={96}
-          className="mx-auto h-24 w-24 object-contain drop-shadow-sm"
+        <PipMascotGif
+          size="lg"
+          mood="wave"
+          media="video"
+          className="mx-auto !h-24 !w-24 drop-shadow-sm"
         />
         <h1 className="mt-5 font-display text-[2.35rem] leading-none tracking-tight text-lavender-deep sm:text-5xl">
           Study Diary

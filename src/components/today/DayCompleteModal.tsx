@@ -41,7 +41,12 @@ export function DayCompleteModal({
       >
         <div className="h-1.5 bg-gradient-to-r from-lavender via-blush to-gold" />
         <div className="px-6 py-7 text-center sm:px-8">
-          <PipMascotGif size="lg" mood="cheer" className="mx-auto !h-24 !w-24" />
+          <PipMascotGif
+            size="lg"
+            mood="cheer"
+            media="video"
+            className="mx-auto !h-24 !w-24"
+          />
           <p className="mt-2 text-[11px] font-bold uppercase tracking-[0.16em] text-lavender">
             Full plan complete
           </p>

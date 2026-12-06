@@ -1,7 +1,8 @@
 "use client";
 
 /**
- * Pip mascot — SVG hop for tiny UI, GIF for hero moments.
+ * Pip mascot — SVG for tiny chrome, GIF for small icons, MP4 for hero moments.
+ * Emails keep *-mail.gif (clients rarely play video).
  */
 export type PipMood =
   | "happy"
@@ -24,6 +25,30 @@ const PIP_GIF: Record<PipMood, string> = {
   think: "/mascot/pip-think.gif",
   love: "/mascot/pip-love.gif",
   tired: "/mascot/pip-tired.gif",
+};
+
+const PIP_VIDEO: Record<PipMood, string> = {
+  happy: "/mascot/pip-hop.mp4",
+  sad: "/mascot/pip-cry.mp4",
+  work: "/mascot/pip-work.mp4",
+  sleep: "/mascot/pip-sleep.mp4",
+  cheer: "/mascot/pip-cheer.mp4",
+  wave: "/mascot/pip-wave.mp4",
+  think: "/mascot/pip-think.mp4",
+  love: "/mascot/pip-love.mp4",
+  tired: "/mascot/pip-tired.mp4",
+};
+
+const PIP_POSTER: Partial<Record<PipMood, string>> = {
+  happy: "/mascot/pip-still.jpg",
+  sad: "/mascot/pip-cry-still.jpg",
+  work: "/mascot/pip-work-still.jpg",
+  sleep: "/mascot/pip-sleep-still.jpg",
+  cheer: "/mascot/pip-cheer-still.jpg",
+  wave: "/mascot/pip-wave-still.jpg",
+  think: "/mascot/pip-think-still.jpg",
+  love: "/mascot/pip-love-still.jpg",
+  tired: "/mascot/pip-tired-still.jpg",
 };
 
 export function PipMascot({
@@ -73,25 +98,57 @@ export function PipMascot({
   );
 }
 
-/** Animated Pip GIF — pick mood for the moment. */
+/**
+ * Animated Pip — GIF for tiny icons, MP4 for hero / focus (smoother).
+ * `media="auto"`: sm → gif, md/lg → video.
+ */
 export function PipMascotGif({
   className = "h-28 w-28 object-contain",
   size = "md",
   mood = "happy",
+  media = "auto",
 }: {
   className?: string;
   size?: "sm" | "md" | "lg";
   mood?: PipMood;
+  /** auto = gif for sm, video for md/lg */
+  media?: "auto" | "gif" | "video";
 }) {
   const dim =
     size === "sm" ? "h-11 w-11" : size === "lg" ? "h-32 w-32" : "h-28 w-28";
+  const px = size === "sm" ? 44 : size === "lg" ? 128 : 112;
+  const useVideo =
+    media === "video" || (media === "auto" && size !== "sm");
+  const gifSrc = PIP_GIF[mood] || PIP_GIF.happy;
+  const videoSrc = PIP_VIDEO[mood] || PIP_VIDEO.happy;
+  const poster = PIP_POSTER[mood];
+
+  if (useVideo) {
+    return (
+      <video
+        key={videoSrc}
+        src={videoSrc}
+        poster={poster}
+        width={px}
+        height={px}
+        className={[dim, "object-contain", className].join(" ")}
+        autoPlay
+        muted
+        loop
+        playsInline
+        preload="metadata"
+        aria-hidden
+      />
+    );
+  }
+
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
-      src={PIP_GIF[mood] || PIP_GIF.happy}
+      src={gifSrc}
       alt=""
-      width={size === "sm" ? 44 : size === "lg" ? 128 : 112}
-      height={size === "sm" ? 44 : size === "lg" ? 128 : 112}
+      width={px}
+      height={px}
       className={[dim, "object-contain", className].join(" ")}
       decoding="async"
     />

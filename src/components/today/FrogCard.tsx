@@ -297,7 +297,12 @@ export function FrogCard({
 
       {dnd && focusEndsAt && leftSec > 0 ? (
         <div className="fixed inset-0 z-[80] flex flex-col items-center justify-center bg-[#1a1424]/92 px-6 text-center text-white backdrop-blur-sm">
-          <PipMascotGif size="lg" mood="work" className="!h-28 !w-28" />
+          <PipMascotGif
+            size="lg"
+            mood="work"
+            media="video"
+            className="!h-28 !w-28"
+          />
           <p className="mt-4 text-xs font-semibold uppercase tracking-[0.16em] text-lavender-soft">
             Focus · Pip is studying with you
           </p>
