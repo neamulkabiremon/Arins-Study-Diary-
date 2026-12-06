@@ -303,6 +303,13 @@ export function AccountMenu() {
               >
                 Habits & goals
               </Link>
+              <Link
+                href="/humanize"
+                onClick={() => setOpen(false)}
+                className="min-h-11 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-white/90 transition hover:bg-white/10"
+              >
+                AI text humanizer
+              </Link>
               {(user?.features?.money ?? true) ? (
                 <>
                   <Link

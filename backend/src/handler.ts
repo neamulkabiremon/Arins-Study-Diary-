@@ -98,6 +98,7 @@ import {
   handleListFrogModels,
   handleRenameFrogConversation,
 } from "./routes/frog.js";
+import { handleHumanize } from "./routes/humanize.js";
 import {
   handleCreateFrogProject,
   handleDeleteFrogProject,
@@ -391,6 +392,9 @@ async function route(event: APIGatewayProxyEventV2) {
   }
   if (method === "POST" && path === "/frog/improve-prompt") {
     return handleImproveFrogPrompt(event);
+  }
+  if (method === "POST" && path === "/tools/humanize") {
+    return handleHumanize(event);
   }
   if (method === "GET" && path === "/wishlist") {
     return handleListWishlist(event);

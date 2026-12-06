@@ -782,6 +782,23 @@ export async function apiGetNudgePrefs() {
   };
 }
 
+export async function apiHumanize(body: {
+  text: string;
+  tone?: "natural" | "casual" | "professional" | "warm" | "concise";
+}) {
+  const res = await fetch(`${apiBase()}/tools/humanize`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...authHeader(),
+    },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not humanize text");
+  return data as { ok: boolean; humanized: string; notes: string };
+}
+
 export async function apiSetNudgePrefs(prefs: {
   planConfirmEmail?: boolean;
   partnerNudgeOptIn?: boolean;

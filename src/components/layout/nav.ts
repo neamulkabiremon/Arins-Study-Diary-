@@ -78,6 +78,14 @@ export const NAV_ITEMS = [
     feature: "money" as const satisfies NavFeature,
   },
   {
+    href: "/humanize",
+    label: "Humanizer",
+    short: "Human",
+    icon: "humanize" as const,
+    moreOnly: true as const,
+    feature: "diary" as const satisfies NavFeature,
+  },
+  {
     href: "/emon",
     label: "Admin",
     short: "Admin",

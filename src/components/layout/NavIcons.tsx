@@ -164,6 +164,24 @@ export function NavIconSvg({
       </svg>
     );
   }
+  if (name === "humanize") {
+    return (
+      <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden>
+        <path
+          d="M8 7h8M8 12h5"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+        />
+        <path
+          d="M5 4.5h14v10.5H12l-3.5 3v-3H5V4.5z"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinejoin="round"
+        />
+      </svg>
+    );
+  }
   return (
     <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden>
       <path

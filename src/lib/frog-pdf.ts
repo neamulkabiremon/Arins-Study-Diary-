@@ -1,4 +1,3 @@
-import html2canvas from "html2canvas";
 import { jsPDF } from "jspdf";
 
 function cleanMarkdown(raw: string): string {
@@ -14,14 +13,12 @@ export function frogPdfTitle(content: string): string {
   const cleaned = cleanMarkdown(content);
   const m = cleaned.match(/^#{1,3}\s+(.+)$/m);
   if (m?.[1]) {
-    return m[1]
-      .replace(/[*_`#]/g, "")
-      .replace(
-        /[\u{1F300}-\u{1F9FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]/gu,
-        "",
-      )
-      .trim()
-      .slice(0, 80);
+    return stripFancy(
+      m[1]
+        .replace(/[*_`#]/g, "")
+        .trim()
+        .slice(0, 80),
+    );
   }
   return "Frog AI lesson";
 }
@@ -36,70 +33,46 @@ function safeFilename(title: string): string {
   );
 }
 
-function escapeHtml(s: string) {
+/** jsPDF core fonts are Latin-1 — drop emoji / exotic symbols. */
+function stripFancy(s: string): string {
   return s
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
 }
 
-function inlineFormat(text: string): string {
-  return escapeHtml(text)
-    .replace(/\*\*(.+?)\*\*/g, "<strong style=\"font-weight:700;color:#2a2433\">$1</strong>")
-    .replace(/\*(.+?)\*/g, "<em style=\"font-style:italic;color:#4a4254\">$1</em>")
-    .replace(
-      /`([^`]+)`/g,
-      "<code style=\"font-family:ui-monospace,Menlo,monospace;font-size:12px;background:#f3ebf9;color:#5b3d82;padding:1px 6px;border-radius:6px\">$1</code>",
-    );
+function stripMdInline(s: string): string {
+  return stripFancy(
+    s
+      .replace(/\*\*(.+?)\*\*/g, "$1")
+      .replace(/\*(.+?)\*/g, "$1")
+      .replace(/`([^`]+)`/g, "$1")
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1"),
+  );
 }
 
-const S = {
-  h1: "margin:18px 0 10px;font-size:22px;line-height:1.3;color:#5b3d82;font-family:Georgia,'Times New Roman',serif;font-weight:700",
-  h2: "margin:18px 0 8px;font-size:17px;line-height:1.35;color:#5b3d82;font-family:Georgia,'Times New Roman',serif;font-weight:700",
-  h3: "margin:14px 0 6px;font-size:15px;line-height:1.35;color:#2a2433;font-weight:700",
-  p: "margin:0 0 10px;color:#2a2433;font-size:14px;line-height:1.55",
-  ul: "margin:0 0 12px;padding-left:22px;color:#2a2433",
-  ol: "margin:0 0 12px;padding-left:22px;color:#2a2433",
-  li: "margin:0 0 4px;line-height:1.5",
-  pre: "margin:0 0 14px;padding:12px 14px;background:#f6f0fa;border-radius:12px;overflow:hidden;white-space:pre-wrap;color:#2a2433;font-size:12.5px",
-  bq: "margin:0 0 14px;padding:10px 14px;border-left:3px solid #c4a0e8;background:#f3ebf9;border-radius:0 12px 12px 0;color:#6b5f7a",
-  hr: "border:0;border-top:1px solid #e8dcf3;margin:16px 0",
-  wrap: "margin:0 0 16px;border:1px solid #e8dcf3;border-radius:14px;overflow:hidden",
-  table: "width:100%;border-collapse:collapse;font-size:12.5px",
-  th: "text-align:left;padding:10px 12px;color:#5b3d82;font-weight:700;border-bottom:1px solid #e8dcf3;background:#f3ebf9",
-  td: "text-align:left;padding:9px 12px;vertical-align:top;border-bottom:1px solid #efe6f7;color:#2a2433",
-  tdAlt: "text-align:left;padding:9px 12px;vertical-align:top;border-bottom:1px solid #efe6f7;color:#2a2433;background:#fbf8fd",
-};
+type Block =
+  | { type: "h1" | "h2" | "h3" | "p" | "quote" | "hr"; text: string }
+  | { type: "ul" | "ol"; items: string[] }
+  | { type: "table"; rows: string[][] }
+  | { type: "code"; text: string };
 
-/** Markdown → hex-only inline-styled HTML (html2canvas-safe, matches Frog look). */
-function markdownToPdfHtml(md: string): string {
+function parseBlocks(md: string): Block[] {
   const lines = md.replace(/\r\n/g, "\n").split("\n");
-  const out: string[] = [];
+  const blocks: Block[] = [];
   let i = 0;
   let inCode = false;
   let codeBuf: string[] = [];
-  let listType: "ul" | "ol" | null = null;
-
-  const closeList = () => {
-    if (listType) {
-      out.push(`</${listType}>`);
-      listType = null;
-    }
-  };
 
   while (i < lines.length) {
     const line = lines[i] ?? "";
 
     if (line.startsWith("```")) {
       if (inCode) {
-        out.push(
-          `<pre style="${S.pre}"><code>${escapeHtml(codeBuf.join("\n"))}</code></pre>`,
-        );
+        blocks.push({ type: "code", text: codeBuf.join("\n") });
         codeBuf = [];
         inCode = false;
       } else {
-        closeList();
         inCode = true;
       }
       i += 1;
@@ -116,7 +89,6 @@ function markdownToPdfHtml(md: string): string {
       i + 1 < lines.length &&
       /^\s*\|?[\s-:|]+\|?\s*$/.test(lines[i + 1] ?? "")
     ) {
-      closeList();
       const rows: string[][] = [];
       while (i < lines.length && (lines[i] ?? "").includes("|")) {
         const raw = (lines[i] ?? "").trim();
@@ -124,113 +96,102 @@ function markdownToPdfHtml(md: string): string {
           i += 1;
           continue;
         }
-        const cells = raw
-          .replace(/^\|/, "")
-          .replace(/\|$/, "")
-          .split("|")
-          .map((c) => c.trim());
-        rows.push(cells);
+        rows.push(
+          raw
+            .replace(/^\|/, "")
+            .replace(/\|$/, "")
+            .split("|")
+            .map((c) => stripMdInline(c.trim())),
+        );
         i += 1;
       }
-      if (rows.length) {
-        const [header, ...body] = rows;
-        out.push(`<div style="${S.wrap}"><table style="${S.table}">`);
-        if (header) {
-          out.push(
-            `<thead><tr>${header
-              .map((c) => `<th style="${S.th}">${inlineFormat(c)}</th>`)
-              .join("")}</tr></thead>`,
-          );
-        }
-        out.push("<tbody>");
-        body.forEach((row, idx) => {
-          const td = idx % 2 === 1 ? S.tdAlt : S.td;
-          out.push(
-            `<tr>${row.map((c) => `<td style="${td}">${inlineFormat(c)}</td>`).join("")}</tr>`,
-          );
-        });
-        out.push("</tbody></table></div>");
-      }
+      if (rows.length) blocks.push({ type: "table", rows });
       continue;
     }
 
     if (/^---+$/.test(line.trim()) || /^\*\*\*+$/.test(line.trim())) {
-      closeList();
-      out.push(`<hr style="${S.hr}"/>`);
+      blocks.push({ type: "hr", text: "" });
       i += 1;
       continue;
     }
 
     const h = /^(#{1,3})\s+(.+)$/.exec(line);
     if (h) {
-      closeList();
-      const level = h[1]!.length as 1 | 2 | 3;
-      const style = level === 1 ? S.h1 : level === 2 ? S.h2 : S.h3;
-      out.push(`<h${level} style="${style}">${inlineFormat(h[2]!)}</h${level}>`);
+      const level = h[1]!.length;
+      blocks.push({
+        type: level === 1 ? "h1" : level === 2 ? "h2" : "h3",
+        text: stripMdInline(h[2]!),
+      });
       i += 1;
       continue;
     }
 
     if (/^>\s?/.test(line)) {
-      closeList();
-      const quote: string[] = [];
+      const parts: string[] = [];
       while (i < lines.length && /^>\s?/.test(lines[i] ?? "")) {
-        quote.push((lines[i] ?? "").replace(/^>\s?/, ""));
+        parts.push(stripMdInline((lines[i] ?? "").replace(/^>\s?/, "")));
         i += 1;
       }
-      out.push(
-        `<blockquote style="${S.bq}">${quote
-          .map((q) => `<p style="margin:0 0 6px">${inlineFormat(q)}</p>`)
-          .join("")}</blockquote>`,
-      );
+      blocks.push({ type: "quote", text: parts.join(" ") });
       continue;
     }
 
-    const ul = /^[-*]\s+(.+)$/.exec(line);
-    if (ul) {
-      if (listType !== "ul") {
-        closeList();
-        listType = "ul";
-        out.push(`<ul style="${S.ul}">`);
+    if (/^[-*]\s+/.test(line)) {
+      const items: string[] = [];
+      while (i < lines.length && /^[-*]\s+/.test(lines[i] ?? "")) {
+        items.push(stripMdInline((lines[i] ?? "").replace(/^[-*]\s+/, "")));
+        i += 1;
       }
-      out.push(`<li style="${S.li}">${inlineFormat(ul[1]!)}</li>`);
-      i += 1;
+      blocks.push({ type: "ul", items });
       continue;
     }
 
-    const ol = /^\d+\.\s+(.+)$/.exec(line);
-    if (ol) {
-      if (listType !== "ol") {
-        closeList();
-        listType = "ol";
-        out.push(`<ol style="${S.ol}">`);
+    if (/^\d+\.\s+/.test(line)) {
+      const items: string[] = [];
+      while (i < lines.length && /^\d+\.\s+/.test(lines[i] ?? "")) {
+        items.push(stripMdInline((lines[i] ?? "").replace(/^\d+\.\s+/, "")));
+        i += 1;
       }
-      out.push(`<li style="${S.li}">${inlineFormat(ol[1]!)}</li>`);
-      i += 1;
+      blocks.push({ type: "ol", items });
       continue;
     }
 
     if (!line.trim()) {
-      closeList();
       i += 1;
       continue;
     }
 
-    closeList();
-    out.push(`<p style="${S.p}">${inlineFormat(line)}</p>`);
+    const parts: string[] = [stripMdInline(line)];
     i += 1;
+    while (
+      i < lines.length &&
+      (lines[i] ?? "").trim() &&
+      !/^(#{1,3}\s|[-*]\s|\d+\.\s|>|```|\|)/.test(lines[i] ?? "")
+    ) {
+      parts.push(stripMdInline(lines[i]!));
+      i += 1;
+    }
+    blocks.push({ type: "p", text: parts.join(" ") });
   }
-  closeList();
+
   if (inCode && codeBuf.length) {
-    out.push(
-      `<pre style="${S.pre}"><code>${escapeHtml(codeBuf.join("\n"))}</code></pre>`,
-    );
+    blocks.push({ type: "code", text: codeBuf.join("\n") });
   }
-  return out.join("\n");
+  return blocks;
 }
 
+const COLORS = {
+  ink: [42, 36, 51] as [number, number, number],
+  lavenderDeep: [91, 61, 130] as [number, number, number],
+  lavender: [125, 91, 166] as [number, number, number],
+  muted: [107, 95, 122] as [number, number, number],
+  border: [232, 220, 243] as [number, number, number],
+  soft: [243, 235, 249] as [number, number, number],
+  zebra: [251, 248, 253] as [number, number, number],
+};
+
 /**
- * Export a Frog reply as a multi-page A4 PDF that mirrors the lesson design.
+ * Reliable PDF export — draws with jsPDF (no html2canvas blank pages).
  */
 export async function downloadFrogReplyPdf(opts: {
   element?: HTMLElement | null;
@@ -241,122 +202,273 @@ export async function downloadFrogReplyPdf(opts: {
 
   const title = frogPdfTitle(opts.content);
   const filename = `${safeFilename(title)}.pdf`;
-  const bodyHtml = markdownToPdfHtml(md);
+  const blocks = parseBlocks(md);
 
-  const host = document.createElement("div");
-  host.setAttribute("aria-hidden", "true");
-  host.style.cssText = [
-    "position:fixed",
-    "left:0",
-    "top:0",
-    "width:794px",
-    "padding:36px 40px 44px",
-    "background:#ffffff",
-    "color:#2a2433",
-    "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif",
-    "font-size:14px",
-    "line-height:1.55",
-    "opacity:0.01",
-    "pointer-events:none",
-    "z-index:2147483646",
-    "box-sizing:border-box",
-  ].join(";");
+  const pdf = new jsPDF({
+    orientation: "portrait",
+    unit: "pt",
+    format: "a4",
+    compress: true,
+  });
 
-  host.innerHTML = `
-    <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:22px;padding-bottom:14px;border-bottom:2px solid #e8dcf3">
-      <div>
-        <div style="font-size:11px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:#7d5ba6">Frog AI · Study Diary</div>
-        <div style="margin-top:6px;font-size:22px;font-weight:700;color:#5b3d82;font-family:Georgia,'Times New Roman',serif;line-height:1.25">${escapeHtml(title)}</div>
-      </div>
-      <div style="font-size:11px;color:#8a7f96;white-space:nowrap">${escapeHtml(
-        new Date().toLocaleDateString("en-GB", {
-          day: "numeric",
-          month: "short",
-          year: "numeric",
-        }),
-      )}</div>
-    </div>
-    ${bodyHtml}
-  `;
+  const pageWidth = pdf.internal.pageSize.getWidth();
+  const pageHeight = pdf.internal.pageSize.getHeight();
+  const marginX = 40;
+  const marginTop = 44;
+  const marginBottom = 44;
+  const contentWidth = pageWidth - marginX * 2;
+  let y = marginTop;
 
-  document.body.appendChild(host);
-  await new Promise<void>((r) => requestAnimationFrame(() => r()));
-  await new Promise<void>((r) => setTimeout(r, 50));
+  const ensure = (need: number) => {
+    if (y + need <= pageHeight - marginBottom) return;
+    pdf.addPage();
+    y = marginTop;
+  };
 
-  try {
-    const canvas = await html2canvas(host, {
-      scale: 2,
-      useCORS: true,
-      allowTaint: true,
-      backgroundColor: "#ffffff",
-      logging: false,
-      width: 794,
-      windowWidth: 794,
-      scrollX: -window.scrollX,
-      scrollY: -window.scrollY,
-      foreignObjectRendering: false,
-    });
-
-    if (!canvas.width || !canvas.height) {
-      throw new Error("PDF capture was empty");
+  const writeWrapped = (
+    text: string,
+    opts: {
+      size: number;
+      color: [number, number, number];
+      style?: "normal" | "bold" | "italic";
+      leading?: number;
+      indent?: number;
+    },
+  ) => {
+    const style = opts.style ?? "normal";
+    pdf.setFont("helvetica", style);
+    pdf.setFontSize(opts.size);
+    pdf.setTextColor(...opts.color);
+    const indent = opts.indent ?? 0;
+    const maxW = contentWidth - indent;
+    const lines = pdf.splitTextToSize(text || " ", maxW) as string[];
+    const leading = opts.leading ?? opts.size * 1.35;
+    for (const line of lines) {
+      ensure(leading);
+      pdf.text(line, marginX + indent, y);
+      y += leading;
     }
+  };
 
-    const pdf = new jsPDF({
-      orientation: "portrait",
-      unit: "pt",
-      format: "a4",
-      compress: true,
-    });
-    const pageWidth = pdf.internal.pageSize.getWidth();
-    const pageHeight = pdf.internal.pageSize.getHeight();
-    const margin = 24;
-    const usableWidth = pageWidth - margin * 2;
-    const usableHeight = pageHeight - margin * 2;
-    const imgWidth = usableWidth;
-    const pageCanvasHeight = Math.floor(
-      (usableHeight * canvas.width) / imgWidth,
-    );
+  // Brand header
+  pdf.setFont("helvetica", "bold");
+  pdf.setFontSize(9);
+  pdf.setTextColor(...COLORS.lavender);
+  pdf.text("FROG AI  ·  STUDY DIARY", marginX, y);
+  pdf.setFont("helvetica", "normal");
+  pdf.setFontSize(9);
+  pdf.setTextColor(...COLORS.muted);
+  const date = new Date().toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+  pdf.text(date, pageWidth - marginX, y, { align: "right" });
+  y += 18;
 
-    let y = 0;
-    let page = 0;
-    while (y < canvas.height) {
-      if (page > 0) pdf.addPage();
-      const sliceHeight = Math.min(pageCanvasHeight, canvas.height - y);
-      const slice = document.createElement("canvas");
-      slice.width = canvas.width;
-      slice.height = Math.max(1, Math.ceil(sliceHeight));
-      const ctx = slice.getContext("2d");
-      if (!ctx) throw new Error("Could not create PDF canvas");
-      ctx.fillStyle = "#ffffff";
-      ctx.fillRect(0, 0, slice.width, slice.height);
-      ctx.drawImage(
-        canvas,
-        0,
-        y,
-        canvas.width,
-        sliceHeight,
-        0,
-        0,
-        canvas.width,
-        sliceHeight,
-      );
-      const sliceData = slice.toDataURL("image/jpeg", 0.93);
-      const slicePdfHeight = (sliceHeight * imgWidth) / canvas.width;
-      pdf.addImage(sliceData, "JPEG", margin, margin, imgWidth, slicePdfHeight);
-      y += sliceHeight;
-      page += 1;
-      if (page > 50) break;
-    }
-
-    pdf.setProperties({
-      title,
-      subject: "Exported from Frog AI · Arin's Study Diary",
-      creator: "Arin's Study Diary",
-    });
-    pdf.save(filename);
-  } finally {
-    host.remove();
+  pdf.setFont("helvetica", "bold");
+  pdf.setFontSize(18);
+  pdf.setTextColor(...COLORS.lavenderDeep);
+  const titleLines = pdf.splitTextToSize(title, contentWidth) as string[];
+  for (const line of titleLines) {
+    ensure(22);
+    pdf.text(line, marginX, y);
+    y += 22;
   }
+  y += 6;
+  pdf.setDrawColor(...COLORS.border);
+  pdf.setLineWidth(1.2);
+  pdf.line(marginX, y, pageWidth - marginX, y);
+  y += 18;
+
+  for (const block of blocks) {
+    if (block.type === "hr") {
+      ensure(16);
+      pdf.setDrawColor(...COLORS.border);
+      pdf.setLineWidth(0.8);
+      pdf.line(marginX, y, pageWidth - marginX, y);
+      y += 16;
+      continue;
+    }
+
+    if (block.type === "h1") {
+      y += 6;
+      writeWrapped(block.text, {
+        size: 16,
+        color: COLORS.lavenderDeep,
+        style: "bold",
+        leading: 20,
+      });
+      y += 4;
+      continue;
+    }
+    if (block.type === "h2") {
+      y += 6;
+      writeWrapped(block.text, {
+        size: 13.5,
+        color: COLORS.lavenderDeep,
+        style: "bold",
+        leading: 18,
+      });
+      y += 3;
+      continue;
+    }
+    if (block.type === "h3") {
+      y += 4;
+      writeWrapped(block.text, {
+        size: 12,
+        color: COLORS.ink,
+        style: "bold",
+        leading: 16,
+      });
+      y += 2;
+      continue;
+    }
+
+    if (block.type === "p") {
+      writeWrapped(block.text, {
+        size: 11,
+        color: COLORS.ink,
+        leading: 15,
+      });
+      y += 6;
+      continue;
+    }
+
+    if (block.type === "quote") {
+      ensure(24);
+      const startY = y - 10;
+      writeWrapped(block.text, {
+        size: 10.5,
+        color: COLORS.muted,
+        style: "italic",
+        leading: 14.5,
+        indent: 12,
+      });
+      pdf.setDrawColor(...COLORS.lavender);
+      pdf.setLineWidth(2.5);
+      pdf.line(marginX, startY, marginX, y - 4);
+      y += 8;
+      continue;
+    }
+
+    if (block.type === "ul" || block.type === "ol") {
+      block.items.forEach((item, idx) => {
+        const bullet = block.type === "ol" ? `${idx + 1}.` : "•";
+        ensure(16);
+        pdf.setFont("helvetica", "normal");
+        pdf.setFontSize(11);
+        pdf.setTextColor(...COLORS.ink);
+        pdf.text(bullet, marginX, y);
+        const lines = pdf.splitTextToSize(item, contentWidth - 18) as string[];
+        lines.forEach((line, li) => {
+          if (li > 0) ensure(15);
+          pdf.text(line, marginX + 16, y);
+          y += 15;
+        });
+      });
+      y += 6;
+      continue;
+    }
+
+    if (block.type === "code") {
+      const lines = block.text.split("\n");
+      const boxH = Math.max(28, lines.length * 13 + 16);
+      ensure(boxH + 8);
+      pdf.setFillColor(...COLORS.soft);
+      pdf.roundedRect(marginX, y - 10, contentWidth, boxH, 6, 6, "F");
+      pdf.setFont("courier", "normal");
+      pdf.setFontSize(9.5);
+      pdf.setTextColor(...COLORS.ink);
+      let cy = y + 2;
+      for (const raw of lines) {
+        const wrapped = pdf.splitTextToSize(
+          stripFancy(raw) || " ",
+          contentWidth - 16,
+        ) as string[];
+        for (const w of wrapped) {
+          pdf.text(w, marginX + 8, cy);
+          cy += 12;
+        }
+      }
+      y = cy + 10;
+      continue;
+    }
+
+    if (block.type === "table") {
+      const cols = Math.max(...block.rows.map((r) => r.length), 1);
+      const colW = contentWidth / cols;
+      const pad = 6;
+      const fontSize = cols >= 5 ? 8.5 : 9.5;
+
+      block.rows.forEach((row, rowIdx) => {
+        // Measure row height
+        pdf.setFont("helvetica", rowIdx === 0 ? "bold" : "normal");
+        pdf.setFontSize(fontSize);
+        const cellLines = Array.from({ length: cols }, (_, c) => {
+          const cell = row[c] ?? "";
+          return pdf.splitTextToSize(cell || " ", colW - pad * 2) as string[];
+        });
+        const maxLines = Math.max(...cellLines.map((l) => l.length), 1);
+        const rowH = maxLines * (fontSize + 3) + pad * 2;
+        ensure(rowH + 2);
+
+        // Background
+        if (rowIdx === 0) {
+          pdf.setFillColor(...COLORS.soft);
+          pdf.rect(marginX, y - 10, contentWidth, rowH, "F");
+        } else if (rowIdx % 2 === 0) {
+          pdf.setFillColor(...COLORS.zebra);
+          pdf.rect(marginX, y - 10, contentWidth, rowH, "F");
+        }
+
+        // Border
+        pdf.setDrawColor(...COLORS.border);
+        pdf.setLineWidth(0.6);
+        pdf.rect(marginX, y - 10, contentWidth, rowH, "S");
+        for (let c = 1; c < cols; c++) {
+          const x = marginX + colW * c;
+          pdf.line(x, y - 10, x, y - 10 + rowH);
+        }
+
+        pdf.setTextColor(
+          ...(rowIdx === 0 ? COLORS.lavenderDeep : COLORS.ink),
+        );
+        for (let c = 0; c < cols; c++) {
+          const lines = cellLines[c] ?? [" "];
+          let ty = y;
+          for (const line of lines) {
+            pdf.text(line, marginX + colW * c + pad, ty);
+            ty += fontSize + 3;
+          }
+        }
+        y += rowH;
+      });
+      y += 10;
+    }
+  }
+
+  // Footer page numbers
+  const total = pdf.getNumberOfPages();
+  for (let p = 1; p <= total; p++) {
+    pdf.setPage(p);
+    pdf.setFont("helvetica", "normal");
+    pdf.setFontSize(8);
+    pdf.setTextColor(...COLORS.muted);
+    pdf.text(
+      `Page ${p} of ${total}  ·  Arin's Study Diary`,
+      pageWidth / 2,
+      pageHeight - 22,
+      { align: "center" },
+    );
+  }
+
+  pdf.setProperties({
+    title,
+    subject: "Exported from Frog AI · Arin's Study Diary",
+    creator: "Arin's Study Diary",
+  });
+  pdf.save(filename);
 }
 
 export async function copyFrogReply(content: string): Promise<void> {
