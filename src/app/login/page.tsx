@@ -53,13 +53,17 @@ function LoginForm() {
   }
 
   return (
-    <div className="relative mx-auto flex min-h-[min(100dvh,100svh)] w-full max-w-lg flex-col justify-center px-1 py-10 sm:px-2">
+    <div className="relative mx-auto flex min-h-[min(100dvh,100svh)] w-full max-w-md flex-col justify-center px-1 py-10 sm:max-w-lg sm:px-2">
       <div
-        className="pointer-events-none absolute -left-8 bottom-16 h-40 w-40 rounded-full bg-leaf-soft/50 blur-3xl sm:h-52 sm:w-52"
+        className="pointer-events-none absolute inset-x-0 -top-8 h-72 bg-[radial-gradient(ellipse_at_top,_rgba(196,160,232,0.28),_transparent_65%)]"
         aria-hidden
       />
       <div
-        className="pointer-events-none absolute -right-6 top-10 h-36 w-36 rounded-full bg-lavender-soft/80 blur-3xl sm:h-48 sm:w-48"
+        className="pointer-events-none absolute -left-10 bottom-20 h-44 w-44 rounded-full bg-leaf-soft/45 blur-3xl"
+        aria-hidden
+      />
+      <div
+        className="pointer-events-none absolute -right-8 top-24 h-40 w-40 rounded-full bg-lavender-soft/70 blur-3xl"
         aria-hidden
       />
 
@@ -67,7 +71,10 @@ function LoginForm() {
         <FrogodayHero />
       </div>
 
-      <div className="animate-rise-delay relative z-10 mt-8 rounded-[1.65rem] border border-lavender-soft/70 bg-card/95 p-6 shadow-soft backdrop-blur-md sm:p-8">
+      <div className="animate-rise-delay relative z-10 mt-9 rounded-[1.75rem] border border-lavender-soft/60 bg-card/95 p-6 shadow-soft backdrop-blur-md sm:p-8">
+        <p className="mb-5 text-center text-sm font-semibold text-lavender-deep">
+          Sign in to today&apos;s Frog
+        </p>
         {demo ? (
           <p className="mb-5 rounded-2xl bg-gold-soft/80 px-4 py-3 text-sm text-ink">
             Demo mode is active.{" "}
@@ -147,8 +154,8 @@ function LoginForm() {
         ) : null}
       </div>
 
-      <p className="animate-rise-delay-2 relative z-10 mt-6 text-center text-xs leading-relaxed text-ink-muted">
-        Invite-only · Arin & Emon · Asia/Dhaka
+      <p className="animate-rise-delay-2 relative z-10 mt-7 text-center text-xs leading-relaxed text-ink-muted">
+        Invite-only · soft accountability with Frogo
       </p>
     </div>
   );
@@ -159,7 +166,7 @@ export default function LoginPage() {
     <Suspense
       fallback={
         <div className="flex min-h-[70dvh] items-center justify-center text-sm text-ink-muted">
-          Opening diary…
+          Opening Frogoday…
         </div>
       }
     >
