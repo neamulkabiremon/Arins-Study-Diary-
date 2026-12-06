@@ -5,3 +5,4 @@ packaged.yaml
 .env
 .env.*
 *.js.map
+*.pdf
