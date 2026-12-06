@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { PipMascotGif } from "@/components/illustrations/PipMascot";
 import { Button } from "@/components/ui/Button";
 import { useFocusTrap } from "@/hooks/useFocusTrap";
 import type { StudyTask } from "@/lib/types";
@@ -40,7 +41,8 @@ export function DayCompleteModal({
       >
         <div className="h-1.5 bg-gradient-to-r from-lavender via-blush to-gold" />
         <div className="px-6 py-7 text-center sm:px-8">
-          <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-lavender">
+          <PipMascotGif size="lg" mood="cheer" className="mx-auto !h-24 !w-24" />
+          <p className="mt-2 text-[11px] font-bold uppercase tracking-[0.16em] text-lavender">
             Full plan complete
           </p>
           <h2

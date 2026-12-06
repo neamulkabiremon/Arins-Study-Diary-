@@ -21,8 +21,10 @@ import {
   hasSeenDayComplete,
   markDayCompleteSeen,
 } from "@/lib/day-complete";
+import { PipMascotGif } from "@/components/illustrations/PipMascot";
 import {
   dhakaGreeting,
+  dhakaHour,
   formatDhakaLong,
   isLowCompletionWarnWindow,
 } from "@/lib/dates";
@@ -82,6 +84,7 @@ export function TodayView() {
   const [greeting, setGreeting] = useState("Hello");
   const [celebrate, setCelebrate] = useState(false);
   const [warnWindow, setWarnWindow] = useState(false);
+  const [hourBd, setHourBd] = useState(12);
   const allDone =
     Boolean(todayPlan?.tasks.length) &&
     todayPlan!.tasks.every((t) => t.completed);
@@ -98,7 +101,17 @@ export function TodayView() {
   useEffect(() => {
     setGreeting(dhakaGreeting());
     setWarnWindow(isLowCompletionWarnWindow());
+    setHourBd(dhakaHour());
   }, [tick]);
+
+  const headerPipMood =
+    mood === "tired"
+      ? ("tired" as const)
+      : hourBd < 11
+        ? ("wave" as const)
+        : hourBd >= 21
+          ? ("sleep" as const)
+          : ("happy" as const);
 
   useEffect(() => {
     if (!allDone) return;
@@ -128,7 +141,13 @@ export function TodayView() {
   return (
     <div className="space-y-4 sm:space-y-5">
       <header className="flex items-end justify-between gap-3">
-        <div>
+        <div className="flex min-w-0 items-end gap-3">
+          <PipMascotGif
+            size="sm"
+            mood={headerPipMood}
+            className="mb-0.5 hidden shrink-0 sm:block"
+          />
+          <div className="min-w-0">
           <p className="text-xs font-semibold uppercase tracking-[0.14em] text-lavender lg:hidden">
             Today
           </p>
@@ -143,6 +162,7 @@ export function TodayView() {
                 ? ""
                 : " · loading…"}
           </p>
+          </div>
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1">
           {streak > 0 ? (
@@ -220,7 +240,15 @@ export function TodayView() {
         <div className="rounded-[1.5rem] bg-gradient-to-br from-lavender-soft/50 via-card to-[#fff8f1] px-5 py-9 text-center shadow-card">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src={warnWindow ? "/mascot/pip-cry.gif" : "/mascot/pip-hop.gif"}
+            src={
+              mood === "tired"
+                ? "/mascot/pip-tired.gif"
+                : warnWindow
+                  ? "/mascot/pip-cry.gif"
+                  : hourBd < 11
+                    ? "/mascot/pip-wave.gif"
+                    : "/mascot/pip-hop.gif"
+            }
             alt=""
             width={96}
             height={96}

@@ -3,6 +3,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { LavenderSprig } from "@/components/illustrations/Lavender";
+import { PipMascotGif } from "@/components/illustrations/PipMascot";
 import { DuoLeaderboard } from "@/components/together/DuoLeaderboard";
 import { MemoriesGallery } from "@/components/together/MemoriesGallery";
 import { MemoriesTimeline } from "@/components/together/MemoriesTimeline";
@@ -158,13 +159,16 @@ function TogetherInner() {
           <LavenderSprig className="h-12 w-7" />
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <PipMascotGif size="sm" mood="love" className="shrink-0" />
+            <div className="min-w-0">
             <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-lavender-deep">
               Together
             </p>
             <h1 className="font-display text-2xl leading-tight text-ink sm:text-[1.75rem]">
               {myName} &amp; {partnerName}
             </h1>
+            </div>
           </div>
           <div className="flex items-center gap-2">
             <Avatar

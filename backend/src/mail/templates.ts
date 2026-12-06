@@ -24,16 +24,53 @@ function diaryBaseUrl(override?: string | null) {
   ).replace(/\/+$/, "");
 }
 
-/** Hosted Pip GIF (Vercel public/) — hop or cry for emotional mails. */
+type PipMailMood =
+  | "happy"
+  | "sad"
+  | "work"
+  | "sleep"
+  | "cheer"
+  | "wave"
+  | "think"
+  | "love"
+  | "tired";
+
+const PIP_MAIL_GIF: Record<PipMailMood, string> = {
+  happy: "pip-mail.gif",
+  sad: "pip-cry-mail.gif",
+  work: "pip-work-mail.gif",
+  sleep: "pip-sleep-mail.gif",
+  cheer: "pip-cheer-mail.gif",
+  wave: "pip-wave-mail.gif",
+  think: "pip-think-mail.gif",
+  love: "pip-love-mail.gif",
+  tired: "pip-tired-mail.gif",
+};
+
+/** Hosted Pip GIF (Vercel public/) — mood matches the moment. */
 function pipHeroHtml(opts?: {
   size?: number;
   diaryUrl?: string | null;
-  mood?: "happy" | "sad";
+  mood?: PipMailMood;
 }) {
   const size = opts?.size ?? 96;
-  const file = opts?.mood === "sad" ? "pip-cry-mail.gif" : "pip-mail.gif";
+  const mood = opts?.mood ?? "happy";
+  const file = PIP_MAIL_GIF[mood] || PIP_MAIL_GIF.happy;
   const src = `${diaryBaseUrl(opts?.diaryUrl)}/mascot/${file}`;
-  const alt = opts?.mood === "sad" ? "Pip is a little teary" : "Pip";
+  const alt =
+    mood === "sad"
+      ? "Pip is a little teary"
+      : mood === "sleep"
+        ? "Pip saying goodnight"
+        : mood === "cheer"
+          ? "Pip celebrating"
+          : mood === "wave"
+            ? "Pip waving hello"
+            : mood === "love"
+              ? "Pip with love"
+              : mood === "tired"
+                ? "Pip is tired"
+                : "Pip";
   return `<img src="${src}" width="${size}" height="${size}" alt="${alt}" style="display:block;margin:8px auto 10px;border:0;outline:none;max-width:${size}px;height:auto;" />`;
 }
 
@@ -375,7 +412,15 @@ export function nightlyDigestEmail(opts: {
   const frog = opts.tasks.find((t) => t.isFrog);
   const penalty = opts.lowCompletionPenalty;
   const softWarn = opts.variant === "soft_warn";
-  const sadMood = Boolean(penalty) || softWarn;
+  const pipMood: PipMailMood = softWarn
+    ? "sad"
+    : penalty
+      ? "sleep"
+      : done === total && total > 0
+        ? "cheer"
+        : opts.variant === "midday"
+          ? "wave"
+          : "sleep";
   const subject =
     copy?.subject ||
     (softWarn
@@ -486,7 +531,7 @@ ${buttonLabel}: ${primaryUrl}
     ${pipHeroHtml({
       diaryUrl: opts.diaryUrl,
       size: 104,
-      mood: sadMood ? "sad" : "happy",
+      mood: pipMood,
     })}
     <p style="margin:0 0 8px;font-size:15px;color:${BRAND.muted};text-align:center;">${escapeHtml(greeting)}</p>
     <h1 style="margin:0 0 10px;font-size:26px;line-height:1.25;color:${BRAND.ink};text-align:center;">
@@ -578,7 +623,7 @@ ${buttonLabel}: ${rewardsUrl}
   const html = wrap(
     `
     ${ctaButtonHtml(rewardsUrl, buttonLabel)}
-    ${pipHeroHtml({ diaryUrl, size: 112 })}
+    ${pipHeroHtml({ diaryUrl, size: 112, mood: "cheer" })}
     <p style="margin:0 0 8px;font-size:15px;color:${BRAND.muted};text-align:center;">${escapeHtml(greeting)}</p>
     <h1 style="margin:0 0 10px;font-size:28px;line-height:1.2;color:${BRAND.ink};text-align:center;">
       ${escapeHtml(bangla || `Congrats, ${who}`)}
@@ -1087,7 +1132,7 @@ ${url}
   const html = wrap(
     opts.forPartner
       ? `
-    ${pipHeroHtml({ diaryUrl: opts.diaryUrl, size: 96, mood: "sad" })}
+    ${pipHeroHtml({ diaryUrl: opts.diaryUrl, size: 96, mood: "love" })}
     <p style="margin:0 0 6px;font-size:11px;font-weight:700;letter-spacing:0.16em;text-transform:uppercase;color:${BRAND.lavender};text-align:center;">Soft nudge</p>
     <h1 style="margin:0 0 12px;font-size:26px;line-height:1.25;color:${BRAND.lavenderDeep};text-align:center;">${escapeHtml(opts.firstName)} hasn’t locked tomorrow</h1>
     <p style="margin:0 0 20px;font-size:15px;line-height:1.55;color:${BRAND.muted};text-align:center;">Pip’s a little teary. One kind note beats a dozen reminders — only if you both opted in.</p>

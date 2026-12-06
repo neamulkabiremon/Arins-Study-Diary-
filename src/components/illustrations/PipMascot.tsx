@@ -3,6 +3,29 @@
 /**
  * Pip mascot — SVG hop for tiny UI, GIF for hero moments.
  */
+export type PipMood =
+  | "happy"
+  | "sad"
+  | "work"
+  | "sleep"
+  | "cheer"
+  | "wave"
+  | "think"
+  | "love"
+  | "tired";
+
+const PIP_GIF: Record<PipMood, string> = {
+  happy: "/mascot/pip-hop.gif",
+  sad: "/mascot/pip-cry.gif",
+  work: "/mascot/pip-work.gif",
+  sleep: "/mascot/pip-sleep.gif",
+  cheer: "/mascot/pip-cheer.gif",
+  wave: "/mascot/pip-wave.gif",
+  think: "/mascot/pip-think.gif",
+  love: "/mascot/pip-love.gif",
+  tired: "/mascot/pip-tired.gif",
+};
+
 export function PipMascot({
   className = "h-24 w-24",
   hopping = true,
@@ -50,7 +73,7 @@ export function PipMascot({
   );
 }
 
-/** Animated Pip — hop (celebrate), cry (nudge), work (focus / studying). */
+/** Animated Pip GIF — pick mood for the moment. */
 export function PipMascotGif({
   className = "h-28 w-28 object-contain",
   size = "md",
@@ -58,21 +81,14 @@ export function PipMascotGif({
 }: {
   className?: string;
   size?: "sm" | "md" | "lg";
-  /** happy = hop; sad = teary; work = laptop / study desk */
-  mood?: "happy" | "sad" | "work";
+  mood?: PipMood;
 }) {
   const dim =
     size === "sm" ? "h-11 w-11" : size === "lg" ? "h-32 w-32" : "h-28 w-28";
-  const src =
-    mood === "sad"
-      ? "/mascot/pip-cry.gif"
-      : mood === "work"
-        ? "/mascot/pip-work.gif"
-        : "/mascot/pip-hop.gif";
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
-      src={src}
+      src={PIP_GIF[mood] || PIP_GIF.happy}
       alt=""
       width={size === "sm" ? 44 : size === "lg" ? 128 : 112}
       height={size === "sm" ? 44 : size === "lg" ? 128 : 112}

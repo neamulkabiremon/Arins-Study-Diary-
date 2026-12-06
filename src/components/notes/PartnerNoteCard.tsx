@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { PipMascotGif } from "@/components/illustrations/PipMascot";
 import type { EncouragementNote, UserRole } from "@/lib/types";
 
 /** Compact strip — not a competing hero card. */
@@ -23,6 +24,7 @@ export function PartnerNoteCard({
   if (compact) {
     return (
       <aside className="flex items-start gap-3 border-l-2 border-lavender px-3 py-1">
+        <PipMascotGif size="sm" mood="love" className="mt-0.5 shrink-0 !h-9 !w-9" />
         <div className="min-w-0 flex-1">
           <p className="text-[11px] font-semibold uppercase tracking-wide text-lavender-deep">
             From {who}
@@ -43,9 +45,12 @@ export function PartnerNoteCard({
 
   return (
     <aside className="relative overflow-hidden rounded-2xl bg-lavender-soft/50 px-4 py-3">
-      <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-lavender-deep">
-        Note from {who}
-      </p>
+      <div className="flex items-center gap-2">
+        <PipMascotGif size="sm" mood="love" className="!h-9 !w-9" />
+        <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-lavender-deep">
+          Note from {who}
+        </p>
+      </div>
       <p className="mt-1 font-display text-base italic leading-snug text-ink line-clamp-2">
         &ldquo;{note.body}&rdquo;
       </p>

@@ -67,7 +67,11 @@ export function TaskCelebrateToast({
         <div className="flex items-start gap-3">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src="/mascot/pip-hop.gif"
+            src={
+              milestone === "complete" || milestone === "frog"
+                ? "/mascot/pip-cheer.gif"
+                : "/mascot/pip-hop.gif"
+            }
             alt=""
             width={52}
             height={52}

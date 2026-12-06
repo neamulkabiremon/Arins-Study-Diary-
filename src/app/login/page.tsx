@@ -65,11 +65,11 @@ function LoginForm() {
       <div className="animate-rise relative z-10 text-center">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
-          src="/pip-mark.svg"
+          src="/mascot/pip-wave.gif"
           alt=""
-          width={72}
-          height={72}
-          className="mx-auto h-[4.5rem] w-[4.5rem] rounded-[1.15rem] shadow-soft ring-1 ring-lavender-soft/80"
+          width={96}
+          height={96}
+          className="mx-auto h-24 w-24 object-contain drop-shadow-sm"
         />
         <h1 className="mt-5 font-display text-[2.35rem] leading-none tracking-tight text-lavender-deep sm:text-5xl">
           Study Diary

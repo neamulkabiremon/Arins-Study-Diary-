@@ -1610,7 +1610,7 @@ export function FrogChatShell({
         <div className="relative min-h-0 flex-1 overflow-y-auto px-3 py-4 sm:px-5">
           {empty ? (
             <div className="mx-auto flex max-w-lg flex-col items-center px-2 pb-8 pt-8 text-center sm:pt-12">
-              <PipMascotGif size="lg" className="drop-shadow-sm" />
+              <PipMascotGif size="lg" mood="think" className="drop-shadow-sm" />
               <h1 className="mt-4 font-display text-2xl text-lavender-deep sm:text-3xl">
                 {activeProject
                   ? `${activeProject.icon || "📁"} ${activeProject.name}`

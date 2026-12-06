@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { PipMascotGif } from "@/components/illustrations/PipMascot";
 import { Button } from "@/components/ui/Button";
 import {
   apiGetEveningClose,
@@ -79,7 +80,9 @@ export function EveningCloseRitual() {
   return (
     <section className="rounded-2xl bg-card px-4 py-4 shadow-card ring-1 ring-lavender-soft/80 sm:px-5">
       <div className="flex items-start justify-between gap-3">
-        <div>
+        <div className="flex min-w-0 items-start gap-3">
+          <PipMascotGif size="sm" mood="sleep" className="mt-0.5 shrink-0" />
+          <div className="min-w-0">
           <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-lavender">
             Evening close
           </p>
@@ -90,6 +93,7 @@ export function EveningCloseRitual() {
             What finished, what slipped, one line to your person — then seed
             tomorrow.
           </p>
+          </div>
         </div>
         <Button
           type="button"

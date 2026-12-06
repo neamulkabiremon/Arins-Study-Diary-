@@ -150,7 +150,10 @@ export function FrogCard({
         className="rounded-[1.35rem] border border-lavender-mid/30 bg-gradient-to-br from-lavender-soft to-[#e4d7f2] p-5 shadow-soft sm:p-6"
       >
         <div className="mb-3 flex items-center gap-2.5">
-          <PipMascotGif size="sm" />
+          <PipMascotGif
+            size="sm"
+            mood={moodHint?.toLowerCase().includes("tired") ? "tired" : "think"}
+          />
           <h2
             id="frog-heading"
             className="font-display text-lg text-lavender-deep"
