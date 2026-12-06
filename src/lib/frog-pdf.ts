@@ -16,7 +16,10 @@ export function frogPdfTitle(content: string): string {
   if (m?.[1]) {
     return m[1]
       .replace(/[*_`#]/g, "")
-      .replace(/🐸|🎯|☕|🛍️|🗺️/g, "")
+      .replace(
+        /[\u{1F300}-\u{1F9FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]/gu,
+        "",
+      )
       .trim()
       .slice(0, 80);
   }
@@ -33,108 +36,286 @@ function safeFilename(title: string): string {
   );
 }
 
+function escapeHtml(s: string) {
+  return s
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function inlineFormat(text: string): string {
+  return escapeHtml(text)
+    .replace(/\*\*(.+?)\*\*/g, "<strong style=\"font-weight:700;color:#2a2433\">$1</strong>")
+    .replace(/\*(.+?)\*/g, "<em style=\"font-style:italic;color:#4a4254\">$1</em>")
+    .replace(
+      /`([^`]+)`/g,
+      "<code style=\"font-family:ui-monospace,Menlo,monospace;font-size:12px;background:#f3ebf9;color:#5b3d82;padding:1px 6px;border-radius:6px\">$1</code>",
+    );
+}
+
+const S = {
+  h1: "margin:18px 0 10px;font-size:22px;line-height:1.3;color:#5b3d82;font-family:Georgia,'Times New Roman',serif;font-weight:700",
+  h2: "margin:18px 0 8px;font-size:17px;line-height:1.35;color:#5b3d82;font-family:Georgia,'Times New Roman',serif;font-weight:700",
+  h3: "margin:14px 0 6px;font-size:15px;line-height:1.35;color:#2a2433;font-weight:700",
+  p: "margin:0 0 10px;color:#2a2433;font-size:14px;line-height:1.55",
+  ul: "margin:0 0 12px;padding-left:22px;color:#2a2433",
+  ol: "margin:0 0 12px;padding-left:22px;color:#2a2433",
+  li: "margin:0 0 4px;line-height:1.5",
+  pre: "margin:0 0 14px;padding:12px 14px;background:#f6f0fa;border-radius:12px;overflow:hidden;white-space:pre-wrap;color:#2a2433;font-size:12.5px",
+  bq: "margin:0 0 14px;padding:10px 14px;border-left:3px solid #c4a0e8;background:#f3ebf9;border-radius:0 12px 12px 0;color:#6b5f7a",
+  hr: "border:0;border-top:1px solid #e8dcf3;margin:16px 0",
+  wrap: "margin:0 0 16px;border:1px solid #e8dcf3;border-radius:14px;overflow:hidden",
+  table: "width:100%;border-collapse:collapse;font-size:12.5px",
+  th: "text-align:left;padding:10px 12px;color:#5b3d82;font-weight:700;border-bottom:1px solid #e8dcf3;background:#f3ebf9",
+  td: "text-align:left;padding:9px 12px;vertical-align:top;border-bottom:1px solid #efe6f7;color:#2a2433",
+  tdAlt: "text-align:left;padding:9px 12px;vertical-align:top;border-bottom:1px solid #efe6f7;color:#2a2433;background:#fbf8fd",
+};
+
+/** Markdown → hex-only inline-styled HTML (html2canvas-safe, matches Frog look). */
+function markdownToPdfHtml(md: string): string {
+  const lines = md.replace(/\r\n/g, "\n").split("\n");
+  const out: string[] = [];
+  let i = 0;
+  let inCode = false;
+  let codeBuf: string[] = [];
+  let listType: "ul" | "ol" | null = null;
+
+  const closeList = () => {
+    if (listType) {
+      out.push(`</${listType}>`);
+      listType = null;
+    }
+  };
+
+  while (i < lines.length) {
+    const line = lines[i] ?? "";
+
+    if (line.startsWith("```")) {
+      if (inCode) {
+        out.push(
+          `<pre style="${S.pre}"><code>${escapeHtml(codeBuf.join("\n"))}</code></pre>`,
+        );
+        codeBuf = [];
+        inCode = false;
+      } else {
+        closeList();
+        inCode = true;
+      }
+      i += 1;
+      continue;
+    }
+    if (inCode) {
+      codeBuf.push(line);
+      i += 1;
+      continue;
+    }
+
+    if (
+      line.includes("|") &&
+      i + 1 < lines.length &&
+      /^\s*\|?[\s-:|]+\|?\s*$/.test(lines[i + 1] ?? "")
+    ) {
+      closeList();
+      const rows: string[][] = [];
+      while (i < lines.length && (lines[i] ?? "").includes("|")) {
+        const raw = (lines[i] ?? "").trim();
+        if (/^\|?[\s-:|]+\|?$/.test(raw)) {
+          i += 1;
+          continue;
+        }
+        const cells = raw
+          .replace(/^\|/, "")
+          .replace(/\|$/, "")
+          .split("|")
+          .map((c) => c.trim());
+        rows.push(cells);
+        i += 1;
+      }
+      if (rows.length) {
+        const [header, ...body] = rows;
+        out.push(`<div style="${S.wrap}"><table style="${S.table}">`);
+        if (header) {
+          out.push(
+            `<thead><tr>${header
+              .map((c) => `<th style="${S.th}">${inlineFormat(c)}</th>`)
+              .join("")}</tr></thead>`,
+          );
+        }
+        out.push("<tbody>");
+        body.forEach((row, idx) => {
+          const td = idx % 2 === 1 ? S.tdAlt : S.td;
+          out.push(
+            `<tr>${row.map((c) => `<td style="${td}">${inlineFormat(c)}</td>`).join("")}</tr>`,
+          );
+        });
+        out.push("</tbody></table></div>");
+      }
+      continue;
+    }
+
+    if (/^---+$/.test(line.trim()) || /^\*\*\*+$/.test(line.trim())) {
+      closeList();
+      out.push(`<hr style="${S.hr}"/>`);
+      i += 1;
+      continue;
+    }
+
+    const h = /^(#{1,3})\s+(.+)$/.exec(line);
+    if (h) {
+      closeList();
+      const level = h[1]!.length as 1 | 2 | 3;
+      const style = level === 1 ? S.h1 : level === 2 ? S.h2 : S.h3;
+      out.push(`<h${level} style="${style}">${inlineFormat(h[2]!)}</h${level}>`);
+      i += 1;
+      continue;
+    }
+
+    if (/^>\s?/.test(line)) {
+      closeList();
+      const quote: string[] = [];
+      while (i < lines.length && /^>\s?/.test(lines[i] ?? "")) {
+        quote.push((lines[i] ?? "").replace(/^>\s?/, ""));
+        i += 1;
+      }
+      out.push(
+        `<blockquote style="${S.bq}">${quote
+          .map((q) => `<p style="margin:0 0 6px">${inlineFormat(q)}</p>`)
+          .join("")}</blockquote>`,
+      );
+      continue;
+    }
+
+    const ul = /^[-*]\s+(.+)$/.exec(line);
+    if (ul) {
+      if (listType !== "ul") {
+        closeList();
+        listType = "ul";
+        out.push(`<ul style="${S.ul}">`);
+      }
+      out.push(`<li style="${S.li}">${inlineFormat(ul[1]!)}</li>`);
+      i += 1;
+      continue;
+    }
+
+    const ol = /^\d+\.\s+(.+)$/.exec(line);
+    if (ol) {
+      if (listType !== "ol") {
+        closeList();
+        listType = "ol";
+        out.push(`<ol style="${S.ol}">`);
+      }
+      out.push(`<li style="${S.li}">${inlineFormat(ol[1]!)}</li>`);
+      i += 1;
+      continue;
+    }
+
+    if (!line.trim()) {
+      closeList();
+      i += 1;
+      continue;
+    }
+
+    closeList();
+    out.push(`<p style="${S.p}">${inlineFormat(line)}</p>`);
+    i += 1;
+  }
+  closeList();
+  if (inCode && codeBuf.length) {
+    out.push(
+      `<pre style="${S.pre}"><code>${escapeHtml(codeBuf.join("\n"))}</code></pre>`,
+    );
+  }
+  return out.join("\n");
+}
+
 /**
- * Export a rendered Frog reply (DOM) as a multi-page A4 PDF.
- * Clones the on-screen markdown so tables/headings match what you see.
+ * Export a Frog reply as a multi-page A4 PDF that mirrors the lesson design.
  */
 export async function downloadFrogReplyPdf(opts: {
-  element: HTMLElement;
+  element?: HTMLElement | null;
   content: string;
 }): Promise<void> {
+  const md = cleanMarkdown(opts.content);
+  if (!md) throw new Error("Nothing to export");
+
   const title = frogPdfTitle(opts.content);
   const filename = `${safeFilename(title)}.pdf`;
+  const bodyHtml = markdownToPdfHtml(md);
 
   const host = document.createElement("div");
   host.setAttribute("aria-hidden", "true");
   host.style.cssText = [
     "position:fixed",
-    "left:-10000px",
+    "left:0",
     "top:0",
     "width:794px",
-    "padding:40px 44px 48px",
+    "padding:36px 40px 44px",
     "background:#ffffff",
     "color:#2a2433",
-    "font-family:Georgia,'Times New Roman',serif",
+    "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif",
+    "font-size:14px",
+    "line-height:1.55",
+    "opacity:0.01",
+    "pointer-events:none",
+    "z-index:2147483646",
     "box-sizing:border-box",
-    "z-index:-1",
   ].join(";");
 
-  const brand = document.createElement("div");
-  brand.style.cssText =
-    "display:flex;align-items:center;justify-content:space-between;margin-bottom:22px;padding-bottom:14px;border-bottom:2px solid #e8dcf3;";
-  brand.innerHTML = `
-    <div>
-      <div style="font-size:11px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:#7d5ba6;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">Frog AI · Study Diary</div>
-      <div style="margin-top:4px;font-size:20px;font-weight:700;color:#5b3d82;">${escapeHtml(title)}</div>
+  host.innerHTML = `
+    <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:22px;padding-bottom:14px;border-bottom:2px solid #e8dcf3">
+      <div>
+        <div style="font-size:11px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:#7d5ba6">Frog AI · Study Diary</div>
+        <div style="margin-top:6px;font-size:22px;font-weight:700;color:#5b3d82;font-family:Georgia,'Times New Roman',serif;line-height:1.25">${escapeHtml(title)}</div>
+      </div>
+      <div style="font-size:11px;color:#8a7f96;white-space:nowrap">${escapeHtml(
+        new Date().toLocaleDateString("en-GB", {
+          day: "numeric",
+          month: "short",
+          year: "numeric",
+        }),
+      )}</div>
     </div>
-    <div style="font-size:11px;color:#8a7f96;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">${escapeHtml(
-      new Date().toLocaleDateString("en-GB", {
-        day: "numeric",
-        month: "short",
-        year: "numeric",
-      }),
-    )}</div>
+    ${bodyHtml}
   `;
 
-  const clone = opts.element.cloneNode(true) as HTMLElement;
-  clone.style.cssText =
-    "max-width:none;width:100%;color:#2a2433;font-size:14px;line-height:1.55;";
-  // Force readable table styles in the PDF capture
-  clone.querySelectorAll("table").forEach((t) => {
-    (t as HTMLElement).style.width = "100%";
-    (t as HTMLElement).style.borderCollapse = "collapse";
-    (t as HTMLElement).style.fontSize = "12px";
-  });
-  clone.querySelectorAll("th, td").forEach((cell) => {
-    const el = cell as HTMLElement;
-    el.style.border = "1px solid #e8dcf3";
-    el.style.padding = "8px 10px";
-    el.style.textAlign = "left";
-    el.style.verticalAlign = "top";
-  });
-  clone.querySelectorAll("th").forEach((th) => {
-    const el = th as HTMLElement;
-    el.style.background = "#f3ebf9";
-    el.style.color = "#5b3d82";
-  });
-  clone.querySelectorAll("pre").forEach((pre) => {
-    const el = pre as HTMLElement;
-    el.style.background = "#f6f0fa";
-    el.style.padding = "12px";
-    el.style.borderRadius = "10px";
-    el.style.overflow = "hidden";
-    el.style.whiteSpace = "pre-wrap";
-  });
-  // Hide in-bubble copy buttons inside code blocks
-  clone.querySelectorAll("button").forEach((b) => b.remove());
-
-  host.appendChild(brand);
-  host.appendChild(clone);
   document.body.appendChild(host);
+  await new Promise<void>((r) => requestAnimationFrame(() => r()));
+  await new Promise<void>((r) => setTimeout(r, 50));
 
   try {
     const canvas = await html2canvas(host, {
       scale: 2,
       useCORS: true,
+      allowTaint: true,
       backgroundColor: "#ffffff",
       logging: false,
+      width: 794,
       windowWidth: 794,
+      scrollX: -window.scrollX,
+      scrollY: -window.scrollY,
+      foreignObjectRendering: false,
     });
+
+    if (!canvas.width || !canvas.height) {
+      throw new Error("PDF capture was empty");
+    }
 
     const pdf = new jsPDF({
       orientation: "portrait",
       unit: "pt",
       format: "a4",
+      compress: true,
     });
     const pageWidth = pdf.internal.pageSize.getWidth();
     const pageHeight = pdf.internal.pageSize.getHeight();
-    const margin = 28;
+    const margin = 24;
     const usableWidth = pageWidth - margin * 2;
     const usableHeight = pageHeight - margin * 2;
-
     const imgWidth = usableWidth;
-    const imgHeight = (canvas.height * imgWidth) / canvas.width;
-    const pageCanvasHeight = (usableHeight * canvas.width) / imgWidth;
+    const pageCanvasHeight = Math.floor(
+      (usableHeight * canvas.width) / imgWidth,
+    );
 
     let y = 0;
     let page = 0;
@@ -143,7 +324,7 @@ export async function downloadFrogReplyPdf(opts: {
       const sliceHeight = Math.min(pageCanvasHeight, canvas.height - y);
       const slice = document.createElement("canvas");
       slice.width = canvas.width;
-      slice.height = sliceHeight;
+      slice.height = Math.max(1, Math.ceil(sliceHeight));
       const ctx = slice.getContext("2d");
       if (!ctx) throw new Error("Could not create PDF canvas");
       ctx.fillStyle = "#ffffff";
@@ -159,19 +340,12 @@ export async function downloadFrogReplyPdf(opts: {
         canvas.width,
         sliceHeight,
       );
-      const sliceData = slice.toDataURL("image/jpeg", 0.92);
+      const sliceData = slice.toDataURL("image/jpeg", 0.93);
       const slicePdfHeight = (sliceHeight * imgWidth) / canvas.width;
-      pdf.addImage(
-        sliceData,
-        "JPEG",
-        margin,
-        margin,
-        imgWidth,
-        slicePdfHeight,
-      );
+      pdf.addImage(sliceData, "JPEG", margin, margin, imgWidth, slicePdfHeight);
       y += sliceHeight;
       page += 1;
-      if (page > 40) break; // safety
+      if (page > 50) break;
     }
 
     pdf.setProperties({
@@ -185,20 +359,13 @@ export async function downloadFrogReplyPdf(opts: {
   }
 }
 
-function escapeHtml(s: string) {
-  return s
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
-
 export async function copyFrogReply(content: string): Promise<void> {
-  const text = cleanMarkdown(content);
-  await navigator.clipboard.writeText(text);
+  await navigator.clipboard.writeText(cleanMarkdown(content));
 }
 
-export async function shareFrogReply(content: string): Promise<"shared" | "copied"> {
+export async function shareFrogReply(
+  content: string,
+): Promise<"shared" | "copied"> {
   const text = cleanMarkdown(content);
   const title = frogPdfTitle(content);
   if (typeof navigator.share === "function") {
@@ -206,10 +373,7 @@ export async function shareFrogReply(content: string): Promise<"shared" | "copie
       await navigator.share({ title, text });
       return "shared";
     } catch (err) {
-      // User cancelled — don't fall through as error for AbortError
-      if (err instanceof Error && err.name === "AbortError") {
-        throw err;
-      }
+      if (err instanceof Error && err.name === "AbortError") throw err;
     }
   }
   await navigator.clipboard.writeText(text);

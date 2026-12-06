@@ -9,59 +9,69 @@ import {
 
 type Feedback = "copied" | "shared" | "pdf" | "error" | null;
 
-function ActionChip({
+/** ChatGPT-style icon button — large tap target, icon-first. */
+function IconBtn({
   label,
-  activeLabel,
   active,
   busy,
   onClick,
-  icon,
+  children,
 }: {
   label: string;
-  activeLabel?: string;
   active?: boolean;
   busy?: boolean;
   onClick: () => void;
-  icon: ReactNode;
+  children: ReactNode;
 }) {
   return (
     <button
       type="button"
+      aria-label={label}
+      title={label}
       disabled={busy}
       onClick={onClick}
       className={[
-        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-[11px] font-bold transition",
-        "touch-manipulation active:scale-[0.97]",
-        active
-          ? "border-leaf/40 bg-leaf-soft text-leaf"
-          : "border-lavender-soft/90 bg-lavender-soft/40 text-lavender-deep hover:bg-lavender-soft hover:shadow-card",
-        busy ? "opacity-60" : "",
+        "inline-flex h-10 w-10 items-center justify-center rounded-xl",
+        "text-ink-muted transition touch-manipulation",
+        "hover:bg-lavender-soft/70 hover:text-lavender-deep",
+        "active:scale-95 disabled:opacity-50",
+        active ? "bg-leaf-soft text-leaf" : "",
       ].join(" ")}
     >
-      <span className="inline-flex h-3.5 w-3.5 items-center justify-center" aria-hidden>
-        {icon}
-      </span>
-      {active && activeLabel ? activeLabel : label}
+      {children}
     </button>
   );
 }
 
-function IconCopy() {
+function IconCopy({ done }: { done?: boolean }) {
+  if (done) {
+    return (
+      <svg viewBox="0 0 24 24" fill="none" className="h-5 w-5" aria-hidden>
+        <path
+          d="M5 13l4 4L19 7"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    );
+  }
   return (
-    <svg viewBox="0 0 16 16" fill="none" className="h-3.5 w-3.5" aria-hidden>
+    <svg viewBox="0 0 24 24" fill="none" className="h-5 w-5" aria-hidden>
       <rect
-        x="5.5"
-        y="5.5"
-        width="7"
-        height="7"
-        rx="1.5"
+        x="9"
+        y="9"
+        width="11"
+        height="11"
+        rx="2.2"
         stroke="currentColor"
-        strokeWidth="1.4"
+        strokeWidth="1.8"
       />
       <path
-        d="M3.5 10.5V3.5A1 1 0 0 1 4.5 2.5h7"
+        d="M6 15V6.8A1.8 1.8 0 0 1 7.8 5H16"
         stroke="currentColor"
-        strokeWidth="1.4"
+        strokeWidth="1.8"
         strokeLinecap="round"
       />
     </svg>
@@ -70,42 +80,96 @@ function IconCopy() {
 
 function IconShare() {
   return (
-    <svg viewBox="0 0 16 16" fill="none" className="h-3.5 w-3.5" aria-hidden>
-      <circle cx="12" cy="3.5" r="1.6" stroke="currentColor" strokeWidth="1.3" />
-      <circle cx="4" cy="8" r="1.6" stroke="currentColor" strokeWidth="1.3" />
-      <circle cx="12" cy="12.5" r="1.6" stroke="currentColor" strokeWidth="1.3" />
+    <svg viewBox="0 0 24 24" fill="none" className="h-5 w-5" aria-hidden>
       <path
-        d="M5.5 7.2 10.3 4.4M5.5 8.8l4.8 2.8"
+        d="M12 4v11"
         stroke="currentColor"
-        strokeWidth="1.3"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+      <path
+        d="M8.5 7.5 12 4l3.5 3.5"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M6 13v4.2A1.8 1.8 0 0 0 7.8 19h8.4a1.8 1.8 0 0 0 1.8-1.8V13"
+        stroke="currentColor"
+        strokeWidth="1.8"
         strokeLinecap="round"
       />
     </svg>
   );
 }
 
-function IconPdf() {
+function IconPdf({ busy }: { busy?: boolean }) {
+  if (busy) {
+    return (
+      <svg viewBox="0 0 24 24" fill="none" className="h-5 w-5 animate-spin" aria-hidden>
+        <circle
+          cx="12"
+          cy="12"
+          r="8"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeDasharray="36 20"
+          strokeLinecap="round"
+        />
+      </svg>
+    );
+  }
   return (
-    <svg viewBox="0 0 16 16" fill="none" className="h-3.5 w-3.5" aria-hidden>
+    <svg viewBox="0 0 24 24" fill="none" className="h-5 w-5" aria-hidden>
       <path
-        d="M4 2.5h5.5L13 6v7.5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-10a1 1 0 0 1 1-1Z"
+        d="M7 3.5h6.5L18 8v11.5A1.5 1.5 0 0 1 16.5 21h-9A1.5 1.5 0 0 1 6 19.5v-14A1.5 1.5 0 0 1 7.5 4"
         stroke="currentColor"
-        strokeWidth="1.3"
+        strokeWidth="1.8"
+        strokeLinejoin="round"
       />
-      <path d="M9.5 2.5V6H13" stroke="currentColor" strokeWidth="1.3" />
+      <path d="M13.5 3.5V8H18" stroke="currentColor" strokeWidth="1.8" />
       <path
-        d="M5.5 10h5M5.5 12h3.5"
+        d="M9 13h6M9 16.5h4"
         stroke="currentColor"
-        strokeWidth="1.3"
+        strokeWidth="1.8"
         strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+function IconRetry() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className="h-5 w-5" aria-hidden>
+      <path
+        d="M4.5 12a7.5 7.5 0 0 1 12.7-5.4L19 9"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M19.5 4.5V9H15"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M19.5 12a7.5 7.5 0 0 1-12.7 5.4L5 15"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
       />
     </svg>
   );
 }
 
 /**
- * Interactive Copy / Share / Download PDF for assistant replies.
- * PDF captures the rendered markdown so tables look professional.
+ * ChatGPT-like reply toolbar: Copy / Share / Download PDF.
+ * PDF rebuilds the lesson with hex-safe styles so tables export cleanly.
  */
 export function FrogReplyActions({
   content,
@@ -124,21 +188,27 @@ export function FrogReplyActions({
 }) {
   const [feedback, setFeedback] = useState<Feedback>(null);
   const [busy, setBusy] = useState<"copy" | "share" | "pdf" | null>(null);
+  const [errorDetail, setErrorDetail] = useState<string | null>(null);
   const flashTimer = useRef<number | null>(null);
 
   function flash(kind: Feedback) {
     setFeedback(kind);
     if (flashTimer.current) window.clearTimeout(flashTimer.current);
-    flashTimer.current = window.setTimeout(() => setFeedback(null), 1600);
+    flashTimer.current = window.setTimeout(() => {
+      setFeedback(null);
+      setErrorDetail(null);
+    }, 2200);
   }
 
   async function onCopy() {
     setBusy("copy");
+    setErrorDetail(null);
     try {
       await copyFrogReply(content);
       flash("copied");
     } catch {
       flash("error");
+      setErrorDetail("Copy blocked by the browser.");
     } finally {
       setBusy(null);
     }
@@ -146,14 +216,16 @@ export function FrogReplyActions({
 
   async function onShare() {
     setBusy("share");
+    setErrorDetail(null);
     try {
       const result = await shareFrogReply(content);
       flash(result === "shared" ? "shared" : "copied");
     } catch (err) {
       if (err instanceof Error && err.name === "AbortError") {
-        /* user cancelled share sheet */
+        /* cancelled */
       } else {
         flash("error");
+        setErrorDetail("Share failed.");
       }
     } finally {
       setBusy(null);
@@ -161,72 +233,78 @@ export function FrogReplyActions({
   }
 
   async function onPdf() {
-    const el = contentRef.current;
-    if (!el) {
-      flash("error");
-      return;
-    }
     setBusy("pdf");
+    setErrorDetail(null);
     try {
-      await downloadFrogReplyPdf({ element: el, content });
+      await downloadFrogReplyPdf({
+        element: contentRef.current,
+        content,
+      });
       flash("pdf");
-    } catch {
+    } catch (err) {
+      console.error("[frog-pdf]", err);
       flash("error");
+      setErrorDetail(
+        err instanceof Error ? err.message : "PDF export failed",
+      );
     } finally {
       setBusy(null);
     }
   }
 
   return (
-    <div className="mt-3 space-y-1.5">
-      <div className="flex flex-wrap items-center gap-1.5">
-        <ActionChip
-          label="Copy"
-          activeLabel="Copied"
+    <div className="mt-3 space-y-1">
+      <div className="flex flex-wrap items-center gap-0.5">
+        <IconBtn
+          label={feedback === "copied" ? "Copied" : "Copy"}
           active={feedback === "copied"}
           busy={busy === "copy"}
           onClick={() => void onCopy()}
-          icon={<IconCopy />}
-        />
-        <ActionChip
-          label="Share"
-          activeLabel="Shared"
+        >
+          <IconCopy done={feedback === "copied"} />
+        </IconBtn>
+        <IconBtn
+          label={feedback === "shared" ? "Shared" : "Share"}
           active={feedback === "shared"}
           busy={busy === "share"}
           onClick={() => void onShare()}
-          icon={<IconShare />}
-        />
-        <ActionChip
+        >
+          <IconShare />
+        </IconBtn>
+        <IconBtn
           label={busy === "pdf" ? "Making PDF…" : "Download PDF"}
-          activeLabel="Downloaded"
           active={feedback === "pdf"}
           busy={busy === "pdf"}
           onClick={() => void onPdf()}
-          icon={<IconPdf />}
-        />
+        >
+          <IconPdf busy={busy === "pdf"} />
+        </IconBtn>
         {showRetry && onRetry ? (
-          <button
-            type="button"
-            disabled={retryDisabled || Boolean(busy)}
+          <IconBtn
+            label="Try again"
+            busy={retryDisabled || Boolean(busy)}
             onClick={onRetry}
-            className="inline-flex items-center rounded-full border border-lavender-soft/90 bg-white px-2.5 py-1.5 text-[11px] font-bold text-lavender-deep transition hover:bg-lavender-soft/50 disabled:opacity-50"
           >
-            Try again
-          </button>
+            <IconRetry />
+          </IconBtn>
         ) : null}
         {modelLabel ? (
-          <span className="ml-0.5 text-[10px] font-semibold text-ink-muted">
+          <span className="ml-2 text-[10px] font-semibold text-ink-muted">
             {modelLabel}
           </span>
         ) : null}
       </div>
       {feedback === "error" ? (
-        <p className="text-[10px] font-semibold text-danger" role="status">
-          Couldn’t finish that — try again.
+        <p className="text-[11px] font-semibold text-danger" role="status">
+          {errorDetail || "Couldn’t finish that — try again."}
         </p>
       ) : feedback === "pdf" ? (
-        <p className="text-[10px] font-semibold text-leaf" role="status">
-          PDF saved — formatted like the lesson on screen.
+        <p className="text-[11px] font-semibold text-leaf" role="status">
+          PDF downloaded.
+        </p>
+      ) : feedback === "copied" ? (
+        <p className="text-[11px] font-semibold text-leaf" role="status">
+          Copied to clipboard.
         </p>
       ) : null}
     </div>
