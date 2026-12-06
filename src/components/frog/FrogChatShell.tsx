@@ -1,14 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  FrogMarkdown,
-  stripPartialFrogActions,
-} from "@/components/frog/FrogMarkdown";
+import { FrogAssistantMessage } from "@/components/frog/FrogAssistantMessage";
+import { stripPartialFrogActions } from "@/components/frog/FrogMarkdown";
 import { FrogMemoryPanel } from "@/components/frog/FrogMemoryPanel";
 import {
   contentHasEmbeddedImage,
-  FrogImageGenerating,
   looksLikeImageRequest,
 } from "@/components/frog/FrogImageGenerating";
 import {
@@ -1658,57 +1655,19 @@ export function FrogChatShell({
                   ].join(" ")}
                 >
                   {m.role === "assistant" ? (
-                    m.content || m.generatingImage ? (
-                      <>
-                        {m.content ? (
-                          <FrogMarkdown content={m.content} />
-                        ) : m.generatingImage ? (
-                          <p className="text-sm leading-relaxed text-ink-muted">
-                            Drawing that for you…
-                          </p>
-                        ) : null}
-                        {m.pending &&
-                        m.generatingImage &&
-                        !contentHasEmbeddedImage(m.content) ? (
-                          <FrogImageGenerating active />
-                        ) : null}
-                        {m.pending && !m.generatingImage ? (
-                          <span className="mt-1 inline-block h-3 w-1 animate-pulse bg-lavender-mid align-middle" />
-                        ) : null}
-                        {!m.pending ? (
-                          <div className="mt-2 flex flex-wrap items-center gap-2">
-                            <button
-                              type="button"
-                              className="text-[11px] font-semibold text-lavender-deep opacity-80 hover:opacity-100"
-                              onClick={() =>
-                                void navigator.clipboard.writeText(m.content)
-                              }
-                            >
-                              Copy
-                            </button>
-                            {lastAssistant?.id === m.id && !temporary ? (
-                              <button
-                                type="button"
-                                className="text-[11px] font-semibold text-lavender-deep opacity-80 hover:opacity-100"
-                                disabled={sending}
-                                onClick={() => regenerate()}
-                              >
-                                Try again
-                              </button>
-                            ) : null}
-                            {lastAssistant?.id === m.id && lastModelUsed ? (
-                              <span className="text-[10px] font-semibold text-ink-muted">
-                                {lastModelUsed.requested === "auto" ? "Auto → " : ""}
-                                {lastModelUsed.family} {lastModelUsed.label} ·{" "}
-                                {lastModelUsed.costLabel}
-                              </span>
-                            ) : null}
-                          </div>
-                        ) : null}
-                      </>
-                    ) : (
-                      <span className="text-sm text-ink-muted">…</span>
-                    )
+                    <FrogAssistantMessage
+                      content={m.content}
+                      pending={m.pending}
+                      generatingImage={m.generatingImage}
+                      showRetry={lastAssistant?.id === m.id && !temporary}
+                      retryDisabled={sending}
+                      onRetry={() => regenerate()}
+                      modelLabel={
+                        lastAssistant?.id === m.id && lastModelUsed
+                          ? `${lastModelUsed.requested === "auto" ? "Auto → " : ""}${lastModelUsed.family} ${lastModelUsed.label} · ${lastModelUsed.costLabel}`
+                          : null
+                      }
+                    />
                   ) : (
                     <>
                       {m.content}

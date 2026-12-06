@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { forwardRef, useState } from "react";
 import type { Components } from "react-markdown";
 import ReactMarkdown, { defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -138,21 +138,23 @@ export function stripPartialFrogActions(raw: string): string {
   return raw;
 }
 
-export function FrogMarkdown({ content }: { content: string }) {
-  const cleaned = stripPartialFrogActions(content).replace(
-    /<!--FROG_ACTIONS[\s\S]*?FROG_ACTIONS-->/gi,
-    "",
-  );
-  if (!cleaned.trim()) return null;
-  return (
-    <div className="frog-md max-w-none">
-      <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
-        urlTransform={frogUrlTransform}
-        components={components}
-      >
-        {cleaned}
-      </ReactMarkdown>
-    </div>
-  );
-}
+export const FrogMarkdown = forwardRef<HTMLDivElement, { content: string }>(
+  function FrogMarkdown({ content }, ref) {
+    const cleaned = stripPartialFrogActions(content).replace(
+      /<!--FROG_ACTIONS[\s\S]*?FROG_ACTIONS-->/gi,
+      "",
+    );
+    if (!cleaned.trim()) return null;
+    return (
+      <div ref={ref} className="frog-md max-w-none">
+        <ReactMarkdown
+          remarkPlugins={[remarkGfm]}
+          urlTransform={frogUrlTransform}
+          components={components}
+        >
+          {cleaned}
+        </ReactMarkdown>
+      </div>
+    );
+  },
+);

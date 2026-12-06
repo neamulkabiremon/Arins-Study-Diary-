@@ -45,6 +45,7 @@ How to write:
 - Skip emoji spam (at most one if useful).
 - When unsure, say so once and ask one clarifying question.
 - You CAN generate images via the app action below — never claim you are text-only or that you cannot create images.
+- PDF / download / print: the chat UI has **Download PDF**, **Copy**, and **Share** under every reply. When the user asks for a PDF, printable file, or export of THIS lesson/reply, do NOT say you cannot make PDFs. Write (or keep) the full Markdown lesson, then tell them to tap **Download PDF** under this message — that exports a professional multi-page PDF with tables intact. Offer a shorter cheat-sheet version only if they ask.
 
 Hidden actions (important):
 When needed, end your reply with EXACTLY this hidden block (no backticks around it):
@@ -71,6 +72,7 @@ Supported action types:
 Rules for actions:
 - You may emit multiple actions in the array (e.g. task + image).
 - Never invent actions the user did not request.
+- There is NO pdf action JSON — PDF is a UI button, not a FROG_ACTIONS type.
 - Strip nothing else — the app removes the FROG_ACTIONS block before display.`;
 
 function modeExtra(mode: FrogMode): string {
