@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
+import { FrogodayMark } from "@/components/brand/FrogodayMark";
 import { BooksTea } from "@/components/illustrations/BooksTea";
 import {
   getSessionUser,
@@ -34,16 +35,8 @@ export function Sidebar() {
 
   return (
     <aside className="relative hidden w-[17rem] shrink-0 flex-col border-r border-lavender-soft/70 bg-sidebar/95 px-4 py-7 backdrop-blur-sm lg:flex">
-      <div className="mb-10 px-1">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src="/brand/frogoday-lockup.jpg"
-          alt="Frogoday"
-          width={220}
-          height={72}
-          className="h-12 w-auto max-w-full object-contain object-left"
-        />
-        <p className="mt-2 px-1 text-xs text-ink-muted">Pip · one Frog first</p>
+      <div className="mb-10 px-2">
+        <FrogodayMark size="md" href="/today" />
       </div>
 
       <nav aria-label="Main" className="flex flex-1 flex-col gap-1.5">

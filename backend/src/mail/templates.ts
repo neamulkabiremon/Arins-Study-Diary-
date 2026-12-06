@@ -74,7 +74,24 @@ function pipHeroHtml(opts?: {
   return `<img src="${src}" width="${size}" height="${size}" alt="${alt}" style="display:block;margin:8px auto 10px;border:0;outline:none;max-width:${size}px;height:auto;" />`;
 }
 
-function wrap(body: string, footerNote?: string) {
+/** Duo-style brand mark: icon + Frogoday word (no cream lockup box). */
+function brandHeaderHtml(diaryUrl?: string | null) {
+  const base = diaryBaseUrl(diaryUrl);
+  const icon = `${base}/brand/frogoday-icon.jpg`;
+  return `
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 4px;">
+      <tr>
+        <td align="center" style="padding:22px 20px 4px;">
+          <a href="${escapeHtml(base)}" style="text-decoration:none;color:${BRAND.lavenderDeep};">
+            <img src="${escapeHtml(icon)}" width="64" height="64" alt="Frogo" style="display:block;margin:0 auto 10px;border:0;outline:none;border-radius:16px;max-width:64px;height:auto;" />
+            <span style="display:block;font-family:Georgia,'Times New Roman',serif;font-size:28px;font-weight:700;letter-spacing:-0.02em;color:${BRAND.lavenderDeep};line-height:1;">Frogoday</span>
+          </a>
+        </td>
+      </tr>
+    </table>`;
+}
+
+function wrap(body: string, footerNote?: string, diaryUrl?: string | null) {
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -91,14 +108,19 @@ function wrap(body: string, footerNote?: string) {
             <td style="height:6px;background:linear-gradient(90deg,#c4a0e8,#f0b7d0,#ffe0b5);"></td>
           </tr>
           <tr>
-            <td style="padding:32px 28px 12px;font-family:Georgia,'Times New Roman',serif;color:${BRAND.ink};">
+            <td style="padding:8px 28px 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">
+              ${brandHeaderHtml(diaryUrl)}
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:12px 28px 12px;font-family:Georgia,'Times New Roman',serif;color:${BRAND.ink};">
               ${body}
             </td>
           </tr>
           <tr>
             <td style="padding:8px 28px 28px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">
               <p style="margin:0;font-size:12px;line-height:1.5;color:${BRAND.soft};">
-                ${footerNote || "Frogoday · soft nudges, not nagging"}
+                ${footerNote || "Frogoday · soft nudges from Frogo"}
               </p>
             </td>
           </tr>
@@ -1284,11 +1306,11 @@ ${engHook}
 ${opts.frogTitle ? `\nFrog: ${opts.frogTitle}\n` : ""}${
     progress ? `${progress}\n` : ""
   }
-${partner} is rooting for you — and so is Pip.
+${partner} is rooting for you — and so is Frogo.
 
 ${buttonLabel}: ${ctaUrl}
 
-— Pip · Frogoday`;
+— Frogo · Frogoday`;
 
   const html = wrap(
     `
@@ -1310,12 +1332,13 @@ ${buttonLabel}: ${ctaUrl}
         ? `<p style="margin:0 0 8px;font-size:13px;color:${BRAND.muted};text-align:center;">${escapeHtml(progress)}</p>`
         : ""
     }
-    <p style="margin:8px 0 0;font-size:14px;line-height:1.5;color:${BRAND.lavenderDeep};text-align:center;">${escapeHtml(partner)} is rooting for you — and so is Pip.</p>
+    <p style="margin:8px 0 0;font-size:14px;line-height:1.5;color:${BRAND.lavenderDeep};text-align:center;">${escapeHtml(partner)} is rooting for you — and so is Frogo.</p>
     ${ctaButtonHtml(ctaUrl, buttonLabel)}
   `,
     morning
-      ? "Frogoday · soft wake with Pip"
-      : "Frogoday · soft goodnight with Pip",
+      ? "Frogoday · soft wake with Frogo"
+      : "Frogoday · soft goodnight with Frogo",
+    opts.diaryUrl,
   );
 
   return { subject, text, html };

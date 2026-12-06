@@ -62,11 +62,11 @@ async function main() {
     },
   });
 
-  const fromRaw = (process.env.SMTP_FROM || "pip@frogoday.com").trim();
+  const fromRaw = (process.env.SMTP_FROM || "frogo@frogoday.com").trim();
   const from =
     fromRaw.includes("<") && fromRaw.includes("@")
       ? fromRaw
-      : `"Pip" <${fromRaw.includes("@") ? fromRaw : "pip@frogoday.com"}>`;
+      : `"Frogo" <${fromRaw.includes("@") ? fromRaw : "frogo@frogoday.com"}>`;
 
   console.log("From:", from);
   console.log("App URL:", process.env.DIARY_APP_URL);

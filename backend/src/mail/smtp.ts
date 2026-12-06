@@ -38,8 +38,8 @@ export async function sendMail(opts: {
       rawFrom.includes("@") && rawFrom.includes("<")
         ? rawFrom
         : rawFrom.includes("@")
-          ? `"Pip" <${rawFrom}>`
-          : `"Pip" <pip@frogoday.com>`;
+          ? `"Frogo" <${rawFrom}>`
+          : `"Frogo" <frogo@frogoday.com>`;
     await transporter().sendMail({
       from,
       to: opts.to,

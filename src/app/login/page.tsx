@@ -2,6 +2,7 @@
 
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { FrogodayHero } from "@/components/brand/FrogodayMark";
 import { Button } from "@/components/ui/Button";
 import { apiLogin, hasApiBaseUrl } from "@/lib/api";
 import { isDemoMode } from "@/lib/mode";
@@ -62,21 +63,8 @@ function LoginForm() {
         aria-hidden
       />
 
-      <div className="animate-rise relative z-10 text-center">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src="/brand/frogoday-lockup.jpg"
-          alt="Frogoday"
-          width={420}
-          height={180}
-          className="mx-auto h-auto w-[min(100%,22rem)] object-contain drop-shadow-sm"
-        />
-        <p className="mt-4 text-sm font-semibold uppercase tracking-[0.16em] text-lavender">
-          Pip is with you
-        </p>
-        <p className="mx-auto mt-3 max-w-sm text-base leading-relaxed text-ink-muted">
-          Plan tonight. One Frog first. Finish soft — no guilt.
-        </p>
+      <div className="animate-rise relative z-10">
+        <FrogodayHero />
       </div>
 
       <div className="animate-rise-delay relative z-10 mt-8 rounded-[1.65rem] border border-lavender-soft/70 bg-card/95 p-6 shadow-soft backdrop-blur-md sm:p-8">

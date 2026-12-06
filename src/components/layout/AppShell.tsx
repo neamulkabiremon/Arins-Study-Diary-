@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { usePathname } from "next/navigation";
+import { FrogodayMark } from "@/components/brand/FrogodayMark";
 import { LeafCorner } from "@/components/illustrations/Lavender";
 import { AccountMenu } from "./AccountMenu";
 import { MobileNav } from "./MobileNav";
@@ -75,18 +76,8 @@ export function AppShell({
         ) : null}
         <header className="sticky top-0 z-40 border-b border-lavender-soft/40 bg-ivory/85 px-4 py-2.5 backdrop-blur-md sm:px-7">
           <div className="mx-auto flex max-w-6xl items-center justify-between gap-2">
-            <div className="flex min-w-0 items-center gap-2 lg:invisible">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src="/brand/frogoday-icon.jpg"
-                alt=""
-                width={32}
-                height={32}
-                className="h-8 w-8 shrink-0 rounded-xl object-cover ring-1 ring-lavender-mid/30"
-              />
-              <p className="font-display text-base text-lavender-deep lg:text-lg">
-                Frogoday
-              </p>
+            <div className="min-w-0 lg:invisible">
+              <FrogodayMark size="sm" tagline={null} href="/today" />
             </div>
             <AccountMenu />
           </div>
