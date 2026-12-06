@@ -54,16 +54,20 @@ export function PipMascot({
 export function PipMascotGif({
   className = "h-28 w-28 object-contain",
   size = "md",
+  mood = "happy",
 }: {
   className?: string;
   size?: "sm" | "md" | "lg";
+  /** happy = hop; sad = teary emotional Pip */
+  mood?: "happy" | "sad";
 }) {
   const dim =
     size === "sm" ? "h-11 w-11" : size === "lg" ? "h-32 w-32" : "h-28 w-28";
+  const src = mood === "sad" ? "/mascot/pip-cry.gif" : "/mascot/pip-hop.gif";
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
-      src="/mascot/pip-hop.gif"
+      src={src}
       alt=""
       width={size === "sm" ? 44 : size === "lg" ? 128 : 112}
       height={size === "sm" ? 44 : size === "lg" ? 128 : 112}

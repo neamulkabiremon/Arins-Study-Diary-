@@ -21,7 +21,11 @@ import {
   hasSeenDayComplete,
   markDayCompleteSeen,
 } from "@/lib/day-complete";
-import { dhakaGreeting, formatDhakaLong } from "@/lib/dates";
+import {
+  dhakaGreeting,
+  formatDhakaLong,
+  isLowCompletionWarnWindow,
+} from "@/lib/dates";
 import { useDiary } from "@/lib/diary-store";
 import {
   LOW_COMPLETION_MIN_TASKS,
@@ -77,6 +81,7 @@ export function TodayView() {
   );
   const [greeting, setGreeting] = useState("Hello");
   const [celebrate, setCelebrate] = useState(false);
+  const [warnWindow, setWarnWindow] = useState(false);
   const allDone =
     Boolean(todayPlan?.tasks.length) &&
     todayPlan!.tasks.every((t) => t.completed);
@@ -87,9 +92,12 @@ export function TodayView() {
     Boolean(todayPlan?.confirmed) &&
     !allDone &&
     wouldApplyLowCompletionPenalty(todayPlan?.tasks ?? []);
+  /** Only 6pm–11pm BD — penalty locks at 11pm, don't nag all day. */
+  const showLowCompletionWarn = lowCompletionRisk && warnWindow;
 
   useEffect(() => {
     setGreeting(dhakaGreeting());
+    setWarnWindow(isLowCompletionWarnWindow());
   }, [tick]);
 
   useEffect(() => {
@@ -174,15 +182,25 @@ export function TodayView() {
         </div>
       ) : null}
 
-      {lowCompletionRisk ? (
-        <p
+      {showLowCompletionWarn ? (
+        <div
           role="status"
-          className="rounded-2xl border border-amber-200/80 bg-amber-50 px-4 py-2.5 text-center text-xs font-semibold text-amber-900"
+          className="flex items-center gap-3 rounded-2xl border border-amber-200/80 bg-amber-50 px-3 py-2.5 sm:px-4"
         >
-          Need {LOW_COMPLETION_MIN_TASKS - doneCount} more ✓ by tonight — under{" "}
-          {LOW_COMPLETION_MIN_TASKS} completed tasks = −{LOW_COMPLETION_PENALTY}{" "}
-          pts at 11pm.
-        </p>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/mascot/pip-cry.gif"
+            alt=""
+            width={48}
+            height={48}
+            className="h-12 w-12 shrink-0 object-contain"
+          />
+          <p className="min-w-0 text-left text-xs font-semibold leading-snug text-amber-900">
+            Need {LOW_COMPLETION_MIN_TASKS - doneCount} more ✓ by tonight —
+            under {LOW_COMPLETION_MIN_TASKS} completed = −
+            {LOW_COMPLETION_PENALTY} pts at 11pm.
+          </p>
+        </div>
       ) : null}
 
       {hydrated && !mood ? (
@@ -202,7 +220,7 @@ export function TodayView() {
         <div className="rounded-[1.5rem] bg-gradient-to-br from-lavender-soft/50 via-card to-[#fff8f1] px-5 py-9 text-center shadow-card">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src="/mascot/pip-hop.gif"
+            src={warnWindow ? "/mascot/pip-cry.gif" : "/mascot/pip-hop.gif"}
             alt=""
             width={96}
             height={96}

@@ -127,12 +127,14 @@ export async function tickTaskReminders(now = new Date()): Promise<{
   checked: number;
   sent: number;
   middaySent: number;
+  softWarnSent: number;
   nightlySent: number;
   planNudgeSent: number;
   weekDigestSent: number;
 }> {
   const reminders = await sendTimedReminders(now);
   const midday = await sendMiddayCheckIns(now);
+  const softWarn = await sendLowCompletionSoftNudges(now);
   const nightly = await sendNightlyDigests(now);
   const planNudge = await sendPlanConfirmNudges(now);
   const weekDigest = await sendSundayUsDigests(now);
@@ -140,6 +142,7 @@ export async function tickTaskReminders(now = new Date()): Promise<{
     checked: reminders.checked,
     sent: reminders.sent,
     middaySent: midday.sent,
+    softWarnSent: softWarn.sent,
     nightlySent: nightly.sent,
     planNudgeSent: planNudge.sent,
     weekDigestSent: weekDigest.sent,
@@ -486,6 +489,110 @@ async function sendMiddayCheckIns(now: Date): Promise<{ sent: number }> {
       personalized,
       variant: "midday",
       diaryUrl: process.env.DIARY_APP_URL,
+    });
+
+    const result = await sendMail({ to: profile.email, ...mail });
+    await finalizeMailKey(log, key, {
+      subject: mail.subject,
+      ok: result.ok,
+      skipped: result.skipped ?? false,
+      error: result.error ?? null,
+    });
+    if (result.ok) sent += 1;
+  }
+
+  return { sent };
+}
+
+/**
+ * 21:00–21:02 Asia/Dhaka — soft emotional nudge if still under 3 ✓
+ * (plan had ≥3). Pip cry GIF; 11pm still applies the −50 wrap.
+ */
+async function sendLowCompletionSoftNudges(
+  now: Date,
+): Promise<{ sent: number }> {
+  const hour = Number(formatInTimeZone(now, DHAKA_TZ, "H"));
+  const minute = Number(formatInTimeZone(now, DHAKA_TZ, "m"));
+  if (hour !== 21 || minute > 2) return { sent: 0 };
+
+  const planDate = dhakaDateString(now);
+  const col = await plans();
+  const dayPlans = await col.find({ planDate, confirmed: true }).toArray();
+  if (!dayPlans.length) return { sent: 0 };
+
+  const db = await getDb();
+  const log = db.collection("mail_log");
+  let sent = 0;
+
+  for (const plan of dayPlans) {
+    const profile = await ownerProfile(plan.ownerId);
+    if (!profile || !profile.diaryEnabled) continue;
+
+    const dayTasks = asDayTasks(plan.tasks ?? []);
+    const done = dayTasks.filter((t) => t.completed).length;
+    if (
+      dayTasks.length < LOW_COMPLETION_MIN_TASKS ||
+      done >= LOW_COMPLETION_MIN_TASKS
+    ) {
+      continue;
+    }
+
+    const key = `soft-warn:${planDate}:${plan.ownerId}`;
+    const reserved = await reserveMailKey(log, {
+      key,
+      type: "low_completion_soft_warn",
+      planDate,
+      ownerId: plan.ownerId,
+      role: profile.role,
+      to: profile.email,
+    });
+    if (!reserved) continue;
+
+    const frog = dayTasks.find((t) => t.isFrog);
+    const missed = dayTasks.filter((t) => !t.completed).map((t) => t.title);
+    const streak = await computeStreak(plan.ownerId, planDate);
+
+    const personalized = await personalizeMail({
+      kind: "nightly",
+      firstName: profile.firstName,
+      role: profile.role,
+      planDate,
+      done,
+      total: dayTasks.length,
+      frogTitle: frog?.title ?? null,
+      streak,
+      missedTitles: missed,
+      dayTasks,
+      mood: profile.mood,
+      partnerName: profile.partnerName,
+      hourBd: hour,
+    });
+
+    const mail = nightlyDigestEmail({
+      planDate,
+      firstName: profile.firstName,
+      tasks: dayTasks,
+      streak,
+      personalized: {
+        ...personalized,
+        subject:
+          personalized.subject ||
+          `${profile.firstName}, Pip’s a little teary — ${LOW_COMPLETION_MIN_TASKS}+ ✓ before 11?`,
+        hook:
+          personalized.hook ||
+          `Only ${done}/${dayTasks.length} done. A couple more ✓ before 11pm keeps the −${LOW_COMPLETION_PENALTY} away — Pip’s rooting for you.`,
+        cta:
+          personalized.cta ||
+          "Open Today, pick the smallest unfinished task, and give Pip a reason to smile.",
+        buttonLabel: personalized.buttonLabel || "আজকের লিস্ট",
+      },
+      diaryUrl: process.env.DIARY_APP_URL,
+      variant: "soft_warn",
+      lowCompletionPenalty: {
+        penalty: LOW_COMPLETION_PENALTY,
+        minTasks: LOW_COMPLETION_MIN_TASKS,
+        completed: done,
+      },
     });
 
     const result = await sendMail({ to: profile.email, ...mail });

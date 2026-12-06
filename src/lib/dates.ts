@@ -27,12 +27,26 @@ export function formatDhakaLong(dateStr: string): string {
   return formatInTimeZone(noon, DHAKA_TZ, "EEEE, d MMMM");
 }
 
+/** Hour 0–23 in Asia/Dhaka. */
+export function dhakaHour(date: Date = new Date()): number {
+  return Number(formatInTimeZone(date, DHAKA_TZ, "H"));
+}
+
 /** Greeting based on Dhaka local hour. */
 export function dhakaGreeting(date: Date = new Date()): string {
-  const hour = Number(formatInTimeZone(date, DHAKA_TZ, "H"));
+  const hour = dhakaHour(date);
   if (hour < 12) return "Good morning";
   if (hour < 17) return "Good afternoon";
   return "Good evening";
+}
+
+/**
+ * Evening window when the −50 low-completion warning should show.
+ * Penalty locks at 11pm BD — warn from 6pm until then, not all day.
+ */
+export function isLowCompletionWarnWindow(date: Date = new Date()): boolean {
+  const hour = dhakaHour(date);
+  return hour >= 18 && hour < 23;
 }
 
 /** Monday (weekStartsOn: 1) of the week containing dateStr, as YYYY-MM-DD Dhaka. */

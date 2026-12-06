@@ -24,11 +24,17 @@ function diaryBaseUrl(override?: string | null) {
   ).replace(/\/+$/, "");
 }
 
-/** Hosted hop GIF (Vercel public/) — works in most mail clients. */
-function pipHeroHtml(opts?: { size?: number; diaryUrl?: string | null }) {
+/** Hosted Pip GIF (Vercel public/) — hop or cry for emotional mails. */
+function pipHeroHtml(opts?: {
+  size?: number;
+  diaryUrl?: string | null;
+  mood?: "happy" | "sad";
+}) {
   const size = opts?.size ?? 96;
-  const src = `${diaryBaseUrl(opts?.diaryUrl)}/mascot/pip-mail.gif`;
-  return `<img src="${src}" width="${size}" height="${size}" alt="Pip" style="display:block;margin:8px auto 10px;border:0;outline:none;max-width:${size}px;height:auto;" />`;
+  const file = opts?.mood === "sad" ? "pip-cry-mail.gif" : "pip-mail.gif";
+  const src = `${diaryBaseUrl(opts?.diaryUrl)}/mascot/${file}`;
+  const alt = opts?.mood === "sad" ? "Pip is a little teary" : "Pip";
+  return `<img src="${src}" width="${size}" height="${size}" alt="${alt}" style="display:block;margin:8px auto 10px;border:0;outline:none;max-width:${size}px;height:auto;" />`;
 }
 
 function wrap(body: string, footerNote?: string) {
@@ -354,7 +360,7 @@ export function nightlyDigestEmail(opts: {
   streak?: number;
   personalized?: PersonalizedCopy | null;
   diaryUrl?: string | null;
-  variant?: "nightly" | "midday";
+  variant?: "nightly" | "midday" | "soft_warn";
   dayScore?: number | null;
   lowCompletionPenalty?: {
     penalty: number;
@@ -368,24 +374,36 @@ export function nightlyDigestEmail(opts: {
   const total = opts.tasks.length;
   const frog = opts.tasks.find((t) => t.isFrog);
   const penalty = opts.lowCompletionPenalty;
+  const softWarn = opts.variant === "soft_warn";
+  const sadMood = Boolean(penalty) || softWarn;
   const subject =
     copy?.subject ||
-    (penalty
-      ? `${who}, soft wrap — −${penalty.penalty} for under ${penalty.minTasks} ✓`
-      : done === total && total > 0
-        ? `${who}, full clear tonight ✨`
-        : `Tonight's wrap · ${done}/${total} done`);
+    (softWarn
+      ? `${who}, Pip’s a little teary — ${penalty?.minTasks ?? 3}+ ✓ before 11?`
+      : penalty
+        ? `${who}, soft wrap — −${penalty.penalty} for under ${penalty.minTasks} ✓`
+        : done === total && total > 0
+          ? `${who}, full clear tonight ✨`
+          : `Tonight's wrap · ${done}/${total} done`);
   const greeting = copy?.greeting || `Hey ${who},`;
   const hook =
     copy?.hook ||
-    "Eleven o'clock soft check-in. Here's how today's list looks before you sleep.";
+    (softWarn
+      ? "Pip checked the list and got a little emotional. A few more ✓ before 11pm keeps the −50 away."
+      : "Eleven o'clock soft check-in. Here's how today's list looks before you sleep.");
   const cta =
     copy?.cta ||
-    "If something slipped, tomorrow can carry it. I'm still rooting for you.";
+    (softWarn
+      ? "One tiny task still counts. Open Today and finish what you can — Pip believes in you."
+      : "If something slipped, tomorrow can carry it. I'm still rooting for you.");
   const bangla = copy?.banglaLine;
   const buttonLabel =
     copy?.buttonLabel ||
-    (opts.variant === "midday" ? "আজকের পেজ" : "কালকের প্ল্যান");
+    (opts.variant === "midday"
+      ? "আজকের পেজ"
+      : softWarn
+        ? "আজকের লিস্ট"
+        : "কালকের প্ল্যান");
   const question = copy?.question;
   const diaryUrl = (
     opts.diaryUrl ||
@@ -394,12 +412,19 @@ export function nightlyDigestEmail(opts: {
   ).replace(/\/+$/, "");
   const todayUrl = `${diaryUrl}/today`;
   const tomorrowUrl = `${diaryUrl}/tomorrow`;
-  const primaryUrl = opts.variant === "midday" ? todayUrl : tomorrowUrl;
+  const primaryUrl =
+    opts.variant === "midday" || softWarn ? todayUrl : tomorrowUrl;
   const eyebrow =
-    opts.variant === "midday" ? "Midday check-in · 4:00 PM" : "Evening wrap · 11:00 PM";
-  const penaltyLine = penalty
-    ? `Point note: only ${penalty.completed} task(s) done — −${penalty.penalty} pts tonight (need ${penalty.minTasks}+). Tomorrow is a fresh start 💜`
-    : null;
+    opts.variant === "midday"
+      ? "Midday check-in · 4:00 PM"
+      : softWarn
+        ? "Soft warning · 9:00 PM"
+        : "Evening wrap · 11:00 PM";
+  const penaltyLine = softWarn
+    ? `Still under ${penalty?.minTasks ?? 3} ✓ (${done} done) — finish a couple before 11pm to skip the −${penalty?.penalty ?? 50} pts.`
+    : penalty
+      ? `Point note: only ${penalty.completed} task(s) done — −${penalty.penalty} pts tonight (need ${penalty.minTasks}+). Tomorrow is a fresh start 💜`
+      : null;
   const scoreLine =
     opts.dayScore != null
       ? `Day score locked: ${Math.round(opts.dayScore)} pts`
@@ -458,10 +483,21 @@ ${buttonLabel}: ${primaryUrl}
     `
     ${ctaButtonHtml(primaryUrl, buttonLabel)}
     <p style="margin:16px 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:11px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:${BRAND.lavender};text-align:center;">${escapeHtml(eyebrow)}</p>
-    ${pipHeroHtml({ diaryUrl: opts.diaryUrl, size: 104 })}
+    ${pipHeroHtml({
+      diaryUrl: opts.diaryUrl,
+      size: 104,
+      mood: sadMood ? "sad" : "happy",
+    })}
     <p style="margin:0 0 8px;font-size:15px;color:${BRAND.muted};text-align:center;">${escapeHtml(greeting)}</p>
     <h1 style="margin:0 0 10px;font-size:26px;line-height:1.25;color:${BRAND.ink};text-align:center;">
-      ${escapeHtml(bangla || (done === total && total > 0 ? "আজ পুরো লিস্ট শেষ!" : "আজকের লিস্ট কেমন গেল?"))}
+      ${escapeHtml(
+        bangla ||
+          (softWarn
+            ? "Pip একটু কাঁদছে…"
+            : done === total && total > 0
+              ? "আজ পুরো লিস্ট শেষ!"
+              : "আজকের লিস্ট কেমন গেল?"),
+      )}
     </h1>
     <p style="margin:0 0 8px;font-size:15px;line-height:1.5;color:${BRAND.muted};text-align:center;">${escapeHtml(hook)}</p>
     ${streakStripHtml(opts.streak)}
@@ -1030,37 +1066,40 @@ export function planConfirmNudgeEmail(opts: {
 }) {
   const url = `${diaryBaseUrl(opts.diaryUrl)}/tomorrow`;
   const subject = opts.forPartner
-    ? `${opts.firstName} might love a soft plan nudge · Study Diary`
-    : `${opts.firstName}, lock tomorrow’s plan? · Study Diary`;
+    ? `Pip’s teary — ${opts.firstName} hasn’t locked tomorrow yet`
+    : `${opts.firstName}, Pip got emotional… lock tomorrow?`;
   const text = opts.forPartner
     ? `Hey ${opts.partnerName},
 
-${opts.firstName} hasn’t locked tomorrow’s plan yet. One gentle cheer in Notes goes a long way — no nagging, just love.
+Pip’s a little teary — ${opts.firstName} hasn’t locked tomorrow’s plan yet. One gentle cheer in Notes goes a long way — no nagging, just love.
 
 Open Together → Notes: ${diaryBaseUrl(opts.diaryUrl)}/together?tab=notes
 
 — Study Diary`
     : `Hey ${opts.firstName},
 
-Tomorrow isn’t locked yet. Two minutes with Frog / Plan Tomorrow and you’re set.
+Pip checked tomorrow and got a little emotional — the plan isn’t locked yet. Two quiet minutes on Plan Tomorrow and you’re set. Pip will smile again.
 
 ${url}
 
-— Study Diary`;
+— Study Diary · with love from Pip`;
 
   const html = wrap(
     opts.forPartner
       ? `
-    <p style="margin:0 0 6px;font-size:11px;font-weight:700;letter-spacing:0.16em;text-transform:uppercase;color:${BRAND.lavender};">Soft nudge</p>
-    <h1 style="margin:0 0 12px;font-size:26px;line-height:1.25;color:${BRAND.lavenderDeep};">${escapeHtml(opts.firstName)} hasn’t locked tomorrow</h1>
-    <p style="margin:0 0 20px;font-size:15px;line-height:1.55;color:${BRAND.muted};">One kind note beats a dozen reminders. Optional — only if you both opted in.</p>
-    <a href="${escapeHtml(`${diaryBaseUrl(opts.diaryUrl)}/together?tab=notes`)}" style="display:inline-block;padding:14px 22px;border-radius:999px;background:${BRAND.lavenderDeep};color:#fff;font-weight:700;text-decoration:none;">Cheer them in Notes</a>
+    ${pipHeroHtml({ diaryUrl: opts.diaryUrl, size: 96, mood: "sad" })}
+    <p style="margin:0 0 6px;font-size:11px;font-weight:700;letter-spacing:0.16em;text-transform:uppercase;color:${BRAND.lavender};text-align:center;">Soft nudge</p>
+    <h1 style="margin:0 0 12px;font-size:26px;line-height:1.25;color:${BRAND.lavenderDeep};text-align:center;">${escapeHtml(opts.firstName)} hasn’t locked tomorrow</h1>
+    <p style="margin:0 0 20px;font-size:15px;line-height:1.55;color:${BRAND.muted};text-align:center;">Pip’s a little teary. One kind note beats a dozen reminders — only if you both opted in.</p>
+    <p style="text-align:center;"><a href="${escapeHtml(`${diaryBaseUrl(opts.diaryUrl)}/together?tab=notes`)}" style="display:inline-block;padding:14px 22px;border-radius:999px;background:${BRAND.lavenderDeep};color:#fff;font-weight:700;text-decoration:none;">Cheer them in Notes</a></p>
   `
       : `
-    <p style="margin:0 0 6px;font-size:11px;font-weight:700;letter-spacing:0.16em;text-transform:uppercase;color:${BRAND.lavender};">Tonight</p>
-    <h1 style="margin:0 0 12px;font-size:26px;line-height:1.25;color:${BRAND.lavenderDeep};">Lock tomorrow’s plan?</h1>
-    <p style="margin:0 0 20px;font-size:15px;line-height:1.55;color:${BRAND.muted};">Hey ${escapeHtml(opts.firstName)} — a confirmed plan tonight makes tomorrow kinder.</p>
-    <a href="${escapeHtml(url)}" style="display:inline-block;padding:14px 22px;border-radius:999px;background:${BRAND.lavenderDeep};color:#fff;font-weight:700;text-decoration:none;">Plan tomorrow</a>
+    ${pipHeroHtml({ diaryUrl: opts.diaryUrl, size: 104, mood: "sad" })}
+    <p style="margin:0 0 6px;font-size:11px;font-weight:700;letter-spacing:0.16em;text-transform:uppercase;color:${BRAND.lavender};text-align:center;">Pip needs you</p>
+    <h1 style="margin:0 0 12px;font-size:26px;line-height:1.25;color:${BRAND.lavenderDeep};text-align:center;">কালকের প্ল্যান লক করো?</h1>
+    <p style="margin:0 0 8px;font-size:15px;line-height:1.55;color:${BRAND.muted};text-align:center;">Hey ${escapeHtml(opts.firstName)} — Pip checked tomorrow and got emotional. A confirmed plan tonight makes morning kinder.</p>
+    <p style="margin:0 0 20px;font-size:14px;line-height:1.5;color:${BRAND.lavenderDeep};text-align:center;">Tiny plan beats no plan. Frog first, then you’re done.</p>
+    <p style="text-align:center;"><a href="${escapeHtml(url)}" style="display:inline-block;padding:14px 22px;border-radius:999px;background:${BRAND.lavenderDeep};color:#fff;font-weight:700;text-decoration:none;">Plan tomorrow</a></p>
   `,
   );
   return { subject, text, html };
