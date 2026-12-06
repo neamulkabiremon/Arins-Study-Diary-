@@ -50,7 +50,7 @@ export function PipMascot({
   );
 }
 
-/** Hopping GIF — use on Frog AI home, Focus, Today hero. */
+/** Animated Pip — hop (celebrate), cry (nudge), work (focus / studying). */
 export function PipMascotGif({
   className = "h-28 w-28 object-contain",
   size = "md",
@@ -58,12 +58,17 @@ export function PipMascotGif({
 }: {
   className?: string;
   size?: "sm" | "md" | "lg";
-  /** happy = hop; sad = teary emotional Pip */
-  mood?: "happy" | "sad";
+  /** happy = hop; sad = teary; work = laptop / study desk */
+  mood?: "happy" | "sad" | "work";
 }) {
   const dim =
     size === "sm" ? "h-11 w-11" : size === "lg" ? "h-32 w-32" : "h-28 w-28";
-  const src = mood === "sad" ? "/mascot/pip-cry.gif" : "/mascot/pip-hop.gif";
+  const src =
+    mood === "sad"
+      ? "/mascot/pip-cry.gif"
+      : mood === "work"
+        ? "/mascot/pip-work.gif"
+        : "/mascot/pip-hop.gif";
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img

@@ -1,5 +1,6 @@
 "use client";
 
+import { PipMascotGif } from "@/components/illustrations/PipMascot";
 import { Button } from "@/components/ui/Button";
 import { parseTaskStartMinutes } from "@/lib/task-time";
 import type { StudyTask } from "@/lib/types";
@@ -75,6 +76,11 @@ export function NextUpCard({
             : "border-lavender-mid/40 bg-card",
       ].join(" ")}
     >
+      <div className="flex items-start gap-3">
+        <span className="mt-0.5 flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-white/80 shadow-card ring-1 ring-lavender-soft/70">
+          <PipMascotGif size="sm" mood="work" />
+        </span>
+        <div className="min-w-0 flex-1">
       <p
         className={[
           "text-[11px] font-bold uppercase tracking-[0.12em]",
@@ -119,6 +125,8 @@ export function NextUpCard({
           {role === "arin" ? "শেষ করেছি ✓" : "Mark done ✓"}
         </Button>
       ) : null}
+        </div>
+      </div>
     </section>
   );
 }

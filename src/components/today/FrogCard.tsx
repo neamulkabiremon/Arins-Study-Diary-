@@ -180,7 +180,10 @@ export function FrogCard({
       >
         <div className="mb-4 flex items-center gap-2.5">
           <span className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-2xl bg-white/70 shadow-card">
-            <PipMascotGif size="sm" />
+            <PipMascotGif
+              size="sm"
+              mood={task.completed ? "happy" : "work"}
+            />
           </span>
           <h2
             id="frog-heading"
@@ -289,9 +292,9 @@ export function FrogCard({
 
       {dnd && focusEndsAt && leftSec > 0 ? (
         <div className="fixed inset-0 z-[80] flex flex-col items-center justify-center bg-[#1a1424]/92 px-6 text-center text-white backdrop-blur-sm">
-          <PipMascotGif size="lg" className="!h-28 !w-28" />
+          <PipMascotGif size="lg" mood="work" className="!h-28 !w-28" />
           <p className="mt-4 text-xs font-semibold uppercase tracking-[0.16em] text-lavender-soft">
-            Focus · Pip is watching the clock
+            Focus · Pip is studying with you
           </p>
           <p className="mt-3 max-w-md font-display text-2xl leading-snug sm:text-3xl">
             {task.title}
