@@ -31,6 +31,10 @@ import {
   resolveLedger,
   type MoneyLedger,
 } from "../money-ledger.js";
+import {
+  balanceFromNote,
+  extractBalanceAfterTk,
+} from "../gmail/brac-parse.js";
 import { budgetMonthKey } from "../money-month.js";
 import type {
   MoneyCategory,
@@ -104,6 +108,96 @@ function getQuery(event: APIGatewayProxyEventV2): Record<string, string> {
   return out;
 }
 
+function resolveTxBalanceAfter(tx: {
+  balanceAfterTk?: number | null;
+  note?: string | null;
+}): number | null {
+  if (
+    typeof tx.balanceAfterTk === "number" &&
+    Number.isFinite(tx.balanceAfterTk) &&
+    tx.balanceAfterTk >= 0
+  ) {
+    return Math.round(tx.balanceAfterTk);
+  }
+  return balanceFromNote(tx.note);
+}
+
+/**
+ * Current bank cash = latest SMS/statement balance, walked forward through
+ * newer bank rows so the dashboard always reflects the latest activity.
+ */
+async function resolveCurrentBankBalance(person: MoneyPerson): Promise<{
+  currentBalanceTk: number | null;
+  balanceAsOf: string | null;
+  balanceObservedTk: number | null;
+}> {
+  const txCol = await moneyTransactions();
+  const recent = await txCol
+    .find({
+      person,
+      hiddenDuplicate: { $ne: true },
+      $or: [
+        { ledger: "bank" },
+        { ledger: null },
+        { ledger: { $exists: false } },
+      ],
+    })
+    .sort({ date: -1, createdAt: -1 })
+    .limit(250)
+    .project({
+      amountTk: 1,
+      kind: 1,
+      date: 1,
+      note: 1,
+      ledger: 1,
+      category: 1,
+      balanceAfterTk: 1,
+      createdAt: 1,
+    })
+    .toArray();
+
+  const bankRows = recent.filter((t) => resolveLedger(t) !== "credit_card");
+  if (!bankRows.length) {
+    return {
+      currentBalanceTk: null,
+      balanceAsOf: null,
+      balanceObservedTk: null,
+    };
+  }
+
+  let anchorIdx = -1;
+  let observed: number | null = null;
+  for (let i = 0; i < bankRows.length; i += 1) {
+    const bal = resolveTxBalanceAfter(bankRows[i]);
+    if (bal != null) {
+      anchorIdx = i;
+      observed = bal;
+      break;
+    }
+  }
+  if (observed == null || anchorIdx < 0) {
+    return {
+      currentBalanceTk: null,
+      balanceAsOf: String(bankRows[0].date),
+      balanceObservedTk: null,
+    };
+  }
+
+  let bal = observed;
+  // Indices 0 .. anchorIdx-1 are newer than the anchored SMS balance.
+  for (let i = anchorIdx - 1; i >= 0; i -= 1) {
+    const t = bankRows[i];
+    if (t.kind === "income") bal += Number(t.amountTk) || 0;
+    else bal -= Number(t.amountTk) || 0;
+  }
+
+  return {
+    currentBalanceTk: Math.round(bal),
+    balanceAsOf: String(bankRows[0].date),
+    balanceObservedTk: observed,
+  };
+}
+
 function mapTx(tx: {
   _id?: ObjectId;
   person: string;
@@ -117,11 +211,13 @@ function mapTx(tx: {
   receiptFileId?: string | null;
   needsReview?: boolean;
   source?: string | null;
+  balanceAfterTk?: number | null;
   createdBy: string;
   createdAt: Date;
   updatedAt: Date;
 }) {
   const ledger = resolveLedger(tx);
+  const balanceAfterTk = resolveTxBalanceAfter(tx);
   return {
     id: String(tx._id),
     person: tx.person,
@@ -135,6 +231,7 @@ function mapTx(tx: {
     receiptFileId: tx.receiptFileId ?? null,
     needsReview: Boolean(tx.needsReview),
     source: tx.source ?? null,
+    balanceAfterTk,
     createdBy: tx.createdBy,
     createdAt: tx.createdAt.toISOString(),
     updatedAt: tx.updatedAt.toISOString(),
@@ -375,6 +472,8 @@ export async function handleMoneySummary(event: APIGatewayProxyEventV2) {
   const budgetSpent = usingMonthLimit ? lifestyleSpent : categoryBudgetSpent;
   const budgetLeft = budgetTotal - budgetSpent;
 
+  const bankBalance = await resolveCurrentBankBalance(query.person);
+
   return json(
     200,
     {
@@ -385,6 +484,9 @@ export async function handleMoneySummary(event: APIGatewayProxyEventV2) {
         expenseTk: bankExpense,
         netTk: income - bankExpense,
       },
+      currentBalanceTk: bankBalance.currentBalanceTk,
+      balanceAsOf: bankBalance.balanceAsOf,
+      balanceObservedTk: bankBalance.balanceObservedTk,
       creditCard: {
         limitTk: CREDIT_CARD_LIMIT_TK,
         chargedTk: cardExpense,
@@ -443,11 +545,21 @@ export async function handleMoneyCreate(event: APIGatewayProxyEventV2) {
     note,
     ledger: body.ledger,
   });
+  const balanceAfterTk =
+    body.balanceAfterTk != null && Number.isFinite(body.balanceAfterTk)
+      ? Math.round(body.balanceAfterTk)
+      : balanceFromNote(note) ??
+        (note ? extractBalanceAfterTk(note) : null);
   const tx = {
-    ...body,
+    person: body.person,
+    kind: body.kind,
     amountTk: Math.round(body.amountTk),
+    category: body.category,
     note,
+    date: body.date,
+    receiptFileId: body.receiptFileId ?? null,
     ledger,
+    ...(balanceAfterTk != null ? { balanceAfterTk } : {}),
     monthKey: budgetMonthKey({
       date: body.date,
       kind: body.kind,
@@ -686,6 +798,7 @@ export async function handleMoneyExtract(event: APIGatewayProxyEventV2) {
     '  "ledger": "bank" | "credit_card",',
     '  "date": "YYYY-MM-DD" or null,',
     '  "note": string,',
+    '  "balanceAfterTk": number or null (account balance AFTER this txn if SMS shows Balance TK …),',
     '  "sourceType": "receipt" | "sms" | "bank" | "salary" | "transfer" | "other",',
     '  "confidence": number between 0 and 1',
     "}",
@@ -695,6 +808,7 @@ export async function handleMoneyExtract(event: APIGatewayProxyEventV2) {
     "- ledger bank = bank account / debit card (5598) / cash / wallet / paying credit card bill (category CreditCardPayment).",
     "- ledger credit_card = purchase charged to BRAC credit card (4088…2713), NOT debit card.",
     "- Paying credit card bill from bank A/C → expense, category CreditCardPayment, ledger bank.",
+    "- If the SMS/screenshot shows post-transaction Balance TK / Available balance, put that number in balanceAfterTk.",
     "- Currency is BDT/Tk unless clearly another currency (then convert roughly to Tk if possible, else use printed number).",
     pasted ? `Pasted message text:\n${pasted}` : "No pasted text provided.",
     hasImage ? "An image is attached — read it carefully." : "No image attached — use pasted text only.",
@@ -744,6 +858,7 @@ export async function handleMoneyExtract(event: APIGatewayProxyEventV2) {
       ledger?: "bank" | "credit_card";
       date?: string | null;
       note?: string;
+      balanceAfterTk?: number | null;
       sourceType?: string;
       confidence?: number;
     };
@@ -766,6 +881,15 @@ export async function handleMoneyExtract(event: APIGatewayProxyEventV2) {
       note,
       ledger: candidate.ledger,
     });
+    const fromPaste = pasted ? extractBalanceAfterTk(pasted) : null;
+    const fromAi =
+      typeof candidate.balanceAfterTk === "number" &&
+      Number.isFinite(candidate.balanceAfterTk) &&
+      candidate.balanceAfterTk >= 0
+        ? Math.round(candidate.balanceAfterTk)
+        : null;
+    const balanceAfterTk =
+      ledger === "credit_card" ? null : fromPaste ?? fromAi;
 
     return json(
       200,
@@ -782,6 +906,7 @@ export async function handleMoneyExtract(event: APIGatewayProxyEventV2) {
               ? candidate.date
               : null,
           note,
+          balanceAfterTk,
           sourceType,
           confidence:
             typeof candidate.confidence === "number"

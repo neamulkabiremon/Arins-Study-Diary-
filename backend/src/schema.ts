@@ -311,6 +311,8 @@ export const moneyTransactionCreateSchema = z
     date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     ledger: moneyLedgerSchema.optional().nullable(),
     receiptFileId: z.string().min(1).max(120).optional().nullable(),
+    /** Bank A/C balance after this txn (from SMS “Balance TK …”). */
+    balanceAfterTk: z.number().min(0).max(100_000_000).optional().nullable(),
   })
   .superRefine((v, ctx) => {
     if (

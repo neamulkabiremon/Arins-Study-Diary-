@@ -17,7 +17,7 @@ import type { MoneyKind, MoneyPerson } from "../types.js";
 export const GMAIL_BANK_LABEL = "Money/Bank";
 
 /** Bump when parser semantics change; old gmail rows may be repaired. */
-const PARSE_VERSION = 5;
+const PARSE_VERSION = 7;
 
 /** Keep under Gmail "units per minute per user" (messages.get is expensive). */
 const LIST_MAX = 60;
@@ -389,6 +389,9 @@ export async function syncGmailBankForUser(opts: {
               ledger,
               needsReview,
               externalId: extId,
+              ...(parsed.balanceAfterTk != null
+                ? { balanceAfterTk: parsed.balanceAfterTk }
+                : {}),
               gmailParseVersion: PARSE_VERSION,
               updatedAt: now,
             },
@@ -452,6 +455,9 @@ export async function syncGmailBankForUser(opts: {
         externalId: extId,
         gmailEmail: email,
         needsReview,
+        ...(parsed.balanceAfterTk != null
+          ? { balanceAfterTk: parsed.balanceAfterTk }
+          : {}),
         gmailParseVersion: PARSE_VERSION,
         createdBy: opts.userId,
         createdAt: now,

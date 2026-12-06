@@ -146,6 +146,7 @@ export function MoneyView() {
   const [pasteText, setPasteText] = useState("");
   const [receiptConfidence, setReceiptConfidence] = useState<number | null>(null);
   const [sourceType, setSourceType] = useState<string | null>(null);
+  const [balanceAfterTk, setBalanceAfterTk] = useState<number | null>(null);
   const [parsingReceipt, setParsingReceipt] = useState(false);
   const [moneyEnabled, setMoneyEnabled] = useState(true);
 
@@ -184,6 +185,7 @@ export function MoneyView() {
     setPasteText("");
     setReceiptConfidence(null);
     setSourceType(null);
+    setBalanceAfterTk(null);
   }, [view]);
 
   const load = useCallback(async () => {
@@ -245,6 +247,9 @@ export function MoneyView() {
     setDate(tx.date);
     setReceiptFile(null);
     setReceiptConfidence(null);
+    setBalanceAfterTk(
+      typeof tx.balanceAfterTk === "number" ? tx.balanceAfterTk : null,
+    );
     window.requestAnimationFrame(() => {
       document.getElementById("money-add-tx")?.scrollIntoView({
         behavior: "smooth",
@@ -277,6 +282,9 @@ export function MoneyView() {
         date,
         ledger: nextLedger,
         receiptFileId,
+        ...(nextLedger === "bank" && balanceAfterTk != null
+          ? { balanceAfterTk }
+          : {}),
       };
       const ledgerMonth = budgetMonthKey({
         date: body.date,
@@ -410,8 +418,19 @@ export function MoneyView() {
       if (file) setReceiptFile(file);
       setReceiptConfidence(d.confidence);
       setSourceType(d.sourceType || null);
+      setBalanceAfterTk(
+        nextLed === "bank" &&
+          typeof d.balanceAfterTk === "number" &&
+          d.balanceAfterTk >= 0
+          ? Math.round(d.balanceAfterTk)
+          : null,
+      );
       setOk(
-        `AI filled a ${d.kind} draft (${d.category} · ${nextLed === "credit_card" ? "credit card" : "bank"}). Review and Add.`,
+        `AI filled a ${d.kind} draft (${d.category} · ${nextLed === "credit_card" ? "credit card" : "bank"}${
+          typeof d.balanceAfterTk === "number"
+            ? ` · bal ${money(d.balanceAfterTk)}`
+            : ""
+        }). Review and Add.`,
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not extract details");
@@ -497,17 +516,51 @@ export function MoneyView() {
               </Link>
             </p>
           </div>
-          <Button
-            variant="secondary"
-            className="!py-2"
-            onClick={() => {
-              void apiExport("money", month, person).then((res) =>
-                downloadTextFile(res.filename, res.csv, "text/csv"),
-              );
-            }}
-          >
-            Export CSV
-          </Button>
+          <div className="flex flex-wrap items-end gap-3">
+            {!loading && view === "bank" && summary?.currentBalanceTk != null ? (
+              <div className="min-w-[10.5rem] rounded-2xl bg-white/70 px-4 py-3 ring-1 ring-lavender-mid/25 backdrop-blur-sm">
+                <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-leaf">
+                  Current balance
+                </p>
+                <p className="mt-0.5 font-display text-2xl tabular-nums text-ink sm:text-[1.7rem]">
+                  {money(summary.currentBalanceTk)}
+                </p>
+                {summary.balanceAsOf ? (
+                  <p className="mt-0.5 text-[11px] text-ink-muted">
+                    as of {summary.balanceAsOf}
+                    {summary.balanceObservedTk != null &&
+                    summary.balanceObservedTk !== summary.currentBalanceTk
+                      ? ` · SMS ${money(summary.balanceObservedTk)}`
+                      : ""}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+            {!loading && view === "credit_card" && cc ? (
+              <div className="min-w-[10.5rem] rounded-2xl bg-white/70 px-4 py-3 ring-1 ring-lavender-mid/25 backdrop-blur-sm">
+                <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-lavender-deep">
+                  Card available
+                </p>
+                <p className="mt-0.5 font-display text-2xl tabular-nums text-ink sm:text-[1.7rem]">
+                  {money(cc.availableTk)}
+                </p>
+                <p className="mt-0.5 text-[11px] text-ink-muted">
+                  owed {money(cc.outstandingTk)}
+                </p>
+              </div>
+            ) : null}
+            <Button
+              variant="secondary"
+              className="!py-2"
+              onClick={() => {
+                void apiExport("money", month, person).then((res) =>
+                  downloadTextFile(res.filename, res.csv, "text/csv"),
+                );
+              }}
+            >
+              Export CSV
+            </Button>
+          </div>
         </div>
       </header>
 
@@ -602,7 +655,43 @@ export function MoneyView() {
         <>
           {view === "bank" ? (
             <>
-              <section className="animate-rise-delay grid gap-3 sm:grid-cols-3">
+              {summary?.currentBalanceTk == null ? (
+                <Card className="animate-rise-delay border-dashed !bg-ivory/60">
+                  <p className="text-sm text-ink-muted">
+                    Current balance appears after the next bank SMS sync (or
+                    paste an SMS that includes{" "}
+                    <span className="font-semibold text-ink">Balance TK …</span>
+                    ). Sync from{" "}
+                    <Link
+                      href="/plugins"
+                      className="font-semibold text-lavender-deep underline"
+                    >
+                      Plugins
+                    </Link>
+                    .
+                  </p>
+                </Card>
+              ) : null}
+              <section
+                className={[
+                  "animate-rise-delay grid gap-3",
+                  summary?.currentBalanceTk != null
+                    ? "sm:grid-cols-2 lg:grid-cols-4"
+                    : "sm:grid-cols-3",
+                ].join(" ")}
+              >
+                {summary?.currentBalanceTk != null ? (
+                  <MetricCard
+                    label="Balance"
+                    value={money(summary.currentBalanceTk)}
+                    tone="leaf"
+                    hint={
+                      summary.balanceAsOf
+                        ? `Latest books · ${summary.balanceAsOf}`
+                        : "From latest bank SMS"
+                    }
+                  />
+                ) : null}
                 <MetricCard
                   label="Income"
                   value={money(summary?.totals.incomeTk ?? 0)}
@@ -1172,15 +1261,22 @@ export function MoneyView() {
                         </p>
                       </div>
                       <div className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-2">
-                        <p
-                          className={[
-                            "font-display text-base tabular-nums sm:text-lg",
-                            income ? "text-leaf" : "text-ink",
-                          ].join(" ")}
-                        >
-                          {income ? "+" : "−"}
-                          {money(tx.amountTk)}
-                        </p>
+                        <div className="text-right">
+                          <p
+                            className={[
+                              "font-display text-base tabular-nums sm:text-lg",
+                              income ? "text-leaf" : "text-ink",
+                            ].join(" ")}
+                          >
+                            {income ? "+" : "−"}
+                            {money(tx.amountTk)}
+                          </p>
+                          {typeof tx.balanceAfterTk === "number" ? (
+                            <p className="text-[11px] font-medium tabular-nums text-leaf">
+                              Bal {money(tx.balanceAfterTk)}
+                            </p>
+                          ) : null}
+                        </div>
                         <div className="flex items-center gap-1">
                           <Button
                             variant="ghost"
@@ -1238,11 +1334,13 @@ function MetricCard({
   value,
   positive,
   tone,
+  hint,
 }: {
   label: string;
   value: string;
   positive?: boolean;
   tone?: "leaf" | "action";
+  hint?: string;
 }) {
   const tint =
     tone === "leaf"
@@ -1272,6 +1370,9 @@ function MetricCard({
       >
         {value}
       </p>
+      {hint ? (
+        <p className="mt-1 text-[11px] text-ink-muted">{hint}</p>
+      ) : null}
     </article>
   );
 }

@@ -279,6 +279,8 @@ export interface MoneyTransactionDoc {
   gmailParseVersion?: number | null;
   /** Cash / unclear payee — rename on Money when ready */
   needsReview?: boolean;
+  /** Bank A/C balance after this txn (from SMS / statement). */
+  balanceAfterTk?: number | null;
   createdBy: string;
   createdAt: Date;
   updatedAt: Date;

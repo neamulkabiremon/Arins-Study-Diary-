@@ -11,7 +11,55 @@ export type ParsedBankTx = {
   needsReview: boolean;
   /** bank = A/C or debit; credit_card = BRAC credit card charge */
   ledger: "bank" | "credit_card";
+  /** Account balance after this txn (from SMS “Balance TK …”). */
+  balanceAfterTk?: number | null;
 };
+
+/**
+ * Pull post-transaction bank balance from BRAC-style alerts.
+ * Handles Western (1,567,057.09) and Indian (15,67,057.09) grouping.
+ */
+export function extractBalanceAfterTk(text: string): number | null {
+  const t = normalizeMoneyText(text);
+  // Amount token: digits with optional Indian/Western commas + decimals.
+  const amt = "([0-9]{1,3}(?:,[0-9]{2,3})+(?:\\.[0-9]+)?|[0-9]+(?:\\.[0-9]+)?)";
+  const patterns = [
+    // Debit card SMS: "Balance TK 15,67,057.09"
+    new RegExp(`\\bBalance\\s*(?:TK|Tk|BDT|৳)\\s*${amt}`, "i"),
+    // Astha transfer: "Your BBL A/C balance is now Tk. 1,566,597.09"
+    new RegExp(
+      `(?:BBL\\s*A\\/C\\s+)?balance\\s+is\\s+now\\s*(?:TK|Tk|BDT|৳)\\.?\\s*${amt}`,
+      "i",
+    ),
+    new RegExp(
+      `(?:available|avail\\.?|avl\\.?|avbl\\.?)\\s*balance\\s*(?:is|:|-)?\\s*(?:TK|Tk|BDT|৳)?\\.?\\s*${amt}`,
+      "i",
+    ),
+    new RegExp(
+      `balance\\s*(?:after|is|:|-)?\\s*(?:TK|Tk|BDT|৳)\\.?\\s*${amt}`,
+      "i",
+    ),
+    new RegExp(
+      `(?:TK|Tk|BDT|৳)\\.?\\s*${amt}\\s*(?:available|remaining)?\\s*balance`,
+      "i",
+    ),
+  ];
+  for (const re of patterns) {
+    const m = t.match(re);
+    if (!m?.[1]) continue;
+    const parsed = parseAmountToken(`TK${m[1]}`);
+    if (parsed && parsed.currency === "TK") {
+      return Math.round(parsed.amount);
+    }
+  }
+  return null;
+}
+
+/** Recover balance from stored notes (legacy / pasted SMS). */
+export function balanceFromNote(note?: string | null): number | null {
+  if (!note) return null;
+  return extractBalanceAfterTk(note);
+}
 
 function usdToTk(): number {
   const n = Number(process.env.GMAIL_USD_TO_TK || "122");
@@ -393,6 +441,21 @@ function creditCardTxFromCharge(
  * Parse all money movements in one Gmail message.
  * Credit-card thread replies can yield multiple rows.
  */
+/** Stamp SMS account balance onto the last bank row in a parse batch. */
+function stampBankBalance(
+  txs: ParsedBankTx[],
+  balanceAfterTk: number | null,
+): ParsedBankTx[] {
+  if (balanceAfterTk == null || !txs.length) return txs;
+  for (let i = txs.length - 1; i >= 0; i -= 1) {
+    if (txs[i].ledger === "bank") {
+      txs[i] = { ...txs[i], balanceAfterTk };
+      break;
+    }
+  }
+  return txs;
+}
+
 export function parseBracTransactions(opts: {
   subject: string;
   body: string;
@@ -402,6 +465,7 @@ export function parseBracTransactions(opts: {
   if (!text || shouldSkip(text)) return [];
   const date = extractDate(text, opts.internalDateIso);
   const out: ParsedBankTx[] = [];
+  const balanceAfterTk = extractBalanceAfterTk(text);
 
   // Credit card bill payment from A/C → bank cash out (not card spend)
   if (/payment was made for your credit card|credit card.*debited|debited.*credit card|pay credit card bill/i.test(text)) {
@@ -421,7 +485,60 @@ export function parseBracTransactions(opts: {
           needsReview: false,
           ledger: "bank",
         });
-        return out;
+        return stampBankBalance(out, balanceAfterTk);
+      }
+    }
+  }
+
+  // Astha wallet fund transfer (bKash / Rocket / Nagad) from BBL A/C
+  if (
+    /has been transferred from your\s+(?:BBL\s*)?A\/C|fund transfer success/i.test(
+      text,
+    ) ||
+    (/transferred from your/i.test(text) &&
+      /BKASH wallet|Rocket|Nagad/i.test(text))
+  ) {
+    const rawAmt =
+      matchLabeledAmount(text, /(?:TK|Tk|BDT)\s*/i) ||
+      text.match(/(?:TK|Tk|BDT)\s*([0-9,.]+)\s+has been transferred/i)?.[1] ||
+      null;
+    if (rawAmt) {
+      const parsed = parseAmountToken(`TK${rawAmt}`);
+      if (parsed) {
+        const wallet =
+          text.match(/BKASH wallet:\s*([0-9*]+)/i)?.[1] ||
+          text.match(/Rocket(?:\s+Wallet)?(?:\s*No:?|\s*:)?\s*([0-9*]+)/i)?.[1] ||
+          text.match(/Nagad(?:\s*No:?|\s*:)?\s*([0-9*]+)/i)?.[1] ||
+          null;
+        const isBkash = /BKASH/i.test(text);
+        const isRocket = /Rocket/i.test(text);
+        const isNagad = /Nagad/i.test(text);
+        const label = isBkash
+          ? wallet
+            ? `bKash transfer (${wallet})`
+            : "bKash transfer"
+          : isRocket
+            ? wallet
+              ? `Rocket transfer (${wallet})`
+              : "Rocket transfer"
+            : isNagad
+              ? wallet
+                ? `Nagad transfer (${wallet})`
+                : "Nagad transfer"
+              : wallet
+                ? `Wallet transfer (${wallet})`
+                : "Wallet transfer";
+        out.push({
+          kind: "expense",
+          amountTk: toTk(parsed),
+          category: "Personal",
+          note: buildNote(["BRAC Astha", label], false),
+          date,
+          merchant: label,
+          needsReview: false,
+          ledger: "bank",
+        });
+        return stampBankBalance(out, balanceAfterTk);
       }
     }
   }
@@ -450,7 +567,7 @@ export function parseBracTransactions(opts: {
           needsReview: false,
           ledger: "bank",
         });
-        return out;
+        return stampBankBalance(out, balanceAfterTk);
       }
     }
   }
@@ -469,11 +586,12 @@ export function parseBracTransactions(opts: {
       const tx = creditCardTxFromCharge(charge, opts.internalDateIso, cardHint);
       if (tx) out.push(tx);
     }
+    // Card alerts don't carry A/C balance — skip stamp.
     if (out.length) return out;
   }
 
   const single = parseBracEmailLegacyRest(text, date, opts.internalDateIso);
-  return single ? [single] : [];
+  return stampBankBalance(single ? [single] : [], balanceAfterTk);
 }
 
 /** @deprecated Prefer parseBracTransactions — kept for one-tx callers. */

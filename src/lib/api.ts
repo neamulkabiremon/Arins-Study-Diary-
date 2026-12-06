@@ -238,6 +238,7 @@ export async function apiMoneyCreateTransaction(body: {
   date: string;
   ledger?: "bank" | "credit_card" | null;
   receiptFileId?: string | null;
+  balanceAfterTk?: number | null;
 }) {
   const res = await fetch(`${apiBase()}/money/transactions`, {
     method: "POST",
@@ -371,6 +372,7 @@ export async function apiMoneyExtract(opts: {
       ledger?: "bank" | "credit_card";
       date: string | null;
       note: string;
+      balanceAfterTk?: number | null;
       sourceType?: string;
       confidence: number;
     };

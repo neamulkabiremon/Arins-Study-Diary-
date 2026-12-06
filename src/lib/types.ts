@@ -262,6 +262,8 @@ export interface MoneyTransaction {
   needsReview?: boolean;
   /** gmail | null (manual/sms) */
   source?: string | null;
+  /** Bank A/C balance after this txn when known from SMS. */
+  balanceAfterTk?: number | null;
   createdBy: string;
   createdAt: string;
   updatedAt: string;
@@ -291,6 +293,12 @@ export interface MoneySummary {
     expenseTk: number;
     netTk: number;
   };
+  /** Absolute bank cash now (from latest SMS balance ± newer txs). */
+  currentBalanceTk?: number | null;
+  /** Date of the newest bank row used for the balance figure. */
+  balanceAsOf?: string | null;
+  /** Raw SMS/statement balance before walking newer txs. */
+  balanceObservedTk?: number | null;
   creditCard?: MoneyCreditCardSummary;
   byCategory: Record<string, number>;
   budgets: MoneyBudgetItem[];
