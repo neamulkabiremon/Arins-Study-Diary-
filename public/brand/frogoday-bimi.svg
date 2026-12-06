@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" version="1.2" baseProfile="tiny-ps" viewBox="0 0 100 100" width="100" height="100">
+  <title>Frogoday</title>
+  <rect width="100" height="100" fill="#E8DDF5"/>
+  <circle cx="50" cy="54" r="34" fill="#8BC34A"/>
+  <circle cx="34" cy="40" r="14" fill="#8BC34A"/>
+  <circle cx="66" cy="40" r="14" fill="#8BC34A"/>
+  <circle cx="34" cy="40" r="9" fill="#FFFFFF"/>
+  <circle cx="66" cy="40" r="9" fill="#FFFFFF"/>
+  <circle cx="34" cy="40" r="4.5" fill="#2E5A1C"/>
+  <circle cx="66" cy="40" r="4.5" fill="#2E5A1C"/>
+  <circle cx="32.5" cy="38.5" r="1.4" fill="#FFFFFF"/>
+  <circle cx="64.5" cy="38.5" r="1.4" fill="#FFFFFF"/>
+  <path d="M38 62 C44 70 56 70 62 62" fill="none" stroke="#2E5A1C" stroke-width="3" stroke-linecap="round"/>
+</svg>
