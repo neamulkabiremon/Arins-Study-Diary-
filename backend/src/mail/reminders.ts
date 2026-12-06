@@ -25,6 +25,7 @@ import {
 import { sendMail } from "./smtp.js";
 import {
   dayCompleteEmail,
+  dayPartGreetingEmail,
   nightlyDigestEmail,
   planConfirmNudgeEmail,
   taskReminderEmail,
@@ -131,10 +132,14 @@ export async function tickTaskReminders(now = new Date()): Promise<{
   nightlySent: number;
   planNudgeSent: number;
   weekDigestSent: number;
+  morningSent: number;
+  goodNightSent: number;
 }> {
   const reminders = await sendTimedReminders(now);
+  const morning = await sendDayPartGreetings(now, "morning");
   const midday = await sendMiddayCheckIns(now);
   const softWarn = await sendLowCompletionSoftNudges(now);
+  const goodNight = await sendDayPartGreetings(now, "night");
   const nightly = await sendNightlyDigests(now);
   const planNudge = await sendPlanConfirmNudges(now);
   const weekDigest = await sendSundayUsDigests(now);
@@ -146,6 +151,8 @@ export async function tickTaskReminders(now = new Date()): Promise<{
     nightlySent: nightly.sent,
     planNudgeSent: planNudge.sent,
     weekDigestSent: weekDigest.sent,
+    morningSent: morning.sent,
+    goodNightSent: goodNight.sent,
   };
 }
 
@@ -241,6 +248,94 @@ async function sendPlanConfirmNudges(now: Date): Promise<{ sent: number }> {
       ...mail,
     });
     await finalizeMailKey(log, partnerKey, {
+      subject: mail.subject,
+      ok: result.ok,
+      skipped: result.skipped ?? false,
+      error: result.error ?? null,
+    });
+    if (result.ok) sent += 1;
+  }
+
+  return { sent };
+}
+
+/**
+ * Duo soft wake / soft goodnight — Bangla role copy.
+ * Morning 7:00–7:02 · Night 22:00–22:02 Asia/Dhaka.
+ * Sends even without a confirmed plan (plan context when available).
+ */
+async function sendDayPartGreetings(
+  now: Date,
+  part: "morning" | "night",
+): Promise<{ sent: number }> {
+  const hour = Number(formatInTimeZone(now, DHAKA_TZ, "H"));
+  const minute = Number(formatInTimeZone(now, DHAKA_TZ, "m"));
+  const targetHour = part === "morning" ? 7 : 22;
+  if (hour !== targetHour || minute > 2) return { sent: 0 };
+
+  const planDate = dhakaDateString(now);
+  const tomorrowDate = dhakaTomorrowString(now);
+  const userCol = await users();
+  const planCol = await plans();
+  const db = await getDb();
+  const log = db.collection("mail_log");
+  const duo = await userCol.find({ role: { $in: ["arin", "emon"] } }).toArray();
+  let sent = 0;
+
+  for (const doc of duo) {
+    const flags = flagsFromUser(doc);
+    if (!flags.diary || !doc.email) continue;
+    const prefs = resolveNudgePrefs(doc.nudgePrefs);
+    if (!prefs.dayPartEmail) continue;
+
+    const ownerId = String(doc._id);
+    const profile = await ownerProfile(ownerId);
+    if (!profile) continue;
+
+    const key = `day-part:${part}:${planDate}:${ownerId}`;
+    const reserved = await reserveMailKey(log, {
+      key,
+      type: part === "morning" ? "good_morning" : "good_night",
+      planDate,
+      ownerId,
+      role: profile.role,
+      to: profile.email,
+    });
+    if (!reserved) continue;
+
+    const todayPlan = await planCol.findOne({
+      ownerId,
+      planDate,
+      confirmed: true,
+    });
+    const dayTasks = todayPlan ? asDayTasks(todayPlan.tasks ?? []) : [];
+    const frog = dayTasks.find((t) => t.isFrog);
+    const done = dayTasks.filter((t) => t.completed).length;
+
+    let tomorrowLocked = false;
+    if (part === "night") {
+      const tomorrowPlan = await planCol.findOne({
+        ownerId,
+        planDate: tomorrowDate,
+      });
+      tomorrowLocked = Boolean(tomorrowPlan?.confirmed);
+    }
+
+    const mail = dayPartGreetingEmail({
+      part,
+      firstName: profile.firstName,
+      role: profile.role === "emon" ? "emon" : "arin",
+      partnerName: profile.partnerName,
+      planDate,
+      frogTitle: frog?.title ?? null,
+      done: dayTasks.length ? done : undefined,
+      total: dayTasks.length || undefined,
+      tomorrowLocked,
+      diaryUrl: process.env.DIARY_APP_URL,
+    });
+
+    const result = await sendMail({ to: profile.email, ...mail });
+    await finalizeMailKey(log, key, {
       subject: mail.subject,
       ok: result.ok,
       skipped: result.skipped ?? false,

@@ -47,6 +47,7 @@ export function AccountMenu() {
   const [notifyOn, setNotifyOn] = useState(false);
   const [planConfirmEmail, setPlanConfirmEmail] = useState(true);
   const [partnerNudgeOptIn, setPartnerNudgeOptIn] = useState(false);
+  const [dayPartEmail, setDayPartEmail] = useState(true);
   const rootRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -57,6 +58,7 @@ export function AccountMenu() {
         .then(({ prefs }) => {
           setPlanConfirmEmail(prefs.planConfirmEmail);
           setPartnerNudgeOptIn(prefs.partnerNudgeOptIn);
+          setDayPartEmail(prefs.dayPartEmail !== false);
         })
         .catch(() => undefined);
     }
@@ -376,6 +378,19 @@ export function AccountMenu() {
                 type="button"
                 className="min-h-11 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-white/90 transition hover:bg-white/10"
                 onClick={() => {
+                  const next = !dayPartEmail;
+                  setDayPartEmail(next);
+                  void apiSetNudgePrefs({ dayPartEmail: next }).catch(() =>
+                    setDayPartEmail(!next),
+                  );
+                }}
+              >
+                Good morning / night · {dayPartEmail ? "on" : "off"}
+              </button>
+              <button
+                type="button"
+                className="min-h-11 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-white/90 transition hover:bg-white/10"
+                onClick={() => {
                   const next = !planConfirmEmail;
                   setPlanConfirmEmail(next);
                   void apiSetNudgePrefs({ planConfirmEmail: next }).catch(
@@ -399,7 +414,7 @@ export function AccountMenu() {
                 Partner plan nudge · {partnerNudgeOptIn ? "on" : "off"}
               </button>
               <p className="px-3 pb-2 text-[10px] leading-relaxed text-white/40">
-                Partner nudge only sends if both of you turn it on.
+                Morning ~7am · night ~10pm Dhaka. Partner nudge only if both turn it on.
               </p>
             </div>
           </div>

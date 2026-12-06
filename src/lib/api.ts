@@ -780,7 +780,11 @@ export async function apiGetNudgePrefs() {
   const data = await res.json();
   if (!res.ok) throw new Error(data.error ?? "Could not load nudge prefs");
   return data as {
-    prefs: { planConfirmEmail: boolean; partnerNudgeOptIn: boolean };
+    prefs: {
+      planConfirmEmail: boolean;
+      partnerNudgeOptIn: boolean;
+      dayPartEmail: boolean;
+    };
   };
 }
 
@@ -804,6 +808,7 @@ export async function apiHumanize(body: {
 export async function apiSetNudgePrefs(prefs: {
   planConfirmEmail?: boolean;
   partnerNudgeOptIn?: boolean;
+  dayPartEmail?: boolean;
 }) {
   const res = await fetch(`${apiBase()}/nudge-prefs`, {
     method: "PUT",
@@ -817,7 +822,11 @@ export async function apiSetNudgePrefs(prefs: {
   if (!res.ok) throw new Error(data.error ?? "Could not save nudge prefs");
   return data as {
     ok: boolean;
-    prefs: { planConfirmEmail: boolean; partnerNudgeOptIn: boolean };
+    prefs: {
+      planConfirmEmail: boolean;
+      partnerNudgeOptIn: boolean;
+      dayPartEmail: boolean;
+    };
   };
 }
 

@@ -7,10 +7,12 @@ import { nudgePrefsSchema } from "../schema.js";
 export function resolveNudgePrefs(raw?: {
   planConfirmEmail?: boolean;
   partnerNudgeOptIn?: boolean;
+  dayPartEmail?: boolean;
 } | null) {
   return {
     planConfirmEmail: raw?.planConfirmEmail !== false,
     partnerNudgeOptIn: raw?.partnerNudgeOptIn === true,
+    dayPartEmail: raw?.dayPartEmail !== false,
   };
 }
 

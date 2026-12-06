@@ -1183,6 +1183,144 @@ Open Together: ${url}
   return { subject, text, html };
 }
 
+/** Stable pick from a pool by date + role (Duo-style variety without spam). */
+function pickDayPartLine(pool: string[], seed: string): string {
+  let h = 0;
+  for (let i = 0; i < seed.length; i += 1) h = (h * 31 + seed.charCodeAt(i)) >>> 0;
+  return pool[h % pool.length] || pool[0];
+}
+
+const MORNING_BN: Record<"arin" | "emon", string[]> = {
+  arin: [
+    "ঘুম ভেঙ্গেছে পাখি — উঠে একটু পানি খাও, তারপর আজকের Frog দেখে নাও।",
+    "শুভ সকাল, মিষ্টি মেয়ে — Pip তোমার Frog-এর পাশে অপেক্ষা করছে।",
+    "পাখি ডাকছে, সোনা। আজকের লিস্ট ছোট হলেও শুরুটাই জয়।",
+    "ঘুম ভাঙলেই জয় শুরু। আজ শুধু প্রথম পাঁচ মিনিট — বাকিটা পরে।",
+    "সোনা উঠেছো? আজকের hardest task একটু দেখে নাও — Froggie first।",
+  ],
+  emon: [
+    "ছেলের ঘুম ভেঙ্গেছে — ব্যাং অপেক্ষা করছে। আজকের Frog খোলো।",
+    "শুভ সকাল ভাই — Pip চা খাচ্ছে, তুমি লিস্টে একটা টিক দাও।",
+    "উঠেছো তো? আজকের hardest task একটু দেখে নাও — Frog first।",
+    "Good morning — soft start. একটা ছোট ব্লক শুরু করলেই দিন বদলে যায়।",
+    "ভাই, ঘুম ভাঙলেই জয়। আজ শুধু প্রথম পাঁচ মিনিট।",
+  ],
+};
+
+const NIGHT_BN: Record<"arin" | "emon", string[]> = {
+  arin: [
+    "তুমি ঘুমালেই আমার শান্তি লাগে, মিষ্টি মেয়ে।",
+    "সোনা, এখন না ঘুমালে আগামীকাল Frog লিস্ট কিভাবে শেষ করবে?",
+    "রাত হয়েছে — ফোন নামিয়ে দাও। Pip তোমার ঘুম পাহারা দেবে।",
+    "মিষ্টি মেয়ে, আজ যতটুকু হয়েছে তাতেই ভালোবাসা। এখন ঘুম।",
+    "ঘুম যাও সোনা — কাল সকালে পাখি আবার ডাকবে।",
+  ],
+  emon: [
+    "তোমার কি একটু সময় হবে ঘুমাতে যাওয়ার?",
+    "ভাই, ল্যাপটপ বন্ধ করো — কালকের Frog-এর জন্য শরীর চায় বিশ্রাম।",
+    "Good night — Pip lights out. কাল সকালে আবার দেখা।",
+    "এখন ঘুমালে কালকের লিস্ট হালকা লাগবে। Soft close, then sleep.",
+    "ছেলে, এখন ঘুম — ব্যাং কাল সকালেও থাকবে।",
+  ],
+};
+
+/**
+ * Duo-feel Good Morning (wake) / Good Night (before sleep) — role-aware Bangla.
+ */
+export function dayPartGreetingEmail(opts: {
+  part: "morning" | "night";
+  firstName: string;
+  role: "arin" | "emon";
+  partnerName?: string | null;
+  planDate: string;
+  frogTitle?: string | null;
+  done?: number;
+  total?: number;
+  tomorrowLocked?: boolean;
+  diaryUrl?: string | null;
+}) {
+  const who = opts.firstName;
+  const role = opts.role === "emon" ? "emon" : "arin";
+  const partner = opts.partnerName || (role === "arin" ? "Emon" : "Arin");
+  const seed = `${opts.planDate}:${opts.part}:${role}`;
+  const bangla =
+    opts.part === "morning"
+      ? pickDayPartLine(MORNING_BN[role], seed)
+      : pickDayPartLine(NIGHT_BN[role], seed);
+
+  const morning = opts.part === "morning";
+  const mood: PipMailMood = morning ? "wave" : "sleep";
+  const diaryUrl = diaryBaseUrl(opts.diaryUrl);
+  const ctaUrl = morning ? `${diaryUrl}/today` : `${diaryUrl}/tomorrow`;
+  const buttonLabel = morning ? "আজকের পেজ" : "কালকের প্ল্যান";
+
+  const subject = morning
+    ? role === "arin"
+      ? `${who}, ঘুম ভেঙ্গেছে পাখি ☀️`
+      : `${who}, ঘুম ভেঙ্গেছে — ব্যাং অপেক্ষা করছে ☀️`
+    : role === "arin"
+      ? `${who}, তুমি ঘুমালেই শান্তি লাগে 🌙`
+      : `${who}, একটু সময় হবে ঘুমাতে যাওয়ার? 🌙`;
+
+  const eyebrow = morning ? "Good morning · soft wake" : "Good night · soft close";
+  const engHook = morning
+    ? opts.frogTitle
+      ? `Today’s Frog is waiting: ${opts.frogTitle}. One tiny start beats a perfect plan.`
+      : "Open Today, pick the smallest block, and give Pip a reason to hop."
+    : opts.tomorrowLocked
+      ? "Tomorrow’s plan is locked — rest easy. Pip will wake you soft."
+      : "Lock a tiny Frog for tomorrow if you can, then lights out. Sleep is part of the streak.";
+
+  const progress =
+    opts.total != null && opts.total > 0
+      ? `${opts.done ?? 0}/${opts.total} done today`
+      : null;
+
+  const text = `Hey ${who},
+
+${bangla}
+
+${engHook}
+${opts.frogTitle ? `\nFrog: ${opts.frogTitle}\n` : ""}${
+    progress ? `${progress}\n` : ""
+  }
+${partner} is rooting for you — and so is Pip.
+
+${buttonLabel}: ${ctaUrl}
+
+— Pip · Study Diary`;
+
+  const html = wrap(
+    `
+    ${ctaButtonHtml(ctaUrl, buttonLabel)}
+    <p style="margin:16px 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:11px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:${BRAND.lavender};text-align:center;">${escapeHtml(eyebrow)}</p>
+    ${pipHeroHtml({ diaryUrl: opts.diaryUrl, size: 112, mood })}
+    <p style="margin:0 0 8px;font-size:15px;color:${BRAND.muted};text-align:center;">Hey ${escapeHtml(who)},</p>
+    <h1 style="margin:0 0 12px;font-size:26px;line-height:1.35;color:${BRAND.lavenderDeep};text-align:center;">
+      ${escapeHtml(bangla)}
+    </h1>
+    <p style="margin:0 0 12px;font-size:15px;line-height:1.55;color:${BRAND.muted};text-align:center;">${escapeHtml(engHook)}</p>
+    ${
+      opts.frogTitle
+        ? `<p style="margin:0 0 12px;padding:12px 14px;background:${BRAND.blush};border-radius:14px;font-size:14px;line-height:1.45;color:${BRAND.ink};text-align:center;"><span style="font-size:10px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:${BRAND.lavender};display:block;margin-bottom:4px;">Frog</span>${escapeHtml(opts.frogTitle)}</p>`
+        : ""
+    }
+    ${
+      progress
+        ? `<p style="margin:0 0 8px;font-size:13px;color:${BRAND.muted};text-align:center;">${escapeHtml(progress)}</p>`
+        : ""
+    }
+    <p style="margin:8px 0 0;font-size:14px;line-height:1.5;color:${BRAND.lavenderDeep};text-align:center;">${escapeHtml(partner)} is rooting for you — and so is Pip.</p>
+    ${ctaButtonHtml(ctaUrl, buttonLabel)}
+  `,
+    morning
+      ? "Study Diary · Duo soft wake, Frog edition"
+      : "Study Diary · Duo soft goodnight, Frog edition",
+  );
+
+  return { subject, text, html };
+}
+
 function escapeHtml(s: string) {
   return s
     .replace(/&/g, "&amp;")

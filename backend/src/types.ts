@@ -95,6 +95,8 @@ export interface UserDoc {
     planConfirmEmail?: boolean;
     /** Allow partner to get one gentle nudge about my missing plan (default false). */
     partnerNudgeOptIn?: boolean;
+    /** Good morning (~7) + good night (~22) soft mails (default true). */
+    dayPartEmail?: boolean;
   } | null;
   /** Routines, habits, goals, streak comebacks — per user. */
   productivity?: {

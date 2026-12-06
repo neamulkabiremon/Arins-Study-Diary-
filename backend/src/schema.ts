@@ -162,6 +162,8 @@ export const frogMemorySchema = z.object({
 export const nudgePrefsSchema = z.object({
   planConfirmEmail: z.boolean().optional(),
   partnerNudgeOptIn: z.boolean().optional(),
+  /** Good morning (~7) + good night (~22) Duo-feel mails (default on). */
+  dayPartEmail: z.boolean().optional(),
 });
 
 export const addTaskSchema = z.object({
