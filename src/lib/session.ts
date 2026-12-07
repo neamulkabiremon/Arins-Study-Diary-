@@ -8,13 +8,22 @@ export type SessionFeatureFlags = {
   diary: boolean;
 };
 
+export interface SessionPartner {
+  id: string;
+  role: "arin" | "emon" | "member";
+  displayName: string;
+  avatarDataUrl?: string | null;
+}
+
 export interface SessionUser {
   id: string;
-  role: "arin" | "emon";
+  role: "arin" | "emon" | "member";
   email: string;
   displayName?: string;
   avatarDataUrl?: string | null;
   features?: SessionFeatureFlags;
+  partnerId?: string | null;
+  partner?: SessionPartner | null;
 }
 
 export function getToken(): string | null {

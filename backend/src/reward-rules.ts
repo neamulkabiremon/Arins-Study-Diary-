@@ -9,7 +9,7 @@ export type RewardChoice =
   | "makeup"
   | "personal_gift";
 
-export type UserRole = "arin" | "emon";
+export type UserRole = "arin" | "emon" | "member";
 
 /**
  * Points bank: each day max 100 pts.
@@ -60,6 +60,7 @@ export function isDateChoice(choice: RewardChoice): boolean {
 
 export function allowedChoicesForRole(role: UserRole): RewardChoice[] {
   if (role === "emon") return [...EMON_DATE_CHOICES];
+  // members share Arin's soft treat catalog (no couple-specific date ladder)
   return [
     "date_with_emon",
     "chocolate",
@@ -67,7 +68,7 @@ export function allowedChoicesForRole(role: UserRole): RewardChoice[] {
     "outfit",
     "personal_gift",
     "cash",
-  ];
+  ].filter((c) => role !== "member" || c !== "date_with_emon") as RewardChoice[];
 }
 
 export function costForClaim(

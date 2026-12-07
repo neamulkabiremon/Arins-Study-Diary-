@@ -3,10 +3,16 @@ import { NextResponse, type NextRequest } from "next/server";
 /** Node runtime — required for Vercel deploys (Edge deprecated for anon / preferred). */
 export const runtime = "nodejs";
 
-const PUBLIC = new Set(["/login"]);
+const PUBLIC_EXACT = new Set(["/login", "/signup"]);
+
+function isPublicPath(pathname: string) {
+  if (PUBLIC_EXACT.has(pathname)) return true;
+  if (pathname.startsWith("/join/")) return true;
+  return false;
+}
 
 /**
- * Invite-only gate. Cookie is set on login (see session.ts).
+ * Auth gate. Cookie is set on login (see session.ts).
  * Demo mode skips the gate so mock review still works without accounts.
  */
 export function middleware(request: NextRequest) {
@@ -29,9 +35,11 @@ export function middleware(request: NextRequest) {
   if (demo) return NextResponse.next();
 
   const authed = request.cookies.get("arin_diary_auth")?.value === "1";
+  const publicPath = isPublicPath(pathname);
 
-  if (PUBLIC.has(pathname)) {
-    if (authed) {
+  if (publicPath) {
+    // Logged-in users can still open /join/:code to accept an invite.
+    if (authed && (pathname === "/login" || pathname === "/signup")) {
       return NextResponse.redirect(new URL("/today", request.url));
     }
     return NextResponse.next();

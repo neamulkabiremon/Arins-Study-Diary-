@@ -20,9 +20,12 @@ export function AppShell({
   demoBanner?: string | null;
 }) {
   const pathname = usePathname();
-  const isLogin = pathname === "/login";
+  const isAuthShell =
+    pathname === "/login" ||
+    pathname === "/signup" ||
+    pathname.startsWith("/join/");
 
-  if (isLogin) {
+  if (isAuthShell) {
     return (
       <div className="relative min-h-dvh max-w-full overflow-x-clip">
         <a href="#main-content" className="skip-link">

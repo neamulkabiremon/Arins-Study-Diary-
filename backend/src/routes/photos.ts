@@ -23,12 +23,12 @@ export async function handlePhotoGallery(event: APIGatewayProxyEventV2) {
       : new Date().toISOString().slice(0, 7);
   let ownerId = user.id;
   if (qs.who === "partner") {
-    const partnerRole = user.role === "arin" ? "emon" : "arin";
-    const partner = await (await users()).findOne({ role: partnerRole });
+    const { getPartner } = await import("../partner.js");
+    const partner = await getPartner(user.id, user.role);
     if (!partner) {
       return json(404, { error: "Partner not found" }, event);
     }
-    ownerId = String(partner._id);
+    ownerId = partner.id;
   }
 
   const start = `${month}-01`;
@@ -63,9 +63,9 @@ export async function handlePhotoGallery(event: APIGatewayProxyEventV2) {
 
 async function assertCanViewOwner(user: AuthUser, ownerId: string | undefined) {
   if (!ownerId || ownerId === user.id) return true;
-  const partnerRole = user.role === "arin" ? "emon" : "arin";
-  const partner = await (await users()).findOne({ role: partnerRole });
-  return Boolean(partner && String(partner._id) === ownerId);
+  const { getPartner } = await import("../partner.js");
+  const partner = await getPartner(user.id, user.role);
+  return Boolean(partner && partner.id === ownerId);
 }
 
 async function resolveS3Key(fileId: string): Promise<{

@@ -119,7 +119,8 @@ export function isDateChoice(choice: RewardChoice): boolean {
 }
 
 export function dateChoiceForRole(role: UserRole): RewardChoice {
-  return role === "emon" ? "date_with_arin" : "date_with_emon";
+  if (role === "emon") return "date_with_arin";
+  return "date_with_emon";
 }
 
 export function nextEmonDateTier(balance: number): (typeof EMON_DATE_TIERS)[number] {

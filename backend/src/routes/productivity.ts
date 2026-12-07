@@ -626,7 +626,16 @@ export async function handleExport(event: APIGatewayProxyEventV2) {
 
   if (kind === "money") {
     const person =
-      user.role === "emon" && q.person === "arin" ? "arin" : user.role;
+      user.role === "emon" && q.person === "arin"
+        ? "arin"
+        : user.role === "emon"
+          ? "emon"
+          : user.role === "arin"
+            ? "arin"
+            : null;
+    if (!person) {
+      return json(403, { error: "Money export is for ledger accounts only." }, event);
+    }
     const rows = await (
       await moneyTransactions()
     )

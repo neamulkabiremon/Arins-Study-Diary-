@@ -45,7 +45,7 @@ export type RewardChoice =
   | "makeup"
   | "personal_gift";
 
-export type UserRole = "arin" | "emon";
+export type UserRole = "arin" | "emon" | "member";
 
 export type MoodKind = "tired" | "okay" | "sharp";
 

@@ -130,13 +130,13 @@ export async function handleGetWeekProgress(event: APIGatewayProxyEventV2) {
 /** Partner's today plan + points (read-only sync for the duo). */
 export async function handleGetPartnerToday(event: APIGatewayProxyEventV2) {
   const user = await requireUser(event);
-  const partnerRole = user.role === "arin" ? "emon" : "arin";
-  const userCol = await users();
-  const partner = await userCol.findOne({ role: partnerRole });
+  const { getPartnerDoc, displayNameFor } = await import("../partner.js");
+  const partner = await getPartnerDoc(user.id, user.role);
   if (!partner) {
     return json(404, { error: "Partner account not found" }, event);
   }
   const partnerId = String(partner._id);
+  const partnerRole = partner.role;
   const { dhakaDateString } = await import("../dates.js");
   const planDate = dhakaDateString();
   const plan = await (await plans()).findOne({
@@ -147,13 +147,21 @@ export async function handleGetPartnerToday(event: APIGatewayProxyEventV2) {
   const wallet = await getWallet(partnerId);
   const monthKey = monthKeyFromDate(planDate);
   const dateChoice =
-    partnerRole === "emon" ? "date_with_arin" : "date_with_emon";
-  const dateClaim = await (await claims()).findOne({
-    ownerId: partnerId,
-    choice: dateChoice,
-    monthKey,
-    cancelled: { $ne: true },
-  });
+    partnerRole === "emon"
+      ? "date_with_arin"
+      : partnerRole === "arin"
+        ? "date_with_emon"
+        : null;
+  const dateClaim = dateChoice
+    ? await (
+        await claims()
+      ).findOne({
+        ownerId: partnerId,
+        choice: dateChoice,
+        monthKey,
+        cancelled: { $ne: true },
+      })
+    : null;
 
   const streak = await computeStreak(partnerId, planDate);
   const award = await (await awards()).findOne({
@@ -199,9 +207,7 @@ export async function handleGetPartnerToday(event: APIGatewayProxyEventV2) {
       partner: {
         id: partnerId,
         role: partnerRole,
-        displayName:
-          partner.displayName ||
-          (partnerRole === "arin" ? "Arin Mahi" : "Emon"),
+        displayName: displayNameFor(partner),
         email: partner.email,
         avatarDataUrl: partner.avatarDataUrl ?? null,
         lastActive: partner.lastActive
@@ -315,9 +321,11 @@ export async function handleGetLeaderboard(event: APIGatewayProxyEventV2) {
   const weekStart = weekStartMonday(today);
   const monthStart = monthStartDay(today);
   const userCol = await users();
-  const duo = await userCol
-    .find({ role: { $in: ["arin", "emon"] } })
-    .toArray();
+  const { ObjectId } = await import("../mongo.js");
+  const { getPartnerDoc } = await import("../partner.js");
+  const me = await userCol.findOne({ _id: new ObjectId(user.id) });
+  const partnerDoc = await getPartnerDoc(user.id, user.role);
+  const duo = [me, partnerDoc].filter(Boolean) as NonNullable<typeof me>[];
 
   const people = await Promise.all(
     duo.map((u) => buildBoardPerson(u, today, weekStart, monthStart)),
@@ -351,7 +359,10 @@ export async function handleGetEmonDashboard(event: APIGatewayProxyEventV2) {
   const awardCol = await awards();
   const noteCol = await notes();
 
-  const allUsers = await userCol.find({}).toArray();
+  // Admin stays the legacy duo — never dump every public signup.
+  const allUsers = await userCol
+    .find({ role: { $in: ["arin", "emon"] } })
+    .toArray();
   const people = await Promise.all(
     allUsers.map(async (u) => {
       const board = await buildBoardPerson(u, today, weekStart, monthStart);

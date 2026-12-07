@@ -25,6 +25,11 @@ const PROMPTS: Record<UserRole, string[]> = {
     "Finished my Frog — your turn!",
     "Let's both hit the date goal this month.",
   ],
+  member: [
+    "Proud of you for showing up today",
+    "One Frog at a time — I've got you.",
+    "Finished my Frog — your turn!",
+  ],
 };
 
 function formatWhen(iso: string) {
@@ -98,7 +103,9 @@ export function NotesView({ embedded = false }: { embedded?: boolean }) {
   const session = getSessionUser();
   const role: UserRole = session?.role ?? "arin";
   const myId = session?.id;
-  const partnerName = role === "arin" ? "Emon" : "Arin";
+  const partnerName =
+    session?.partner?.displayName?.split(/\s+/)[0] ||
+    (role === "arin" ? "Emon" : role === "emon" ? "Arin" : "your partner");
 
   const [body, setBody] = useState("");
   const [showIdeas, setShowIdeas] = useState(false);
@@ -108,7 +115,7 @@ export function NotesView({ embedded = false }: { embedded?: boolean }) {
   const [sentFlash, setSentFlash] = useState(false);
   const [busyClaimId, setBusyClaimId] = useState<string | null>(null);
 
-  const prompts = PROMPTS[role];
+  const prompts = PROMPTS[role] ?? PROMPTS.member;
   const thread = useMemo(
     () => [...notes].sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
     [notes],

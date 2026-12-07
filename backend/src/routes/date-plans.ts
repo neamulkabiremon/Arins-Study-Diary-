@@ -2,6 +2,7 @@ import type { APIGatewayProxyEventV2 } from "aws-lambda";
 import { requireUser } from "../auth.js";
 import { json, parseJsonBody } from "../http.js";
 import { datePlans } from "../mongo.js";
+import { displayNameFor, duoOwnerIds } from "../partner.js";
 import { datePlanUpsertSchema } from "../schema.js";
 import type { DatePlanDoc } from "../types.js";
 
@@ -22,12 +23,13 @@ function serialize(doc: DatePlanDoc) {
 
 /** GET /date-plans?dateKey=YYYY-MM-DD — both people's plans for that day. */
 export async function handleGetDatePlan(event: APIGatewayProxyEventV2) {
-  await requireUser(event);
+  const user = await requireUser(event);
   const dateKey =
     event.queryStringParameters?.dateKey?.trim() || "2026-12-04";
+  const ownerIds = await duoOwnerIds(user.id, user.role);
   const col = await datePlans();
   const rows = await col
-    .find({ dateKey })
+    .find({ dateKey, authorId: { $in: ownerIds } })
     .sort({ authorRole: 1 })
     .toArray();
   return json(
@@ -43,10 +45,11 @@ export async function handleGetDatePlan(event: APIGatewayProxyEventV2) {
 
 /** GET /date-plans/history — recent date keys for revisiting later. */
 export async function handleListDatePlans(event: APIGatewayProxyEventV2) {
-  await requireUser(event);
+  const user = await requireUser(event);
+  const ownerIds = await duoOwnerIds(user.id, user.role);
   const col = await datePlans();
   const rows = await col
-    .find({})
+    .find({ authorId: { $in: ownerIds } })
     .sort({ updatedAt: -1 })
     .limit(40)
     .toArray();
@@ -85,13 +88,13 @@ export async function handleUpsertDatePlan(event: APIGatewayProxyEventV2) {
   const user = await requireUser(event);
   const body = datePlanUpsertSchema.parse(parseJsonBody(event));
 
-  const authorName =
-    user.displayName || (user.role === "arin" ? "Arin Mahi" : "Emon");
+  const authorName = displayNameFor(user);
   const now = new Date();
   const col = await datePlans();
+  const ownerIds = await duoOwnerIds(user.id, user.role);
 
   await col.updateOne(
-    { dateKey: body.dateKey, authorRole: user.role },
+    { dateKey: body.dateKey, authorId: user.id },
     {
       $set: {
         answers: body.answers,
@@ -112,10 +115,10 @@ export async function handleUpsertDatePlan(event: APIGatewayProxyEventV2) {
 
   const mine = await col.findOne({
     dateKey: body.dateKey,
-    authorRole: user.role,
+    authorId: user.id,
   });
   const all = await col
-    .find({ dateKey: body.dateKey })
+    .find({ dateKey: body.dateKey, authorId: { $in: ownerIds } })
     .sort({ authorRole: 1 })
     .toArray();
 

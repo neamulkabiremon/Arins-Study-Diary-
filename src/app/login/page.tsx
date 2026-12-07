@@ -4,9 +4,14 @@ import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { FrogodayHero } from "@/components/brand/FrogodayMark";
 import { Button } from "@/components/ui/Button";
-import { apiLogin, hasApiBaseUrl } from "@/lib/api";
+import {
+  apiAcceptPartnerInvite,
+  apiLogin,
+  hasApiBaseUrl,
+} from "@/lib/api";
 import { isDemoMode } from "@/lib/mode";
 import { setSession } from "@/lib/session";
+import { toSessionUser } from "@/lib/session-user";
 
 function LoginForm() {
   const router = useRouter();
@@ -32,19 +37,28 @@ function LoginForm() {
         return;
       }
       const { token, user } = await apiLogin(email, password);
-      setSession(token, {
-        id: user.id,
-        role: user.role,
-        email: user.email,
-        displayName: user.displayName,
-        avatarDataUrl: user.avatarDataUrl ?? null,
-        features: user.features,
-      });
+      let sessionUser = toSessionUser(user);
+      const inviteCode = search.get("invite")?.trim();
+      if (inviteCode && !sessionUser.partner) {
+        try {
+          const { partner } = await apiAcceptPartnerInvite(inviteCode);
+          sessionUser = toSessionUser({
+            ...user,
+            partner,
+            partnerId: partner?.id ?? null,
+          });
+        } catch {
+          /* invite can be retried from /join */
+        }
+      }
+      setSession(token, sessionUser);
 
       const next = search.get("next");
       const safeNext =
         next && next.startsWith("/") && !next.startsWith("//") ? next : null;
-      router.push(safeNext ?? "/today");
+      router.push(
+        safeNext ?? (inviteCode ? `/join/${encodeURIComponent(inviteCode)}` : "/today"),
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not sign in");
     } finally {
@@ -154,8 +168,14 @@ function LoginForm() {
         ) : null}
       </div>
 
-      <p className="animate-rise-delay-2 relative z-10 mt-7 text-center text-xs leading-relaxed text-ink-muted">
-        Invite-only · soft accountability with Frogo
+      <p className="animate-rise-delay-2 relative z-10 mt-7 text-center text-sm text-ink-muted">
+        New here?{" "}
+        <a
+          href="/signup"
+          className="font-semibold text-lavender-deep underline-offset-2 hover:underline"
+        >
+          Create an account
+        </a>
       </p>
     </div>
   );

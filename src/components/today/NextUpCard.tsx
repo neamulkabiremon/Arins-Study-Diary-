@@ -34,7 +34,7 @@ export function NextUpCard({
 }: {
   tasks: StudyTask[];
   firstName: string;
-  role?: "arin" | "emon";
+  role?: "arin" | "emon" | "member";
   onSetCompleted?: (id: string, completed: boolean) => void;
 }) {
   const now = dhakaMinutesNow();

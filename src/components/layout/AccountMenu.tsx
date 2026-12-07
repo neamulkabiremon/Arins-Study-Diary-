@@ -26,6 +26,7 @@ import {
   getToken,
   type SessionUser,
 } from "@/lib/session";
+import { toSessionUser } from "@/lib/session-user";
 
 function initials(name: string, email: string) {
   const base = name.trim() || email.split("@")[0] || "?";
@@ -74,14 +75,7 @@ export function AccountMenu() {
         .then(({ user: u }) => {
           const token = getToken();
           if (!token) return;
-          const next: SessionUser = {
-            id: u.id,
-            role: u.role,
-            email: u.email,
-            displayName: u.displayName,
-            avatarDataUrl: u.avatarDataUrl ?? null,
-            features: u.features,
-          };
+          const next: SessionUser = toSessionUser(u);
           setSession(token, next);
           setUser(next);
           setAvatar(u.avatarDataUrl ?? null);
@@ -304,6 +298,15 @@ export function AccountMenu() {
                 className="min-h-11 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-white/90 transition hover:bg-white/10"
               >
                 Habits & goals
+              </Link>
+              <Link
+                href="/together"
+                onClick={() => setOpen(false)}
+                className="min-h-11 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-white/90 transition hover:bg-white/10"
+              >
+                {user?.partner
+                  ? `Partner · ${user.partner.displayName.split(/\s+/)[0]}`
+                  : "Invite a partner"}
               </Link>
               <Link
                 href="/humanize"

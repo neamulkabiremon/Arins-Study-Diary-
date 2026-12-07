@@ -1,6 +1,7 @@
 import type { ObjectId } from "mongodb";
 
-export type UserRole = "arin" | "emon";
+/** Legacy duo roles stay unique; public signups use `member`. */
+export type UserRole = "arin" | "emon" | "member";
 
 export type TaskTag =
   | "HSC"
@@ -80,6 +81,9 @@ export interface UserDoc {
   passwordHash: string;
   /** Compressed JPEG/PNG data URL for profile photo (synced across devices). */
   avatarDataUrl?: string | null;
+  /** Reciprocal duo partner (string ObjectId). Legacy arin/emon may omit and fall back by role. */
+  partnerId?: string | null;
+  pairedAt?: Date | null;
   createdAt: Date;
   lastActive?: Date | null;
   moodToday?: MoodKind | null;
@@ -224,6 +228,18 @@ export interface EncouragementDoc {
   authorName?: string;
   body: string;
   createdAt: Date;
+}
+
+/** One-time partner invite codes (store hash only). */
+export interface PartnerInviteDoc {
+  _id?: ObjectId;
+  codeHash: string;
+  inviterId: string;
+  createdAt: Date;
+  expiresAt: Date;
+  usedBy?: string | null;
+  usedAt?: Date | null;
+  revokedAt?: Date | null;
 }
 
 export interface DatePlanAnswersDoc {

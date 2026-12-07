@@ -5,8 +5,16 @@ import { usePathname, useRouter } from "next/navigation";
 import { clearSession, getToken, isLoggedIn } from "@/lib/session";
 import { isDemoMode } from "@/lib/mode";
 
+function isPublicPath(pathname: string) {
+  return (
+    pathname === "/login" ||
+    pathname === "/signup" ||
+    pathname.startsWith("/join/")
+  );
+}
+
 /**
- * Client-side invite gate (pairs with middleware cookie check).
+ * Client-side auth gate (pairs with middleware cookie check).
  * Keeps JWT + cookie in sync; redirects strangers to /login.
  */
 export function AuthGate({ children }: { children: ReactNode }) {
@@ -20,11 +28,13 @@ export function AuthGate({ children }: { children: ReactNode }) {
       return;
     }
 
-    const onLogin = pathname === "/login";
+    const onPublic = isPublicPath(pathname);
     const loggedIn = isLoggedIn();
 
-    if (onLogin) {
-      if (loggedIn) router.replace("/today");
+    if (onPublic) {
+      if (loggedIn && (pathname === "/login" || pathname === "/signup")) {
+        router.replace("/today");
+      }
       setReady(true);
       return;
     }

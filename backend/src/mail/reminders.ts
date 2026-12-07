@@ -47,14 +47,14 @@ async function ownerProfile(ownerId: string): Promise<{
     const col = await users();
     const doc = await col.findOne({ _id: new ObjectId(ownerId) });
     if (!doc?.email) return null;
-    const display =
-      doc.displayName || (doc.role === "arin" ? "Arin" : "Emon");
+    const { displayNameFor, getPartnerDoc } = await import("../partner.js");
+    const display = displayNameFor(doc);
     const today = dhakaDateString();
     const flags = flagsFromUser(doc);
-    const partnerRole = doc.role === "arin" ? "emon" : "arin";
-    const partner = await col.findOne({ role: partnerRole });
-    const partnerDisplay =
-      partner?.displayName || (partnerRole === "arin" ? "Arin" : "Emon");
+    const partner = await getPartnerDoc(ownerId, doc.role);
+    const partnerDisplay = partner
+      ? displayNameFor(partner)
+      : "partner";
     return {
       email: String(doc.email).toLowerCase(),
       firstName: display.split(/\s+/)[0] || display,
@@ -196,7 +196,7 @@ async function sendPlanConfirmNudges(now: Date): Promise<{ sent: number }> {
       type: "plan_confirm_nudge",
       planDate: tomorrowDate,
       ownerId,
-      role: profile.role,
+      role: profile.role === "emon" ? "emon" : "arin",
       to: profile.email,
     });
     if (reserved) {
@@ -298,7 +298,7 @@ async function sendDayPartGreetings(
       type: part === "morning" ? "good_morning" : "good_night",
       planDate,
       ownerId,
-      role: profile.role,
+      role: profile.role === "emon" ? "emon" : "arin",
       to: profile.email,
     });
     if (!reserved) continue;
@@ -469,7 +469,7 @@ async function sendTimedReminders(now: Date): Promise<{
         planDate,
         taskId: task.id,
         ownerId: plan.ownerId,
-        role: profile.role,
+        role: profile.role === "emon" ? "emon" : "arin",
         to: profile.email,
       });
       if (!reserved) continue;
@@ -478,7 +478,7 @@ async function sendTimedReminders(now: Date): Promise<{
       const personalized = await personalizeMail({
         kind: "reminder",
         firstName: profile.firstName,
-        role: profile.role,
+        role: profile.role === "emon" ? "emon" : "arin",
         planDate,
         taskTitle: task.title,
         taskTags: Array.isArray(task.tags) ? task.tags.map(String) : [],
@@ -552,7 +552,7 @@ async function sendMiddayCheckIns(now: Date): Promise<{ sent: number }> {
       type: "midday_checkin",
       planDate,
       ownerId: plan.ownerId,
-      role: profile.role,
+      role: profile.role === "emon" ? "emon" : "arin",
       to: profile.email,
     });
     if (!reserved) continue;
@@ -562,7 +562,7 @@ async function sendMiddayCheckIns(now: Date): Promise<{ sent: number }> {
     const personalized = await personalizeMail({
       kind: "midday",
       firstName: profile.firstName,
-      role: profile.role,
+      role: profile.role === "emon" ? "emon" : "arin",
       planDate,
       strategy: "question",
       done: dayTasks.length - open.length,
@@ -638,7 +638,7 @@ async function sendLowCompletionSoftNudges(
       type: "low_completion_soft_warn",
       planDate,
       ownerId: plan.ownerId,
-      role: profile.role,
+      role: profile.role === "emon" ? "emon" : "arin",
       to: profile.email,
     });
     if (!reserved) continue;
@@ -650,7 +650,7 @@ async function sendLowCompletionSoftNudges(
     const personalized = await personalizeMail({
       kind: "nightly",
       firstName: profile.firstName,
-      role: profile.role,
+      role: profile.role === "emon" ? "emon" : "arin",
       planDate,
       done,
       total: dayTasks.length,
@@ -728,7 +728,7 @@ async function sendNightlyDigests(now: Date): Promise<{ sent: number }> {
       type: "nightly_digest",
       planDate,
       ownerId: plan.ownerId,
-      role: profile.role,
+      role: profile.role === "emon" ? "emon" : "arin",
       to: profile.email,
     });
     if (!reserved) continue;
@@ -763,7 +763,7 @@ async function sendNightlyDigests(now: Date): Promise<{ sent: number }> {
     const personalized = await personalizeMail({
       kind: "nightly",
       firstName: profile.firstName,
-      role: profile.role,
+      role: profile.role === "emon" ? "emon" : "arin",
       planDate,
       done,
       total: dayTasks.length,
@@ -829,7 +829,7 @@ export async function sendDayCompleteMail(opts: {
     type: "day_complete",
     planDate: opts.planDate,
     ownerId: opts.ownerId,
-    role: profile.role,
+    role: profile.role === "emon" ? "emon" : "arin",
     to: profile.email,
   });
   if (!reserved) return;
@@ -843,7 +843,7 @@ export async function sendDayCompleteMail(opts: {
   const personalized = await personalizeMail({
     kind: "congrats",
     firstName: profile.firstName,
-    role: profile.role,
+    role: profile.role === "emon" ? "emon" : "arin",
     planDate: opts.planDate,
     frogTitle: opts.frogTitle,
     pointsEarned: opts.pointsEarned,

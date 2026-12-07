@@ -8,7 +8,7 @@ import {
   type ExtractResponse,
 } from "../schema.js";
 
-function systemPromptFor(role: "arin" | "emon"): string {
+function systemPromptFor(role: "arin" | "emon" | "member"): string {
   if (role === "emon") {
     return `You extract an editable daily checklist from a professional's handwritten planner photo (office work, gym, language practice, reading, personal routines).
 
@@ -40,7 +40,7 @@ Rules:
 - Keep notes under 400 characters.`;
 }
 
-function userTextFor(role: "arin" | "emon", aggressive: boolean): string {
+function userTextFor(role: "arin" | "emon" | "member", aggressive: boolean): string {
   if (role === "emon") {
     return aggressive
       ? `Extract EVERY readable timed block as JSON tasks (not an empty list):
@@ -105,7 +105,7 @@ function sanitizeModelJson(parsed: unknown): unknown {
 async function invokeOnce(params: {
   bytes: Buffer;
   mimeType: string;
-  role: "arin" | "emon";
+  role: "arin" | "emon" | "member";
   modelId: string;
   aggressive: boolean;
 }): Promise<ExtractResponse> {
@@ -184,7 +184,7 @@ async function invokeOnce(params: {
 export async function extractTasksFromImage(params: {
   bytes: Buffer;
   mimeType: string;
-  role?: "arin" | "emon";
+  role?: "arin" | "emon" | "member";
 }): Promise<{ result: ExtractResponse; provider: "bedrock"; modelId: string }> {
   const role = params.role ?? "arin";
   const modelId =

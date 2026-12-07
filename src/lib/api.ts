@@ -49,7 +49,7 @@ async function fileToBase64Payload(file: File): Promise<{
 
 export type ApiUser = {
   id: string;
-  role: "arin" | "emon";
+  role: "arin" | "emon" | "member";
   email: string;
   displayName?: string;
   avatarDataUrl?: string | null;
@@ -58,6 +58,13 @@ export type ApiUser = {
     rewards: boolean;
     diary: boolean;
   };
+  partnerId?: string | null;
+  partner?: {
+    id: string;
+    role: "arin" | "emon" | "member";
+    displayName: string;
+    avatarDataUrl?: string | null;
+  } | null;
 };
 
 export async function apiLogin(email: string, password: string) {
@@ -72,6 +79,80 @@ export async function apiLogin(email: string, password: string) {
     token: string;
     user: ApiUser;
   };
+}
+
+export async function apiSignup(input: {
+  email: string;
+  password: string;
+  displayName: string;
+}) {
+  const res = await fetch(`${apiBase()}/auth/signup`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not create account");
+  return data as {
+    token: string;
+    user: ApiUser;
+  };
+}
+
+export async function apiCreatePartnerInvite() {
+  const res = await fetch(`${apiBase()}/partner/invite`, {
+    method: "POST",
+    headers: { ...authHeader() },
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not create invite");
+  return data as { code: string; link: string; expiresAt: string };
+}
+
+export async function apiGetPartnerInvite() {
+  const res = await fetch(`${apiBase()}/partner/invite`, {
+    headers: { ...authHeader() },
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not load invite");
+  return data as {
+    partner: ApiUser["partner"];
+    invite: { expiresAt: string; createdAt: string; hasPending: boolean } | null;
+  };
+}
+
+export async function apiRevokePartnerInvite() {
+  const res = await fetch(`${apiBase()}/partner/invite`, {
+    method: "DELETE",
+    headers: { ...authHeader() },
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not revoke invite");
+  return data as { ok: boolean };
+}
+
+export async function apiAcceptPartnerInvite(code: string) {
+  const res = await fetch(`${apiBase()}/partner/accept`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...authHeader(),
+    },
+    body: JSON.stringify({ code }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not accept invite");
+  return data as { ok: boolean; partner: ApiUser["partner"] };
+}
+
+export async function apiUnlinkPartner() {
+  const res = await fetch(`${apiBase()}/partner`, {
+    method: "DELETE",
+    headers: { ...authHeader() },
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error ?? "Could not unlink");
+  return data as { ok: boolean };
 }
 
 export async function apiMe() {
@@ -973,7 +1054,7 @@ export async function apiGetPartnerToday() {
     planDate: string;
     partner: {
       id: string;
-      role: "arin" | "emon";
+      role: "arin" | "emon" | "member";
       displayName: string;
       email: string;
       avatarDataUrl?: string | null;
@@ -997,7 +1078,7 @@ export async function apiGetPartnerToday() {
 
 export type LeaderboardPerson = {
   id: string;
-  role: "arin" | "emon";
+  role: "arin" | "emon" | "member";
   displayName: string;
   email: string;
   avatarDataUrl: string | null;
@@ -1027,7 +1108,7 @@ export async function apiGetLeaderboard() {
   return data as {
     planDate: string;
     weekStart: string;
-    viewerRole: "arin" | "emon";
+    viewerRole: "arin" | "emon" | "member";
     people: LeaderboardPerson[];
   };
 }
@@ -1380,7 +1461,7 @@ export type DatePlanDto = {
   dateKey: string;
   answers: import("@/lib/date-plan").DatePlanAnswers;
   authorId: string;
-  authorRole: "arin" | "emon";
+  authorRole: "arin" | "emon" | "member";
   authorName: string;
   quizStep?: string | null;
   completed?: boolean;

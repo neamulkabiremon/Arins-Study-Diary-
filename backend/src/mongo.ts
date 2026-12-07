@@ -14,6 +14,7 @@ import type {
   MoneyMonthLimitDoc,
   MoneyTransactionDoc,
   RewardClaimDoc,
+  PartnerInviteDoc,
   UserDoc,
   WishlistItemDoc,
 } from "./types.js";
@@ -52,9 +53,33 @@ export async function getDb(): Promise<Db> {
 }
 
 async function ensureIndexes(database: Db) {
+  // Drop legacy unique-on-all-roles so many `member` accounts can exist.
+  try {
+    await database.collection("users").dropIndex("role_1");
+  } catch {
+    /* may already be gone */
+  }
   await database.collection<UserDoc>("users").createIndexes([
     { key: { email: 1 }, unique: true },
-    { key: { role: 1 }, unique: true },
+    {
+      key: { role: 1 },
+      unique: true,
+      name: "role_legacy_duo_unique",
+      partialFilterExpression: { role: { $in: ["arin", "emon"] } },
+    },
+    {
+      key: { partnerId: 1 },
+      unique: true,
+      name: "partnerId_unique",
+      partialFilterExpression: {
+        partnerId: { $type: "string" },
+      },
+    },
+  ]);
+  await database.collection<PartnerInviteDoc>("partner_invites").createIndexes([
+    { key: { codeHash: 1 }, unique: true },
+    { key: { inviterId: 1, createdAt: -1 } },
+    { key: { expiresAt: 1 } },
   ]);
   await database.collection<DailyPlanDoc>("daily_plans").createIndexes([
     { key: { ownerId: 1, planDate: 1 }, unique: true },
@@ -102,6 +127,7 @@ async function ensureIndexes(database: Db) {
   ]);
   await database.collection("encouragement_notes").createIndexes([
     { key: { createdAt: -1 } },
+    { key: { authorId: 1, createdAt: -1 } },
   ]);
   await database.collection<WishlistItemDoc>("wishlist_items").createIndexes([
     { key: { ownerId: 1, createdAt: -1 } },
@@ -170,17 +196,22 @@ async function ensureIndexes(database: Db) {
     { key: { ownerId: 1, closeDate: 1 }, unique: true },
     { key: { closeDate: -1 } },
   ]);
-  // One saved plan per person per date (Arin + Emon both keep answers).
+  // One saved plan per person per date (keyed by authorId so members don't collide).
   try {
     await database.collection("date_plans").dropIndex("dateKey_1");
   } catch {
     /* legacy unique may not exist */
   }
+  try {
+    await database.collection("date_plans").dropIndex("dateKey_authorRole_unique");
+  } catch {
+    /* may not exist yet */
+  }
   await database.collection<DatePlanDoc>("date_plans").createIndexes([
     {
-      key: { dateKey: 1, authorRole: 1 },
+      key: { dateKey: 1, authorId: 1 },
       unique: true,
-      name: "dateKey_authorRole_unique",
+      name: "dateKey_authorId_unique",
     },
     { key: { dateKey: 1, updatedAt: -1 } },
     { key: { updatedAt: -1 } },
@@ -266,6 +297,12 @@ export async function moneyLabelRules(): Promise<
   Collection<MoneyLabelRuleDoc>
 > {
   return (await getDb()).collection<MoneyLabelRuleDoc>("money_label_rules");
+}
+
+export async function partnerInvites(): Promise<
+  Collection<PartnerInviteDoc>
+> {
+  return (await getDb()).collection<PartnerInviteDoc>("partner_invites");
 }
 
 export { ObjectId };

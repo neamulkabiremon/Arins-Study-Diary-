@@ -22,7 +22,7 @@ import { computeStreak } from "../streak.js";
 import { getMonthEarned, getWallet } from "../wallet.js";
 
 type PersonDigest = {
-  role: "arin" | "emon";
+  role: string;
   displayName: string;
   streak: number;
   weekStars: number;
@@ -85,20 +85,32 @@ async function personWeek(
   const streak = await computeStreak(id, today);
   const wallet = await getWallet(id);
   const monthEarned = await getMonthEarned(id, monthStart, today);
-  const role = u.role as "arin" | "emon";
-  const dateChoice = role === "emon" ? "date_with_arin" : "date_with_emon";
+  const role = u.role;
+  const dateChoice =
+    role === "emon"
+      ? "date_with_arin"
+      : role === "arin"
+        ? "date_with_emon"
+        : null;
   const monthKey = today.slice(0, 7);
-  const dateClaim = await (await claims()).findOne({
-    ownerId: id,
-    monthKey,
-    choice: dateChoice,
-    cancelled: { $ne: true },
-  });
-  const dateEligible = !dateClaim && wallet.balance >= EXTRA_DATE_COST;
+  const dateClaim = dateChoice
+    ? await (
+        await claims()
+      ).findOne({
+        ownerId: id,
+        monthKey,
+        choice: dateChoice,
+        cancelled: { $ne: true },
+      })
+    : null;
+  const dateEligible =
+    Boolean(dateChoice) && !dateClaim && wallet.balance >= EXTRA_DATE_COST;
 
   return {
     role,
-    displayName: u.displayName || (role === "arin" ? "Arin" : "Emon"),
+    displayName:
+      u.displayName ||
+      (role === "arin" ? "Arin" : role === "emon" ? "Emon" : "Friend"),
     streak,
     weekStars,
     weekDone,
@@ -113,7 +125,8 @@ async function personWeek(
   };
 }
 
-async function safeToSpendForRole(role: "arin" | "emon", today: string) {
+async function safeToSpendForRole(role: string, today: string) {
+  if (role !== "arin" && role !== "emon") return null;
   const monthKey = budgetMonthKey({
     date: today,
     kind: "expense",
@@ -144,17 +157,22 @@ export async function handleWeekDigest(event: APIGatewayProxyEventV2) {
   const today = dhakaDateString();
   const weekStart = weekStartMonday(today);
   const monthStart = monthStartDay(today);
-  const duo = await (await users())
-    .find({ role: { $in: ["arin", "emon"] } })
-    .toArray();
+  const { ObjectId } = await import("../mongo.js");
+  const { getPartnerDoc } = await import("../partner.js");
+  const userCol = await users();
+  const me = await userCol.findOne({ _id: new ObjectId(user.id) });
+  const partnerDoc = await getPartnerDoc(user.id, user.role);
+  const duo = [me, partnerDoc].filter(Boolean) as NonNullable<typeof me>[];
 
   const people = await Promise.all(
     duo.map((u) => personWeek(u, today, weekStart, monthStart)),
   );
   people.sort((a, b) => a.role.localeCompare(b.role));
 
+  const ownerIds = duo.map((u) => String(u._id));
   const photoPlans = await (await plans())
     .find({
+      ownerId: { $in: ownerIds },
       planDate: { $gte: weekStart, $lte: today },
       confirmed: true,
       photoFileId: { $nin: [null, ""] },
@@ -205,9 +223,13 @@ export async function handleTogetherTimeline(event: APIGatewayProxyEventV2) {
   const start = `${month}-01`;
   const end = `${month}-31`;
   const items: TimelineItem[] = [];
+  const { duoOwnerIds, displayNameFor } = await import("../partner.js");
+  const { ObjectId } = await import("../mongo.js");
+  const ownerIds = await duoOwnerIds(user.id, user.role);
 
   const photoPlans = await (await plans())
     .find({
+      ownerId: { $in: ownerIds },
       planDate: { $gte: start, $lte: end },
       confirmed: true,
       photoFileId: { $nin: [null, ""] },
@@ -227,6 +249,7 @@ export async function handleTogetherTimeline(event: APIGatewayProxyEventV2) {
 
   const noteRows = await (await notes())
     .find({
+      authorId: { $in: ownerIds },
       createdAt: {
         $gte: new Date(`${start}T00:00:00+06:00`),
         $lte: new Date(`${end}T23:59:59+06:00`),
@@ -246,7 +269,10 @@ export async function handleTogetherTimeline(event: APIGatewayProxyEventV2) {
   }
 
   const dates = await (await datePlans())
-    .find({ dateKey: { $gte: start, $lte: end } })
+    .find({
+      dateKey: { $gte: start, $lte: end },
+      authorId: { $in: ownerIds },
+    })
     .limit(20)
     .toArray();
   for (const d of dates) {
@@ -254,13 +280,14 @@ export async function handleTogetherTimeline(event: APIGatewayProxyEventV2) {
       at: `${d.dateKey}T18:00:00+06:00`,
       kind: "date",
       title: `Date plan · ${d.dateKey}`,
-      body: d.authorRole === "arin" ? "Arin’s answers" : "Emon’s answers",
+      body: `${d.authorName.split(/\s+/)[0] || "Partner"}’s answers`,
       meta: { authorRole: d.authorRole },
     });
   }
 
   const stars = await (await awards())
     .find({
+      ownerId: { $in: ownerIds },
       studyStar: true,
       awardDate: { $gte: start, $lte: end },
     })
@@ -268,10 +295,11 @@ export async function handleTogetherTimeline(event: APIGatewayProxyEventV2) {
     .toArray();
   const userCol = await users();
   const byId = new Map(
-    (await userCol.find({}).toArray()).map((u) => [
-      String(u._id),
-      u.displayName || (u.role === "arin" ? "Arin" : "Emon"),
-    ]),
+    (
+      await userCol
+        .find({ _id: { $in: ownerIds.map((id) => new ObjectId(id)) } })
+        .toArray()
+    ).map((u) => [String(u._id), displayNameFor(u)]),
   );
   for (const s of stars) {
     items.push({

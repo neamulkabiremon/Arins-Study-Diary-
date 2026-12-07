@@ -152,11 +152,15 @@ async function seedIncompleteOntoTomorrow(
 }
 
 async function postPartnerLine(
-  user: { id: string; role: "arin" | "emon"; displayName?: string },
+  user: {
+    id: string;
+    role: "arin" | "emon" | "member";
+    displayName?: string;
+  },
   body: string,
 ): Promise<boolean> {
-  const authorName =
-    user.displayName || (user.role === "arin" ? "Arin Mahi" : "Emon");
+  const { displayNameFor, partnerEmailFor } = await import("../partner.js");
+  const authorName = displayNameFor(user);
   const col = await notes();
   await col.insertOne({
     authorId: user.id,
@@ -168,18 +172,17 @@ async function postPartnerLine(
 
   void (async () => {
     try {
-      const { arinEmail, emonEmail, sendMail } = await import("../mail/smtp.js");
+      const { sendMail } = await import("../mail/smtp.js");
       const { encouragementNoteEmail } = await import("../mail/templates.js");
-      const partnerRole = user.role === "arin" ? "emon" : "arin";
-      const to = partnerRole === "arin" ? arinEmail() : emonEmail();
-      if (!to) return;
+      const partnerMail = await partnerEmailFor(user.id, user.role);
+      if (!partnerMail?.email) return;
       const mail = encouragementNoteEmail({
         fromName: authorName.split(/\s+/)[0] || authorName,
-        toName: partnerRole === "arin" ? "Arin" : "Emon",
+        toName: partnerMail.name.split(/\s+/)[0] || partnerMail.name,
         body,
-        diaryUrl: `${(process.env.DIARY_APP_URL || "https://arins-study-diary.vercel.app").replace(/\/+$/, "")}/together?tab=notes`,
+        diaryUrl: `${(process.env.DIARY_APP_URL || "https://www.frogoday.com").replace(/\/+$/, "")}/together?tab=notes`,
       });
-      await sendMail({ to, ...mail });
+      await sendMail({ to: partnerMail.email, ...mail });
     } catch {
       /* non-fatal */
     }

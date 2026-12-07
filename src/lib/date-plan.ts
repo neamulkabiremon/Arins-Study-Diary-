@@ -101,7 +101,7 @@ export type DatePlanRecord = {
   dateKey: string;
   answers: DatePlanAnswers;
   authorId: string;
-  authorRole: "arin" | "emon";
+  authorRole: "arin" | "emon" | "member";
   authorName: string;
   createdAt: string;
   updatedAt: string;

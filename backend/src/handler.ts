@@ -8,8 +8,16 @@ import { log } from "./log.js";
 import {
   handleLogin,
   handleMe,
+  handleSignup,
   handleUpdateAvatar,
 } from "./routes/auth.js";
+import {
+  handleAcceptPartnerInvite,
+  handleCreatePartnerInvite,
+  handleGetPartnerInvite,
+  handleRevokePartnerInvite,
+  handleUnlinkPartner,
+} from "./routes/partner.js";
 import { handleCreateNote, handleListNotes } from "./routes/encouragement.js";
 import { handleExtract } from "./routes/extract.js";
 import {
@@ -143,11 +151,29 @@ async function route(event: APIGatewayProxyEventV2) {
   if (method === "POST" && path === "/auth/login") {
     return handleLogin(event);
   }
+  if (method === "POST" && path === "/auth/signup") {
+    return handleSignup(event);
+  }
   if (method === "GET" && path === "/auth/me") {
     return handleMe(event);
   }
   if (method === "POST" && path === "/auth/avatar") {
     return handleUpdateAvatar(event);
+  }
+  if (method === "POST" && path === "/partner/invite") {
+    return handleCreatePartnerInvite(event);
+  }
+  if (method === "GET" && path === "/partner/invite") {
+    return handleGetPartnerInvite(event);
+  }
+  if (method === "DELETE" && path === "/partner/invite") {
+    return handleRevokePartnerInvite(event);
+  }
+  if (method === "POST" && path === "/partner/accept") {
+    return handleAcceptPartnerInvite(event);
+  }
+  if (method === "DELETE" && path === "/partner") {
+    return handleUnlinkPartner(event);
   }
   if (method === "POST" && path === "/extract") {
     return handleExtract(event);

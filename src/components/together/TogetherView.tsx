@@ -9,6 +9,7 @@ import { MemoriesGallery } from "@/components/together/MemoriesGallery";
 import { MemoriesTimeline } from "@/components/together/MemoriesTimeline";
 import { StudyPresence } from "@/components/together/StudyPresence";
 import { UsWeekDigest } from "@/components/together/UsWeekDigest";
+import { PartnerInviteCard } from "@/components/together/PartnerInviteCard";
 import { NotesView } from "@/components/notes/NotesView";
 import { Tag } from "@/components/ui/Tag";
 import { apiGetPartnerToday, hasApiBaseUrl } from "@/lib/api";
@@ -130,11 +131,14 @@ function TogetherInner() {
 
   const myName =
     me?.displayName?.split(/\s+/)[0] ||
-    (me?.role === "emon" ? "Emon" : "Arin");
+    (me?.role === "emon" ? "Emon" : me?.role === "arin" ? "Arin" : "You");
   const partnerName =
     data?.partner.displayName.split(/\s+/)[0] ??
-    (me?.role === "arin" ? "Emon" : "Arin");
-  const partnerFull = data?.partner.displayName ?? partnerName;
+    me?.partner?.displayName?.split(/\s+/)[0] ??
+    "Partner";
+  const partnerFull =
+    data?.partner.displayName ?? me?.partner?.displayName ?? partnerName;
+  const hasPartner = Boolean(data?.partner || me?.partner);
 
   const done = data?.plan
     ? data.plan.tasks.filter((t) => t.completed).length
@@ -153,6 +157,7 @@ function TogetherInner() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-4">
+      {!hasPartner ? <PartnerInviteCard /> : null}
       {/* Compact duo hero — progress + cheer above the fold */}
       <section className="relative overflow-hidden rounded-[1.35rem] bg-gradient-to-br from-lavender-soft via-[#f7f0fb] to-gold-soft/40 px-4 py-4 sm:px-5 sm:py-4">
         <div className="pointer-events-none absolute -right-2 top-1 opacity-60">
