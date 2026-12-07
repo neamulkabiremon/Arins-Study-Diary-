@@ -4,8 +4,8 @@
   "description": "Soft daily plans with Frogo — one Frog first, partner accountability.",
   "start_url": "/today",
   "display": "standalone",
-  "background_color": "#DCCEF0",
-  "theme_color": "#DCCEF0",
+  "background_color": "#BB94E3",
+  "theme_color": "#BB94E3",
   "orientation": "portrait-primary",
   "categories": ["productivity", "lifestyle"],
   "icons": [

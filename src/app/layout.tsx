@@ -27,8 +27,14 @@ export const metadata: Metadata = {
   applicationName: "Frogoday",
   manifest: "/manifest.webmanifest",
   icons: {
-    icon: [{ url: "/brand/frogoday-icon.jpg", type: "image/jpeg" }],
-    apple: [{ url: "/brand/pip-app-icon.jpg", type: "image/jpeg" }],
+    icon: [
+      { url: "/brand/frogoday-app-icon.png", type: "image/png", sizes: "1024x1024" },
+      { url: "/brand/frogoday-icon.jpg", type: "image/jpeg" },
+    ],
+    apple: [
+      { url: "/brand/frogoday-app-icon.png", type: "image/png", sizes: "1024x1024" },
+      { url: "/brand/pip-app-icon.jpg", type: "image/jpeg" },
+    ],
   },
   appleWebApp: {
     capable: true,
