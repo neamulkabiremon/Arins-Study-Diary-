@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import {
   apiCancelReward,
@@ -120,6 +120,16 @@ export function NotesView({ embedded = false }: { embedded?: boolean }) {
     () => [...notes].sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
     [notes],
   );
+
+  // Recover notes after a failed hydrate / outage — refreshLive now loads them.
+  const notesRetryRef = useRef(false);
+  useEffect(() => {
+    if (demoMode || !hasApiBaseUrl() || notes.length > 0 || notesRetryRef.current) {
+      return;
+    }
+    notesRetryRef.current = true;
+    void refreshLive();
+  }, [demoMode, notes.length, refreshLive]);
 
   const openClaims = useMemo(() => {
     const list = weekly.recentClaims.length

@@ -460,7 +460,17 @@ export function DiaryProvider({
             })
             .catch(() => undefined);
         }
-        if (notesRes?.notes) setNotes(notesRes.notes);
+        if (notesRes?.notes) {
+          setNotes(notesRes.notes);
+        } else {
+          // Soft failures (aborted / brief outage) left notes stuck empty — retry once.
+          void apiListNotes()
+            .then((res) => {
+              if (cancelled || !res?.notes) return;
+              setNotes(res.notes);
+            })
+            .catch(() => undefined);
+        }
         setNotesReady(true);
 
         // Photos are optional enrichment — never block the checklist on them.
@@ -481,7 +491,16 @@ export function DiaryProvider({
         console.warn("[diary] hydrate failed:", msg);
         if (!cancelled) {
           setSyncError(msg);
-          setNotesReady(true);
+          // Today may have failed (e.g. dead gateway) while notes are fine — still try.
+          void apiListNotes()
+            .then((res) => {
+              if (cancelled || !res?.notes) return;
+              setNotes(res.notes);
+            })
+            .catch(() => undefined)
+            .finally(() => {
+              if (!cancelled) setNotesReady(true);
+            });
         }
       } finally {
         if (!cancelled) setHydrated(true);
@@ -632,6 +651,7 @@ export function DiaryProvider({
         apiGetTodayPlan(),
         apiGetTomorrowPlan(),
         apiGetWeekProgress(),
+        apiListNotes(),
       ]);
       const todayRes =
         settled[0].status === "fulfilled" ? settled[0].value : null;
@@ -639,6 +659,8 @@ export function DiaryProvider({
         settled[1].status === "fulfilled" ? settled[1].value : null;
       const weekRes =
         settled[2].status === "fulfilled" ? settled[2].value : null;
+      const notesRes =
+        settled[3].status === "fulfilled" ? settled[3].value : null;
 
       if (!todayRes) {
         throw new Error("Could not load today");
@@ -676,6 +698,11 @@ export function DiaryProvider({
         setWalletReady(true);
         setStreak(todayRes.streak ?? weekRes.streak ?? 0);
         if (weekRes.claim) setClaims([weekRes.claim]);
+      }
+
+      if (notesRes?.notes) {
+        setNotes(notesRes.notes);
+        setNotesReady(true);
       }
 
       // Photos are optional — finish pull-to-refresh without waiting on them.
