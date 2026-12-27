@@ -2,7 +2,7 @@ import { randomUUID } from "crypto";
 import type { APIGatewayProxyEventV2 } from "aws-lambda";
 import type { ServerResponse } from "http";
 import { z } from "zod";
-import { requireUser } from "../auth.js";
+import { requireUser, type AuthUser } from "../auth.js";
 import {
   completeFrogReply,
   streamFrogReply,
@@ -23,7 +23,12 @@ import {
 } from "../bedrock/frog-models.js";
 import { dhakaTomorrowString } from "../dates.js";
 import { corsHeaders, json, parseJsonBody } from "../http.js";
-import { frogConversations, frogProjects, ObjectId } from "../mongo.js";
+import {
+  frogChatJobs,
+  frogConversations,
+  frogProjects,
+  ObjectId,
+} from "../mongo.js";
 import type {
   FrogChatMessage,
   FrogConversationDoc,
@@ -346,6 +351,13 @@ async function prepareChat(
 ): Promise<PreparedChat> {
   const user = await requireUser(event);
   const body = chatBodySchema.parse(parseJsonBody(event));
+  return prepareChatForUser(user, body);
+}
+
+async function prepareChatForUser(
+  user: AuthUser,
+  body: z.infer<typeof chatBodySchema>,
+): Promise<PreparedChat> {
   const message = (body.message ?? "").trim();
   const attachments = (body.attachments ?? []) as FrogAttachment[];
   if (!message && attachments.length === 0 && !body.regenerate) {
@@ -703,29 +715,30 @@ async function persistAssistant(
   if (prepared.temporary || !prepared.col || !prepared.conversationId) {
     return assistantMessage;
   }
-  if (prepared.replaceAssistantOnly) {
-    await prepared.col.updateOne(
-      { _id: prepared.conversationId },
-      {
-        $push: { messages: assistantMessage },
-        $set: { updatedAt: now },
-      },
-    );
-  } else {
-    await prepared.col.updateOne(
-      { _id: prepared.conversationId },
-      {
-        $push: {
-          messages: { $each: [prepared.userMessage, assistantMessage] },
-        },
-        $set: {
-          updatedAt: now,
-          ...(prepared.isNew ? { title: prepared.title } : {}),
-        },
-      },
-    );
-  }
+  await prepared.col.updateOne(
+    { _id: prepared.conversationId },
+    {
+      $push: { messages: assistantMessage },
+      $set: { updatedAt: now },
+    },
+  );
   return assistantMessage;
+}
+
+async function persistUserTurn(prepared: PreparedChat) {
+  if (prepared.temporary || !prepared.col || !prepared.conversationId) return;
+  if (prepared.replaceAssistantOnly) return;
+  const now = new Date();
+  await prepared.col.updateOne(
+    { _id: prepared.conversationId },
+    {
+      $push: { messages: prepared.userMessage },
+      $set: {
+        updatedAt: now,
+        ...(prepared.isNew ? { title: prepared.title } : {}),
+      },
+    },
+  );
 }
 
 async function finishReply(
@@ -837,12 +850,241 @@ async function runModelWithFallback(prepared: PreparedChat) {
   throw lastErr instanceof Error ? lastErr : new Error("Frog model unavailable");
 }
 
-/** Lambda-safe buffered chat. */
+type PreparedSnapshot = {
+  userId: string;
+  conversationId: string | null;
+  projectId: string | null;
+  projectName: string | null;
+  projectInstructions: string | null;
+  title: string;
+  history: FrogTurn[];
+  userMessage: {
+    id: string;
+    role: "user" | "assistant";
+    content: string;
+    createdAt: string;
+  };
+  isNew: boolean;
+  temporary: boolean;
+  regenerate: boolean;
+  mode: FrogMode;
+  diaryContext: string | null;
+  memoryContext: string | null;
+  replaceAssistantOnly: boolean;
+  modelRequested: FrogModelTier;
+  modelTier: Exclude<FrogModelTier, "auto">;
+  modelId: string;
+  modelFamily: string;
+  modelLabel: string;
+  modelCostLabel: string;
+};
+
+function snapshotPrepared(prepared: PreparedChat): PreparedSnapshot {
+  return {
+    userId: prepared.userId,
+    conversationId: prepared.conversationId
+      ? String(prepared.conversationId)
+      : null,
+    projectId: prepared.projectId,
+    projectName: prepared.projectName,
+    projectInstructions: prepared.projectInstructions,
+    title: prepared.title,
+    history: prepared.history,
+    userMessage: {
+      id: prepared.userMessage.id,
+      role: prepared.userMessage.role,
+      content: prepared.userMessage.content,
+      createdAt: prepared.userMessage.createdAt.toISOString(),
+    },
+    isNew: prepared.isNew,
+    temporary: prepared.temporary,
+    regenerate: prepared.regenerate,
+    mode: prepared.mode,
+    diaryContext: prepared.diaryContext,
+    memoryContext: prepared.memoryContext,
+    replaceAssistantOnly: prepared.replaceAssistantOnly,
+    modelRequested: prepared.modelRequested,
+    modelTier: prepared.modelTier,
+    modelId: prepared.modelId,
+    modelFamily: prepared.modelFamily,
+    modelLabel: prepared.modelLabel,
+    modelCostLabel: prepared.modelCostLabel,
+  };
+}
+
+async function restorePrepared(snap: PreparedSnapshot): Promise<PreparedChat> {
+  const col = snap.temporary ? null : await frogConversations();
+  return {
+    userId: snap.userId,
+    col,
+    conversationId: snap.conversationId
+      ? new ObjectId(snap.conversationId)
+      : null,
+    projectId: snap.projectId,
+    projectName: snap.projectName,
+    projectInstructions: snap.projectInstructions,
+    title: snap.title,
+    history: snap.history,
+    userMessage: {
+      id: snap.userMessage.id,
+      role: snap.userMessage.role,
+      content: snap.userMessage.content,
+      createdAt: new Date(snap.userMessage.createdAt),
+    },
+    isNew: snap.isNew,
+    temporary: snap.temporary,
+    regenerate: snap.regenerate,
+    mode: snap.mode,
+    diaryContext: snap.diaryContext,
+    memoryContext: snap.memoryContext,
+    replaceAssistantOnly: snap.replaceAssistantOnly,
+    modelRequested: snap.modelRequested,
+    modelTier: snap.modelTier,
+    modelId: snap.modelId,
+    modelFamily: snap.modelFamily,
+    modelLabel: snap.modelLabel,
+    modelCostLabel: snap.modelCostLabel,
+  };
+}
+
+async function runPreparedChat(prepared: PreparedChat) {
+  const raw = await runModelWithFallback(prepared);
+  return finishReply(prepared, raw);
+}
+
+async function enqueueFrogJob(prepared: PreparedChat) {
+  const jobs = await frogChatJobs();
+  const now = new Date();
+  const insert = await jobs.insertOne({
+    ownerId: prepared.userId,
+    status: "queued",
+    prepared: snapshotPrepared(prepared) as unknown as Record<string, unknown>,
+    result: null,
+    error: null,
+    createdAt: now,
+    updatedAt: now,
+  });
+  const jobId = String(insert.insertedId);
+  const fn = process.env.AWS_LAMBDA_FUNCTION_NAME;
+  if (!fn) {
+    await processFrogChatJob(jobId);
+    const done = await jobs.findOne({ _id: insert.insertedId });
+    if (done?.status === "done" && done.result) return { inline: done.result };
+    throw Object.assign(new Error(done?.error || "Frog AI failed"), {
+      statusCode: 502,
+    });
+  }
+  const { LambdaClient, InvokeCommand } = await import(
+    "@aws-sdk/client-lambda"
+  );
+  const client = new LambdaClient({});
+  await client.send(
+    new InvokeCommand({
+      FunctionName: fn,
+      Qualifier: "live",
+      InvocationType: "Event",
+      Payload: Buffer.from(
+        JSON.stringify({ source: "frogoday.frog-job", jobId }),
+      ),
+    }),
+  );
+  return { inline: null, jobId };
+}
+
+export async function processFrogChatJob(jobId: string) {
+  if (!ObjectId.isValid(jobId)) return;
+  const jobs = await frogChatJobs();
+  const claimed = await jobs.findOneAndUpdate(
+    { _id: new ObjectId(jobId), status: { $in: ["queued", "running"] } },
+    { $set: { status: "running", updatedAt: new Date() } },
+    { returnDocument: "after" },
+  );
+  if (!claimed) return;
+  try {
+    const prepared = await restorePrepared(
+      claimed.prepared as unknown as PreparedSnapshot,
+    );
+    const result = await runPreparedChat(prepared);
+    await jobs.updateOne(
+      { _id: claimed._id },
+      {
+        $set: {
+          status: "done",
+          result: result as unknown as Record<string, unknown>,
+          error: null,
+          updatedAt: new Date(),
+        },
+      },
+    );
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Frog AI failed";
+    await jobs.updateOne(
+      { _id: claimed._id },
+      {
+        $set: {
+          status: "error",
+          error: message,
+          updatedAt: new Date(),
+        },
+      },
+    );
+  }
+}
+
+export async function handleGetFrogChatJob(
+  event: APIGatewayProxyEventV2,
+  id: string,
+) {
+  const user = await requireUser(event);
+  if (!ObjectId.isValid(id)) {
+    return json(404, { error: "Job not found" }, event);
+  }
+  const jobs = await frogChatJobs();
+  const job = await jobs.findOne({ _id: new ObjectId(id), ownerId: user.id });
+  if (!job) return json(404, { error: "Job not found" }, event);
+  return json(
+    200,
+    {
+      jobId: String(job._id),
+      status: job.status,
+      result: job.status === "done" ? job.result : null,
+      error: job.status === "error" ? job.error : null,
+    },
+    event,
+  );
+}
+
+/** Lambda-safe chat: persist the prompt, then finish in a worker so API GW 30s cannot drop long replies. */
 export async function handleFrogChat(event: APIGatewayProxyEventV2) {
   const prepared = await prepareChat(event);
-  const raw = await runModelWithFallback(prepared);
-  const result = await finishReply(prepared, raw);
-  return json(200, result, event);
+  await persistUserTurn(prepared);
+  const enqueued = await enqueueFrogJob(prepared);
+  if (enqueued.inline) {
+    return json(200, enqueued.inline, event);
+  }
+  return json(
+    202,
+    {
+      pending: true,
+      jobId: enqueued.jobId,
+      conversationId: prepared.conversationId
+        ? String(prepared.conversationId)
+        : `temp-${prepared.userMessage.id}`,
+      title: prepared.title,
+      projectId: prepared.projectId,
+      userMessage: serializeMessage(prepared.userMessage),
+      temporary: prepared.temporary,
+      model: {
+        requested: prepared.modelRequested,
+        tier: prepared.modelTier,
+        family: prepared.modelFamily,
+        label: prepared.modelLabel,
+        costLabel: prepared.modelCostLabel,
+        modelId: prepared.modelId,
+      },
+    },
+    event,
+  );
 }
 
 function writeSse(res: ServerResponse, event: string, data: unknown) {
@@ -867,6 +1109,7 @@ export async function streamFrogChatLocal(
 
   try {
     const prepared = await prepareChat(event);
+    await persistUserTurn(prepared);
 
     let full = "";
     const streamCascade: Exclude<FrogModelTier, "auto">[] =

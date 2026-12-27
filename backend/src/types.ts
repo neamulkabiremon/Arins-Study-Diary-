@@ -392,6 +392,17 @@ export interface FrogChatMessage {
   createdAt: Date;
 }
 
+export interface FrogChatJobDoc {
+  _id?: ObjectId;
+  ownerId: string;
+  status: "queued" | "running" | "done" | "error";
+  prepared: Record<string, unknown>;
+  result?: Record<string, unknown> | null;
+  error?: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 export interface FrogConversationDoc {
   _id?: ObjectId;
   ownerId: string;

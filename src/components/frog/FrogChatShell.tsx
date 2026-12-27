@@ -794,7 +794,7 @@ export function FrogChatShell({
     }
 
     const plain = e.clipboardData.getData("text/plain");
-    if (plain && plain.length > 2500) {
+    if (plain && plain.length > 8000) {
       e.preventDefault();
       try {
         const note = await largeTextToAttachment(plain);
@@ -974,6 +974,7 @@ export function FrogChatShell({
       );
       if (!opts.regenerate) setDraft(opts.message);
       setError(err instanceof Error ? err.message : "Frog AI failed");
+      throw err;
     } finally {
       if (abortRef.current === ac) abortRef.current = null;
       setSending(false);
@@ -991,13 +992,18 @@ export function FrogChatShell({
       data: f.data,
     }));
     if (!text && !attachments.length) return;
+    const pendingFiles = files;
     setDraft("");
     setFiles([]);
-    await runChat({
-      message: text,
-      editMessageId: editingId,
-      attachments,
-    });
+    try {
+      await runChat({
+        message: text,
+        editMessageId: editingId,
+        attachments,
+      });
+    } catch {
+      setFiles(pendingFiles);
+    }
   }
 
   function regenerate() {

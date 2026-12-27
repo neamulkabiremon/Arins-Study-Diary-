@@ -124,7 +124,7 @@ Parameters:
 
 Globals:
   Function:
-    Timeout: 60
+    Timeout: 90
     MemorySize: 1024
     Runtime: nodejs20.x
     Architectures:
@@ -412,6 +412,11 @@ Resources:
                 - ssm:GetParameters
               Resource:
                 - !Sub "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/arins-diary/media/*"
+            - Effect: Allow
+              Action:
+                - lambda:InvokeFunction
+              Resource:
+                - !Sub "arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:${AWS::StackName}-*"
       Events:
         Proxy:
           Type: HttpApi

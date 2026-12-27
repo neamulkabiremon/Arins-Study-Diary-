@@ -1876,6 +1876,75 @@ export async function apiFrogChat(
     );
   }
 
+  if (res.status === 202 || contentType.includes("application/json")) {
+    const pending = (await res.clone().json().catch(() => null)) as {
+      pending?: boolean;
+      jobId?: string;
+      conversationId?: string;
+      title?: string;
+      projectId?: string | null;
+      userMessage?: FrogMessageDto;
+      temporary?: boolean;
+      model?: FrogModelUsed;
+    } | null;
+    if (pending?.pending && pending.jobId) {
+      handlers.onMeta?.({
+        conversationId: pending.conversationId || "",
+        title: pending.title || "New chat",
+        projectId: pending.projectId,
+        userMessage: pending.userMessage!,
+        temporary: pending.temporary,
+        model: pending.model,
+      });
+      const started = Date.now();
+      while (Date.now() - started < 85_000) {
+        if (handlers.signal?.aborted) {
+          throw new DOMException("Aborted", "AbortError");
+        }
+        await new Promise((r) => setTimeout(r, 800));
+        const poll = await fetch(
+          `${apiBase()}/frog/jobs/${encodeURIComponent(pending.jobId)}`,
+          { headers: { ...authHeader() }, signal: handlers.signal },
+        );
+        const job = (await poll.json().catch(() => ({}))) as {
+          status?: string;
+          error?: string | null;
+          result?: {
+            conversationId: string;
+            title: string;
+            projectId?: string | null;
+            message: FrogMessageDto;
+            userMessage?: FrogMessageDto;
+            temporary?: boolean;
+            actions?: FrogAppliedAction[];
+            model?: FrogModelUsed;
+          } | null;
+        };
+        if (!poll.ok) {
+          throw new Error(job.error ?? "Frog AI could not reply");
+        }
+        if (job.status === "error") {
+          throw new Error(job.error || "Frog AI failed");
+        }
+        if (job.status === "done" && job.result?.message) {
+          handlers.onToken?.(job.result.message.content);
+          handlers.onDone?.({
+            conversationId: job.result.conversationId,
+            title: job.result.title,
+            projectId: job.result.projectId,
+            message: job.result.message,
+            userMessage: job.result.userMessage,
+            temporary: job.result.temporary,
+            actions: job.result.actions,
+            model: job.result.model,
+          });
+          return;
+        }
+      }
+      throw new Error("Frog AI is taking longer than usual. Open the chat again in a moment.");
+    }
+  }
+
   if (contentType.includes("text/event-stream") && res.body) {
     const reader = res.body.getReader();
     const decoder = new TextDecoder();

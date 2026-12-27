@@ -104,7 +104,9 @@ import {
   handleCreateFrogConversation,
   handleDeleteFrogConversation,
   handleFrogChat,
+  handleGetFrogChatJob,
   handleGetFrogConversation,
+  processFrogChatJob,
   handleImproveFrogPrompt,
   handleListFrogConversations,
   handleListFrogModels,
@@ -424,6 +426,9 @@ async function route(event: APIGatewayProxyEventV2) {
   if (method === "POST" && path === "/frog/chat") {
     return handleFrogChat(event);
   }
+  if (method === "GET" && path.startsWith("/frog/jobs/")) {
+    return handleGetFrogChatJob(event, path.slice("/frog/jobs/".length));
+  }
   if (method === "POST" && path === "/frog/improve-prompt") {
     return handleImproveFrogPrompt(event);
   }
@@ -467,6 +472,18 @@ function isHttpApiEvent(event: unknown): event is APIGatewayProxyEventV2 {
 
 export const handler: APIGatewayProxyHandlerV2 = async (event) => {
   try {
+    // Background Frog chat worker (API Gateway 30s cannot wait on long replies).
+    if (
+      !isHttpApiEvent(event) &&
+      typeof event === "object" &&
+      event !== null &&
+      (event as { source?: string }).source === "frogoday.frog-job"
+    ) {
+      const jobId = String((event as { jobId?: string }).jobId || "");
+      await processFrogChatJob(jobId);
+      return json(200, { ok: true, source: "frog-job" });
+    }
+
     // Schedule events go to DiaryTickFunction; keep a soft fallback for old wiring.
     if (!isHttpApiEvent(event)) {
       const started = Date.now();

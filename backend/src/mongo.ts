@@ -4,6 +4,7 @@ import type {
   EncouragementDoc,
   DatePlanDoc,
   EveningCloseDoc,
+  FrogChatJobDoc,
   FrogConversationDoc,
   FrogMemoryDoc,
   FrogProjectDoc,
@@ -177,6 +178,10 @@ async function ensureIndexes(database: Db) {
     },
     { key: { person: 1, updatedAt: -1 } },
   ]);
+  await database.collection<FrogChatJobDoc>("frog_chat_jobs").createIndexes([
+    { key: { ownerId: 1, createdAt: -1 } },
+    { key: { createdAt: 1 }, expireAfterSeconds: 60 * 60 * 24 },
+  ]);
   await database
     .collection<FrogConversationDoc>("frog_conversations")
     .createIndexes([
@@ -265,6 +270,10 @@ export async function moneyMonthLimits(): Promise<
 
 export async function mediaObjects(): Promise<Collection<MediaObjectDoc>> {
   return (await getDb()).collection<MediaObjectDoc>("media_objects");
+}
+
+export async function frogChatJobs(): Promise<Collection<FrogChatJobDoc>> {
+  return (await getDb()).collection<FrogChatJobDoc>("frog_chat_jobs");
 }
 
 export async function frogConversations(): Promise<
