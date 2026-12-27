@@ -68,6 +68,10 @@ else
   MODEL="${BEDROCK_MODEL_ID:-global.anthropic.claude-sonnet-4-6}"
   MAIL_MODEL="${BEDROCK_MAIL_MODEL_ID:-global.anthropic.claude-haiku-4-5-20251001-v1:0}"
   OPUS_MODEL="${BEDROCK_OPUS_MODEL_ID:-global.anthropic.claude-opus-4-5-20251101-v1:0}"
+  # .env may still hold us-east-1 inference profiles; those IDs are invalid in Mumbai.
+  MODEL="${MODEL/us.anthropic./global.anthropic.}"
+  MAIL_MODEL="${MAIL_MODEL/us.anthropic./global.anthropic.}"
+  OPUS_MODEL="${OPUS_MODEL/us.anthropic./global.anthropic.}"
 fi
 ENABLE_TICK="${ENABLE_REMINDER_TICK:-true}"
 # Use on-demand Lambda unless explicitly overridden.
@@ -139,6 +143,12 @@ OVERRIDE_ARGS=(
 
 # Optional custom API domain (only when ACM ARN is set — empty breaks sam overrides)
 if [[ -n "${API_CERTIFICATE_ARN:-}" ]]; then
+  CERT_REGION="$(echo "$API_CERTIFICATE_ARN" | cut -d: -f4)"
+  if [[ -n "$CERT_REGION" && "$CERT_REGION" != "$REGION" ]]; then
+    echo "API_CERTIFICATE_ARN is in $CERT_REGION but deploy region is $REGION." >&2
+    echo "Pass the regional ACM cert, e.g. API_CERTIFICATE_ARN=arn:aws:acm:${REGION}:..." >&2
+    exit 1
+  fi
   OVERRIDE_ARGS+=(
     "ApiCustomDomain=${API_CUSTOM_DOMAIN:-api.frogoday.com}"
     "ApiCertificateArn=${API_CERTIFICATE_ARN}"
