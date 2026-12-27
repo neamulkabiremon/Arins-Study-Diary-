@@ -1,23 +1,16 @@
 import type { Metadata, Viewport } from "next";
-import { Libre_Baskerville, Source_Sans_3 } from "next/font/google";
+import "@fontsource/libre-baskerville/latin-400.css";
+import "@fontsource/libre-baskerville/latin-700.css";
+import "@fontsource/libre-baskerville/latin-400-italic.css";
+import "@fontsource/libre-baskerville/latin-700-italic.css";
+import "@fontsource/source-sans-3/latin-400.css";
+import "@fontsource/source-sans-3/latin-600.css";
+import "@fontsource/source-sans-3/latin-700.css";
 import { AppShell } from "@/components/layout/AppShell";
 import { Providers } from "@/components/Providers";
 import { isDemoMode } from "@/lib/mode";
 import { DEMO_BANNER } from "@/lib/demo-data";
 import "./globals.css";
-
-const display = Libre_Baskerville({
-  subsets: ["latin"],
-  weight: ["400", "700"],
-  variable: "--font-libre",
-  style: ["normal", "italic"],
-});
-
-const body = Source_Sans_3({
-  subsets: ["latin"],
-  weight: ["400", "600", "700"],
-  variable: "--font-source",
-});
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://www.frogoday.com"),
@@ -77,9 +70,9 @@ export default function RootLayout({
 }>) {
   const demo = isDemoMode();
   return (
-    <html lang="en" className={`${display.variable} ${body.variable}`}>
+    <html lang="en">
       <body
-        className={`${display.variable} ${body.variable} antialiased`}
+        className="antialiased"
         suppressHydrationWarning
       >
         <Providers demoMode={demo}>

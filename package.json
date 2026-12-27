@@ -20,6 +20,8 @@
     "media:keys": "npm --prefix backend run media:keys"
   },
   "dependencies": {
+    "@fontsource/libre-baskerville": "^6.0.1",
+    "@fontsource/source-sans-3": "^6.0.1",
     "@supabase/ssr": "^0.7.0",
     "@supabase/supabase-js": "^2.81.0",
     "date-fns": "^4.1.0",
