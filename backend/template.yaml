@@ -30,6 +30,10 @@ Parameters:
     Type: String
     Default: us.anthropic.claude-haiku-4-5-20251001-v1:0
     Description: Cheaper model for high-frequency mail personalization + Frog Light
+  BedrockOpusModelId:
+    Type: String
+    Default: us.anthropic.claude-opus-4-5-20251101-v1:0
+    Description: Strongest Frog model (use global.* profile outside us-east-1)
   MailAi:
     Type: String
     Default: "true"
@@ -104,6 +108,19 @@ Parameters:
   MediaPrivateKeySsmParam:
     Type: String
     Default: /arins-diary/media/cf-private-key
+  EnableReminderTick:
+    Type: String
+    Default: "true"
+    AllowedValues:
+      - "true"
+      - "false"
+    Description: Set false on a parallel region stack so only one tick sends mail
+  ProvisionedConcurrency:
+    Type: Number
+    Default: 0
+    MinValue: 0
+    MaxValue: 5
+    Description: API alias warm instances (0 for on-demand)
 
 Globals:
   Function:
@@ -126,8 +143,9 @@ Globals:
         BEDROCK_MAIL_MODEL_ID: !Ref BedrockMailModelId
         BEDROCK_HAIKU_MODEL_ID: !Ref BedrockMailModelId
         BEDROCK_STRONG_MODEL_ID: !Ref BedrockModelId
-        BEDROCK_OPUS_MODEL_ID: "us.anthropic.claude-opus-4-5-20251101-v1:0"
+        BEDROCK_OPUS_MODEL_ID: !Ref BedrockOpusModelId
         BEDROCK_IMAGE_MODEL_ID: "us.stability.stable-image-control-sketch-v1:0"
+        # Image models stay in us-east-1; Lambda can invoke cross-region.
         BEDROCK_IMAGE_REGION: us-east-1
         BEDROCK_IMAGE_CONTROL_STRENGTH: "0.22"
         MAIL_AI: !Ref MailAi
@@ -163,6 +181,8 @@ Conditions:
   HasApiCustomDomain: !And
     - !Not [!Equals [!Ref ApiCustomDomain, ""]]
     - !Not [!Equals [!Ref ApiCertificateArn, ""]]
+  ReminderTickEnabled: !Equals [!Ref EnableReminderTick, "true"]
+  HasProvisionedConcurrency: !Not [!Equals [!Ref ProvisionedConcurrency, 0]]
 
 Resources:
   DiaryMediaBucket:
@@ -239,7 +259,8 @@ Resources:
     Condition: HasMediaSigning
     Properties:
       PublicKeyConfig:
-        CallerReference: arins-diary-media-signing-key-v1
+        # CloudFront keys are global — must differ from the us-east-1 stack.
+        CallerReference: !Sub "${AWS::StackName}-media-signing-key-v1"
         Name: !Sub "${AWS::StackName}-media-pub"
         EncodedKey: !Sub "{{resolve:ssm:${MediaPublicKeySsmParam}}}"
         Comment: Signed URL key for private notebook/receipt photos
@@ -361,10 +382,12 @@ Resources:
       CodeUri: dist/
       Handler: handler.handler
       Description: Arin's Study Diary API router
-      # Keep 1 warm instance so photo extract / Today hydrate stay snappy.
+      # Keep a warm alias when ProvisionedConcurrency > 0 (skip on dual-region).
       AutoPublishAlias: live
-      ProvisionedConcurrencyConfig:
-        ProvisionedConcurrentExecutions: 1
+      ProvisionedConcurrencyConfig: !If
+        - HasProvisionedConcurrency
+        - ProvisionedConcurrentExecutions: !Ref ProvisionedConcurrency
+        - !Ref AWS::NoValue
       Policies:
         - Statement:
             - Effect: Allow
@@ -411,21 +434,27 @@ Resources:
       Handler: tick.handler
       Description: Reminder / digest tick (Asia/Dhaka)
       MemorySize: 512
-      # Cap tick so it cannot starve the API under the account concurrency pool.
-      ReservedConcurrentExecutions: 2
+      # Reserved concurrency omitted for dual-region deploy (account unreserved floor).
+      # Re-add ReservedConcurrentExecutions: 2 later once us-east-1 stack is retired.
       Policies:
         - Statement:
             - Effect: Allow
               Action:
                 - bedrock:InvokeModel
               Resource: "*"
+            - Effect: Allow
+              Action: s3:DeleteObject
+              Resource:
+                - !Sub "${DiaryMediaBucket.Arn}/notebooks/*"
+                - !Sub "${DiaryMediaBucket.Arn}/receipts/*"
+                - !Sub "${DiaryMediaBucket.Arn}/fulfillment/*"
       Events:
         ReminderTick:
           Type: Schedule
           Properties:
             Schedule: rate(1 minute)
             Description: Tick study reminder + nightly digest emails (Asia/Dhaka)
-            Enabled: true
+            Enabled: !If [ReminderTickEnabled, true, false]
 
   DiaryApiDomainName:
     Type: AWS::ApiGatewayV2::DomainName

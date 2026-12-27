@@ -12,6 +12,18 @@ if [[ ! -f "$ENV_FILE" ]]; then
   exit 1
 fi
 
+# Preserve CLI overrides so `.env` cannot clobber an intentional region/stack switch.
+# Use +isset so empty strings (e.g. API_CUSTOM_DOMAIN='') still win over .env.
+[[ "${AWS_REGION+isset}" == "isset" ]] && PRESERVE_AWS_REGION="$AWS_REGION" && HAD_AWS_REGION=1 || HAD_AWS_REGION=0
+[[ "${STACK_NAME+isset}" == "isset" ]] && PRESERVE_STACK_NAME="$STACK_NAME" && HAD_STACK_NAME=1 || HAD_STACK_NAME=0
+[[ "${API_CERTIFICATE_ARN+isset}" == "isset" ]] && PRESERVE_API_CERTIFICATE_ARN="$API_CERTIFICATE_ARN" && HAD_API_CERTIFICATE_ARN=1 || HAD_API_CERTIFICATE_ARN=0
+[[ "${API_CUSTOM_DOMAIN+isset}" == "isset" ]] && PRESERVE_API_CUSTOM_DOMAIN="$API_CUSTOM_DOMAIN" && HAD_API_CUSTOM_DOMAIN=1 || HAD_API_CUSTOM_DOMAIN=0
+[[ "${ENABLE_REMINDER_TICK+isset}" == "isset" ]] && PRESERVE_ENABLE_REMINDER_TICK="$ENABLE_REMINDER_TICK" && HAD_ENABLE_REMINDER_TICK=1 || HAD_ENABLE_REMINDER_TICK=0
+[[ "${PROVISIONED_CONCURRENCY+isset}" == "isset" ]] && PRESERVE_PROVISIONED_CONCURRENCY="$PROVISIONED_CONCURRENCY" && HAD_PROVISIONED_CONCURRENCY=1 || HAD_PROVISIONED_CONCURRENCY=0
+[[ "${BEDROCK_MODEL_ID+isset}" == "isset" ]] && PRESERVE_BEDROCK_MODEL_ID="$BEDROCK_MODEL_ID" && HAD_BEDROCK_MODEL_ID=1 || HAD_BEDROCK_MODEL_ID=0
+[[ "${BEDROCK_MAIL_MODEL_ID+isset}" == "isset" ]] && PRESERVE_BEDROCK_MAIL_MODEL_ID="$BEDROCK_MAIL_MODEL_ID" && HAD_BEDROCK_MAIL_MODEL_ID=1 || HAD_BEDROCK_MAIL_MODEL_ID=0
+[[ "${BEDROCK_OPUS_MODEL_ID+isset}" == "isset" ]] && PRESERVE_BEDROCK_OPUS_MODEL_ID="$BEDROCK_OPUS_MODEL_ID" && HAD_BEDROCK_OPUS_MODEL_ID=1 || HAD_BEDROCK_OPUS_MODEL_ID=0
+
 # Parse .env without bash expanding $ in passwords
 while IFS= read -r line || [[ -n "$line" ]]; do
   line="${line%$'\r'}"
@@ -27,6 +39,17 @@ while IFS= read -r line || [[ -n "$line" ]]; do
   export "$key=$val"
 done < "$ENV_FILE"
 
+# Re-apply CLI overrides after .env load (including empty values)
+[[ "$HAD_AWS_REGION" == "1" ]] && export AWS_REGION="$PRESERVE_AWS_REGION"
+[[ "$HAD_STACK_NAME" == "1" ]] && export STACK_NAME="$PRESERVE_STACK_NAME"
+[[ "$HAD_API_CERTIFICATE_ARN" == "1" ]] && export API_CERTIFICATE_ARN="$PRESERVE_API_CERTIFICATE_ARN"
+[[ "$HAD_API_CUSTOM_DOMAIN" == "1" ]] && export API_CUSTOM_DOMAIN="$PRESERVE_API_CUSTOM_DOMAIN"
+[[ "$HAD_ENABLE_REMINDER_TICK" == "1" ]] && export ENABLE_REMINDER_TICK="$PRESERVE_ENABLE_REMINDER_TICK"
+[[ "$HAD_PROVISIONED_CONCURRENCY" == "1" ]] && export PROVISIONED_CONCURRENCY="$PRESERVE_PROVISIONED_CONCURRENCY"
+[[ "$HAD_BEDROCK_MODEL_ID" == "1" ]] && export BEDROCK_MODEL_ID="$PRESERVE_BEDROCK_MODEL_ID"
+[[ "$HAD_BEDROCK_MAIL_MODEL_ID" == "1" ]] && export BEDROCK_MAIL_MODEL_ID="$PRESERVE_BEDROCK_MAIL_MODEL_ID"
+[[ "$HAD_BEDROCK_OPUS_MODEL_ID" == "1" ]] && export BEDROCK_OPUS_MODEL_ID="$PRESERVE_BEDROCK_OPUS_MODEL_ID"
+
 : "${MONGODB_URI:?Set MONGODB_URI in .env}"
 : "${APP_JWT_SECRET:?Set APP_JWT_SECRET in .env}"
 : "${ARIN_EMAIL:?Set ARIN_EMAIL in .env}"
@@ -36,8 +59,19 @@ done < "$ENV_FILE"
 
 REGION="${AWS_REGION:-us-east-1}"
 STACK="${STACK_NAME:-arins-study-diary-api}"
-MODEL="${BEDROCK_MODEL_ID:-us.anthropic.claude-sonnet-4-6}"
-MAIL_MODEL="${BEDROCK_MAIL_MODEL_ID:-us.anthropic.claude-haiku-4-5-20251001-v1:0}"
+# Prefer region-friendly inference profiles when deploying outside us-east-1.
+if [[ "$REGION" == "us-east-1" ]]; then
+  MODEL="${BEDROCK_MODEL_ID:-us.anthropic.claude-sonnet-4-6}"
+  MAIL_MODEL="${BEDROCK_MAIL_MODEL_ID:-us.anthropic.claude-haiku-4-5-20251001-v1:0}"
+  OPUS_MODEL="${BEDROCK_OPUS_MODEL_ID:-us.anthropic.claude-opus-4-5-20251101-v1:0}"
+else
+  MODEL="${BEDROCK_MODEL_ID:-global.anthropic.claude-sonnet-4-6}"
+  MAIL_MODEL="${BEDROCK_MAIL_MODEL_ID:-global.anthropic.claude-haiku-4-5-20251001-v1:0}"
+  OPUS_MODEL="${BEDROCK_OPUS_MODEL_ID:-global.anthropic.claude-opus-4-5-20251101-v1:0}"
+fi
+ENABLE_TICK="${ENABLE_REMINDER_TICK:-true}"
+# Use on-demand Lambda unless explicitly overridden.
+PROVISIONED_CONCURRENCY="${PROVISIONED_CONCURRENCY:-0}"
 MAIL_AI_FLAG="${MAIL_AI:-true}"
 # * until Vercel URL is known; redeploy with real origin later if desired
 ORIGIN="${ALLOWED_ORIGIN_DEPLOY:-*}"
@@ -81,6 +115,7 @@ OVERRIDE_ARGS=(
   "EmonPassword=${EMON_PASSWORD}"
   "BedrockModelId=${MODEL}"
   "BedrockMailModelId=${MAIL_MODEL}"
+  "BedrockOpusModelId=${OPUS_MODEL}"
   "MailAi=${MAIL_AI_FLAG}"
   "AllowedOrigin=${ORIGIN}"
   "DiaryAppUrl=${DIARY_APP_URL_DEPLOY:-https://www.frogoday.com}"
@@ -98,6 +133,8 @@ OVERRIDE_ARGS=(
   "MediaSigningEnabled=${MEDIA_SIGNING_ENABLED}"
   "MediaPublicKeySsmParam=${SSM_PUB}"
   "MediaPrivateKeySsmParam=${SSM_PRIV}"
+  "EnableReminderTick=${ENABLE_TICK}"
+  "ProvisionedConcurrency=${PROVISIONED_CONCURRENCY}"
 )
 
 # Optional custom API domain (only when ACM ARN is set — empty breaks sam overrides)

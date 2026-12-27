@@ -1,3 +1,4 @@
+import {z} from "zod";
 import { randomUUID } from "crypto";
 import type { APIGatewayProxyEventV2 } from "aws-lambda";
 import { requireUser } from "../auth.js";
@@ -127,6 +128,8 @@ export async function handleAddTask(event: APIGatewayProxyEventV2) {
     }
   }
 
+  if(!title||title.length>200||(existing?.tasks.length??0)>=30)return json(400,{error:"Use up to 30 tasks and 200 characters per title."},event);
+  if(existing?.tasks.some(t=>t.title.trim().toLowerCase()===title.toLowerCase()))return json(409,{error:"This task already exists."},event);
   const newTask: StudyTaskDoc = {
     id: randomUUID(),
     title,
@@ -148,8 +151,8 @@ export async function handleAddTask(event: APIGatewayProxyEventV2) {
   tasks.push(newTask);
   tasks = tasks.map((t, i) => ({ ...t, sortOrder: i }));
 
-  await col.updateOne(
-    { ownerId: user.id, planDate },
+  const write=await col.updateOne(
+    { ownerId: user.id, planDate,...(existing?{_id:existing._id,updatedAt:existing.updatedAt}:{updatedAt:{$exists:false}}) },
     {
       $set: {
         ownerId: user.id,
@@ -161,8 +164,9 @@ export async function handleAddTask(event: APIGatewayProxyEventV2) {
       },
       $setOnInsert: { createdAt: now },
     },
-    { upsert: true },
+    { upsert: !existing },
   );
+  if(!write.matchedCount&&!write.upsertedCount)return json(409,{error:"Plan changed. Refresh to retry."},event);
 
   const saved = await col.findOne({ ownerId: user.id, planDate });
   return json(
@@ -704,12 +708,23 @@ export async function handlePatchTaskMeta(
   taskId: string,
 ) {
   const user = await requireUser(event);
-  const body = parseJsonBody(event) as {
-    firstFiveMinutes?: string | null;
-    isFrog?: boolean;
-  };
-  const today = dhakaDateString();
-  const col = await plans();
+  const body = z.object({
+    title:z.string().trim().min(1).max(200).optional(),
+    remove:z.boolean().optional(),restore:z.boolean().optional(),successor:z.string().optional(),
+    firstFiveMinutes:z.string().max(200).nullable().optional(),isFrog:z.boolean().optional(),
+  }).parse(parseJsonBody(event));
+  const today=dhakaDateString();
+  const col=await plans();
+  if(body.restore){
+    const plan=await col.findOne({ownerId:user.id,planDate:today,"lastRemoval.task.id":taskId});
+    const removed=plan?.lastRemoval;
+    if(!plan||!removed||removed.at.getTime()!==plan.updatedAt.getTime()||Date.now()-removed.at.getTime()>30000)
+      return json(409,{error:"Undo expired or the checklist changed."},event);
+    const tasks=plan.tasks.map(t=>removed.task.isFrog?{...t,isFrog:false}:t);
+    tasks.splice(removed.index,0,removed.task);
+    const restored=await col.updateOne({_id:plan._id,ownerId:user.id,updatedAt:removed.at,"lastRemoval.task.id":taskId},{$set:{tasks,updatedAt:new Date()},$unset:{lastRemoval:""}});
+    return restored.modifiedCount?json(200,{ok:true},event):json(409,{error:"Checklist changed."},event);
+  }
   let plan = await col.findOne({
     ownerId: user.id,
     planDate: today,
@@ -720,10 +735,17 @@ export async function handlePatchTaskMeta(
   }
   if (!plan) return json(404, { error: "Task not found" }, event);
 
-  let tasks = plan.tasks.map((t) => {
+  if (body.title !== undefined && (typeof body.title !== "string" || !body.title.trim() || body.title.trim().length > 200)) {
+    return json(400,{error:"Enter a title up to 200 characters."},event);
+  }
+  if (body.title && plan.tasks.some(t => t.id !== taskId && t.title.trim().toLowerCase() === body.title!.trim().toLowerCase())) {
+    return json(409,{error:"That task already exists."},event);
+  }
+  let tasks = plan.tasks.filter(t => body.remove !== true || t.id !== taskId).map((t) => {
     if (t.id !== taskId) return t;
     return {
       ...t,
+      title: body.title?.trim() ?? t.title,
       firstFiveMinutes:
         body.firstFiveMinutes !== undefined
           ? body.firstFiveMinutes
@@ -737,10 +759,17 @@ export async function handlePatchTaskMeta(
     );
   }
 
-  await col.updateOne(
-    { _id: plan._id },
-    { $set: { tasks, updatedAt: new Date() } },
+  if (tasks.length && !tasks.some(t => t.isFrog)) {
+    const next = tasks.find(t=>t.id===body.successor)??tasks.find(t => !t.completed) ?? tasks[0]!;
+    tasks = tasks.map(t => t === next ? {...t,isFrog:true} : t);
+  }
+  const now=new Date();
+  const index=plan.tasks.findIndex(t=>t.id===taskId);
+  const result = await col.updateOne(
+    { _id: plan._id, ownerId:user.id, tasks:plan.tasks },
+    { $set: { tasks, updatedAt: now,...(body.remove?{lastRemoval:{task:plan.tasks[index],index,at:now}}:{}) } },
   );
+  if (!result.matchedCount) return json(409,{error:"Plan changed. Refresh and retry."},event);
   const score = computeScore(tasks);
   return json(200, { ok: true, tasks, score }, event);
 }

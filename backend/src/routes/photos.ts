@@ -28,6 +28,8 @@ export async function handlePhotoGallery(event: APIGatewayProxyEventV2) {
     if (!partner) {
       return json(404, { error: "Partner not found" }, event);
     }
+    const doc=await (await users()).findOne({_id:new ObjectId(partner.id)});
+    if(!doc||doc.nudgePrefs?.shareNotebook===false)return json(200,{month,items:[]},event);
     ownerId = partner.id;
   }
 
@@ -61,11 +63,15 @@ export async function handlePhotoGallery(event: APIGatewayProxyEventV2) {
   );
 }
 
-async function assertCanViewOwner(user: AuthUser, ownerId: string | undefined) {
-  if (!ownerId || ownerId === user.id) return true;
+async function assertCanViewOwner(user: AuthUser, ownerId: string | undefined,fileId:string) {
+  if (!ownerId) return false;
+  if (ownerId === user.id) return true;
   const { getPartner } = await import("../partner.js");
   const partner = await getPartner(user.id, user.role);
-  return Boolean(partner && partner.id === ownerId);
+  if(!partner||partner.id!==ownerId)return false;
+  const owner=await (await users()).findOne({_id:new ObjectId(ownerId)});
+  if(!owner||owner.nudgePrefs?.shareNotebook===false)return false;
+  return !!await (await plans()).findOne({ownerId,confirmed:true,photoFileId:fileId},{projection:{_id:1}});
 }
 
 async function resolveS3Key(fileId: string): Promise<{
@@ -148,7 +154,7 @@ export async function handleGetPhoto(
   const resolved = await resolveS3Key(fileId);
 
   if (preferSignedUrl() && resolved.s3Key) {
-    if (!(await assertCanViewOwner(user, resolved.ownerId ?? undefined))) {
+    if (!(await assertCanViewOwner(user, resolved.ownerId ?? undefined,fileId))) {
       return json(403, { error: "Forbidden" }, event);
     }
     const signed = await signMediaUrl(resolved.s3Key);
@@ -175,7 +181,7 @@ export async function handleGetPhoto(
     return json(404, { error: "Photo not found" }, event);
   }
   const ownerId = meta.metadata?.ownerId as string | undefined;
-  if (!(await assertCanViewOwner(user, ownerId))) {
+  if (!(await assertCanViewOwner(user, ownerId,fileId))) {
     return json(403, { error: "Forbidden" }, event);
   }
 

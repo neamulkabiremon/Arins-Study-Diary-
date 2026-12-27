@@ -10,7 +10,7 @@ export const NAV_ITEMS = [
   },
   {
     href: "/tomorrow",
-    label: "Plan Tomorrow",
+    label: "Plan",
     short: "Plan",
     icon: "calendar" as const,
     feature: "diary" as const satisfies NavFeature,
@@ -18,7 +18,7 @@ export const NAV_ITEMS = [
   {
     href: "/frog",
     label: "Frog AI",
-    short: "Frog",
+    short: "AI",
     icon: "frog" as const,
     feature: "diary" as const satisfies NavFeature,
   },
@@ -41,8 +41,12 @@ export const NAV_ITEMS = [
     href: "/rewards",
     label: "Rewards",
     short: "Rewards",
+    moreOnly:true,
     icon: "gift" as const,
     feature: "rewards" as const satisfies NavFeature,
+  },
+  {
+    href: "/exam",label:"Exam studio",short:"Exams",icon:"calendar" as const,moreOnly:true,feature:"diary" as const,
   },
   {
     href: "/review",

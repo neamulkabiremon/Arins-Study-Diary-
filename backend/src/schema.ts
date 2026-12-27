@@ -69,6 +69,8 @@ export const AI_DATA_NOTICE =
   "Sent to Bedrock: notebook photo bytes + extraction instructions only. Not sent: account identity, other days' plans, or reward history.";
 
 export const confirmPlanSchema = z.object({
+  draftOnly: z.boolean().optional(),
+  expectedRevision: z.string().datetime().nullable().optional(),
   planDate: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -77,7 +79,9 @@ export const confirmPlanSchema = z.object({
   tasks: z
     .array(
       z.object({
-        title: z.string().min(1).max(200),
+        clientId: z.string().max(150).optional(),
+        remind:z.boolean().optional(),
+        title: z.string().trim().min(1).max(200),
         tags: z.array(taskTagSchema),
         isFrog: z.boolean(),
         firstFiveMinutes: z.string().max(200).nullable().optional(),
@@ -159,7 +163,9 @@ export const frogMemorySchema = z.object({
   pinned: z.boolean().optional().default(false),
 });
 
+const quietTime=z.string().regex(/^(?:([01]\d|2[0-3]):[0-5]\d)?$/).optional();
 export const nudgePrefsSchema = z.object({
+  quietStart:quietTime,quietEnd:quietTime,penalties:z.boolean().optional(),taskEmail:z.boolean().optional(),shareTasks:z.boolean().optional(),shareNotebook:z.boolean().optional(),
   planConfirmEmail: z.boolean().optional(),
   partnerNudgeOptIn: z.boolean().optional(),
   /** Good morning (~7) + good night (~22) Duo-feel mails (default on). */

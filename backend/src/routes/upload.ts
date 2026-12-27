@@ -17,6 +17,7 @@ import { uploadBodySchema } from "../schema.js";
 const MAX_BYTES = 8 * 1024 * 1024;
 
 const bodySchema = uploadBodySchema.extend({
+  stageOnly: z.boolean().optional(),
   /** YYYY-MM-DD Asia/Dhaka — defaults to tomorrow (Plan tomorrow flow). */
   planDate: z
     .string()
@@ -124,7 +125,7 @@ export async function handleUpload(event: APIGatewayProxyEventV2) {
   const now = new Date();
   const oid = ObjectId.createFromHexString(fileId);
 
-  if (s3Key) {
+  if (s3Key || body.stageOnly) {
     await (
       await mediaObjects()
     ).updateOne(
@@ -134,7 +135,7 @@ export async function handleUpload(event: APIGatewayProxyEventV2) {
           ownerId: user.id,
           kind,
           mimeType: body.mimeType,
-          s3Key,
+          s3Key: s3Key ?? "",
           sha256,
           bytes: bytes.length,
           gridFsId,
@@ -150,7 +151,7 @@ export async function handleUpload(event: APIGatewayProxyEventV2) {
     );
   }
 
-  if (kind === "notebook") {
+  if (kind === "notebook" && !body.stageOnly) {
     await (
       await plans()
     ).updateOne(

@@ -15,7 +15,7 @@ const SIZES = {
   md: { icon: "h-11 w-11", title: "text-[1.35rem]", gap: "gap-3" },
   lg: {
     icon: "h-16 w-16 sm:h-[4.5rem] sm:w-[4.5rem]",
-    title: "text-4xl sm:text-5xl",
+    title: "text-4xl sm:text-4xl",
     gap: "gap-4",
   },
 } as const;
@@ -79,24 +79,24 @@ export function FrogodayHero({ className = "" }: { className?: string }) {
           className="pointer-events-none absolute -inset-6 rounded-full bg-gradient-to-br from-lavender-soft/80 via-leaf-soft/40 to-gold-soft/50 blur-2xl"
           aria-hidden
         />
-        <div className="relative flex h-[7.5rem] w-[7.5rem] items-center justify-center rounded-[2rem] bg-gradient-to-br from-lavender-soft/90 to-white shadow-soft ring-1 ring-lavender-mid/40 sm:h-36 sm:w-36 sm:rounded-[2.25rem]">
+        <div className="relative flex h-16 w-16 items-center justify-center rounded-[2rem] bg-gradient-to-br from-lavender-soft/90 to-white shadow-soft ring-1 ring-lavender-mid/40 sm:h-20 sm:w-20 sm:rounded-[2.25rem]">
           <PipMascotGif
             size="lg"
             mood="wave"
             media="video"
-            className="!h-[5.5rem] !w-[5.5rem] drop-shadow-sm sm:!h-28 sm:!w-28"
+            className="!h-14 !w-14"
           />
         </div>
       </div>
 
-      <p className="mt-6 text-[11px] font-bold uppercase tracking-[0.2em] text-lavender">
+      <p className="mt-3 text-xs font-bold uppercase tracking-[0.2em] text-lavender">
         Frogoday
       </p>
-      <h1 className="mt-2 font-display text-[2.75rem] font-bold leading-none tracking-tight text-lavender-deep sm:text-5xl">
-        Frogo is with you
+      <h1 className="mt-2 font-display text-3xl font-bold leading-none tracking-tight text-lavender-deep sm:text-4xl">
+        One priority at a time
       </h1>
       <p className="mx-auto mt-4 max-w-[20rem] text-base leading-relaxed text-ink-muted">
-        Plan tonight. One Frog first. Finish soft — no guilt.
+        Your Frog is the one task that matters most today.
       </p>
     </div>
   );

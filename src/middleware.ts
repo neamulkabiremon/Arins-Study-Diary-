@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 /** Node runtime — required for Vercel deploys (Edge deprecated for anon / preferred). */
 export const runtime = "nodejs";
 
-const PUBLIC_EXACT = new Set(["/login", "/signup"]);
+const PUBLIC_EXACT = new Set(["/", "/login", "/signup", "/privacy", "/recover"]);
 
 function isPublicPath(pathname: string) {
   if (PUBLIC_EXACT.has(pathname)) return true;
@@ -39,7 +39,7 @@ export function middleware(request: NextRequest) {
 
   if (publicPath) {
     // Logged-in users can still open /join/:code to accept an invite.
-    if (authed && (pathname === "/login" || pathname === "/signup")) {
+    if (authed && (pathname === "/" || pathname === "/login" || pathname === "/signup")) {
       return NextResponse.redirect(new URL("/today", request.url));
     }
     return NextResponse.next();

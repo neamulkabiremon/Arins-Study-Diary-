@@ -105,7 +105,8 @@ async function seedInviteUsers() {
   }
 }
 
-async function issueToken(doc: {
+export async function issueToken(doc: {
+  sessionVersion?:number;
   _id?: { toString(): string };
   role: UserRole;
   email: string;
@@ -116,6 +117,7 @@ async function issueToken(doc: {
 }): Promise<{ token: string; user: AuthUser }> {
   const id = String(doc._id);
   const token = await new SignJWT({
+    version:doc.sessionVersion??0,
     role: doc.role,
     email: doc.email,
   })
@@ -240,7 +242,7 @@ export async function requireUser(
 
     const col = await users();
     const doc = await col.findOne({ _id: new ObjectId(id) });
-    if (!doc || !isAllowedRole(doc.role)) {
+    if (!doc || (payload.version??0)!==(doc.sessionVersion??0) || !isAllowedRole(doc.role)) {
       throw new Error("bad token");
     }
 

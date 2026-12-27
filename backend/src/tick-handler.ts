@@ -18,6 +18,12 @@ export const handler: Handler = async () => {
     gmailAuto = { ran: false, error: true };
   }
 
+  try {
+    const {cleanRemovedMemberMedia}=await import("./routes/account-data.js");
+    await cleanRemovedMemberMedia();
+    const {plans}=await import("./mongo.js");
+    await (await plans()).updateMany({"lastRemoval.at":{$lt:new Date(Date.now()-30000)}},{$unset:{lastRemoval:""}});
+  }catch{log.error("tick.media_cleanup",{message:"Pending member cleanup will retry"});}
   log.info("tick.schedule", {
     ...result,
     gmailAuto,

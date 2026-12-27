@@ -441,7 +441,7 @@ export function AccountMenu() {
       ) : null}
 
       <input
-        ref={fileRef}
+        aria-label="Choose profile photo" ref={fileRef}
         type="file"
         accept="image/*"
         className="hidden"

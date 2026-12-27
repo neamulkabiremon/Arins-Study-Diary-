@@ -79,6 +79,11 @@ export interface UserDoc {
   role: UserRole;
   displayName: string;
   passwordHash: string;
+  googleSubject?:string;
+  verifiedEmail?:string;
+  sessionVersion?:number;
+  lastAccountMail?:Date;
+  challenge?:{hash:string;email:string;purpose:string;expires:Date};
   /** Compressed JPEG/PNG data URL for profile photo (synced across devices). */
   avatarDataUrl?: string | null;
   /** Reciprocal duo partner (string ObjectId). Legacy arin/emon may omit and fall back by role. */
@@ -95,6 +100,9 @@ export interface UserDoc {
    * partnerNudgeOptIn default false — never spam partner without consent.
    */
   nudgePrefs?: {
+    quietStart?:string; quietEnd?:string;
+    penalties?: boolean; taskEmail?:boolean; shareTasks?:boolean; shareNotebook?:boolean;
+
     /** Email me if tomorrow’s plan isn’t confirmed (default true when diary on). */
     planConfirmEmail?: boolean;
     /** Allow partner to get one gentle nudge about my missing plan (default false). */
@@ -132,6 +140,7 @@ export interface UserDoc {
 }
 
 export interface StudyTaskDoc {
+  remind?:boolean;
   id: string;
   title: string;
   tags: TaskTag[];
@@ -145,6 +154,7 @@ export interface StudyTaskDoc {
 }
 
 export interface DailyPlanDoc {
+  lastRemoval?:{task:StudyTaskDoc;index:number;at:Date};
   _id?: ObjectId;
   ownerId: string;
   planDate: string;

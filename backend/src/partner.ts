@@ -1,3 +1,4 @@
+import {reciprocal} from "./notification-policy.js";
 import { ObjectId, users } from "./mongo.js";
 import type { UserDoc, UserRole } from "./types.js";
 
@@ -45,8 +46,7 @@ export async function getPartnerDoc(
     try {
       const partner = await col.findOne({ _id: new ObjectId(me.partnerId) });
       if (!partner) return null;
-      // Prefer reciprocal link; allow one-way briefly during pairing race.
-      if (partner.partnerId && partner.partnerId !== userId) return null;
+      if (!reciprocal(me,partner)) return null;
       return partner;
     } catch {
       return null;
@@ -56,7 +56,7 @@ export async function getPartnerDoc(
   const myRole = role ?? me.role;
   if (myRole === "arin" || myRole === "emon") {
     const other = myRole === "arin" ? "emon" : "arin";
-    return col.findOne({ role: other });
+    return col.findOne({ role: other,partnerId:null });
   }
   return null;
 }

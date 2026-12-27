@@ -204,6 +204,7 @@ export async function apiUpload(
   file: File,
   planDate?: string,
   kind: "notebook" | "fulfillment" | "receipt" = "notebook",
+  stageOnly = false,
 ) {
   const { normalizeImageForAi } = await import("@/lib/normalize-image");
   const safe = await normalizeImageForAi(file);
@@ -214,7 +215,7 @@ export async function apiUpload(
       "Content-Type": "application/json",
       ...authHeader(),
     },
-    body: JSON.stringify({ ...payload, planDate, kind }),
+    body: JSON.stringify({ ...payload, planDate, kind, stageOnly }),
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error ?? "Upload failed");
@@ -497,6 +498,8 @@ export async function apiMoneyAdvice(person: MoneyPerson, month: string) {
 }
 
 export async function apiConfirmPlan(body: {
+  draftOnly?: boolean;
+  expectedRevision?: string | null;
   planDate?: string;
   photoPath?: string | null;
   tasks: Array<{
@@ -526,7 +529,7 @@ export async function apiConfirmPlan(body: {
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error ?? "Could not confirm plan");
-  return data as { planId: string; planDate: string };
+  return data as { planId: string; planDate: string; updatedAt: string };
 }
 
 export async function apiGetTodayPlan() {
@@ -862,6 +865,8 @@ export async function apiGetNudgePrefs() {
   if (!res.ok) throw new Error(data.error ?? "Could not load nudge prefs");
   return data as {
     prefs: {
+    quietStart?:string; quietEnd?:string;
+    penalties?: boolean; taskEmail?:boolean; shareTasks?:boolean; shareNotebook?:boolean;
       planConfirmEmail: boolean;
       partnerNudgeOptIn: boolean;
       dayPartEmail: boolean;
@@ -887,6 +892,9 @@ export async function apiHumanize(body: {
 }
 
 export async function apiSetNudgePrefs(prefs: {
+    quietStart?:string; quietEnd?:string;
+    penalties?: boolean; taskEmail?:boolean; shareTasks?:boolean; shareNotebook?:boolean;
+
   planConfirmEmail?: boolean;
   partnerNudgeOptIn?: boolean;
   dayPartEmail?: boolean;
@@ -904,6 +912,8 @@ export async function apiSetNudgePrefs(prefs: {
   return data as {
     ok: boolean;
     prefs: {
+    quietStart?:string; quietEnd?:string;
+    penalties?: boolean; taskEmail?:boolean; shareTasks?:boolean; shareNotebook?:boolean;
       planConfirmEmail: boolean;
       partnerNudgeOptIn: boolean;
       dayPartEmail: boolean;
@@ -1774,6 +1784,7 @@ export const FROG_MODEL_TIERS: FrogModelTierInfo[] = [
 ];
 
 export type FrogAppliedAction = {
+  proposal?:Omit<ExtractedTaskDraft,"clientId"|"uncertain">&{date:string};
   type: string;
   ok: boolean;
   detail: string;
@@ -1954,4 +1965,24 @@ export async function apiFrogChat(
     actions: data.actions,
     model: data.model,
   });
+}
+
+export async function getPlanSuggestion() {
+  const res = await fetch(`${apiBase()}/plans/draft`, {headers:authHeader(),cache:"no-store"});
+  if (!res.ok) throw new Error("Couldn’t load suggestions. Try again.");
+  return res.json() as Promise<{date:string; exam:boolean; tasks:import("./types").ExtractedTaskDraft[]}>;
+}
+
+export async function changeStudyTask(id:string, patch:{title:string}|{remove:true;successor?:string}|{restore:true}|{isFrog:true}) {
+  const res = await fetch(`${apiBase()}/tasks/${encodeURIComponent(id)}/meta`, {
+    method:"PATCH",headers:{"Content-Type":"application/json",...authHeader()},body:JSON.stringify(patch),
+  });
+  if (!res.ok) throw new Error((await res.json()).error || "Couldn’t update task.");
+}
+
+export async function accountMail(body:{action:"request"|"verify"|"finish"|"status";email?:string;code?:string;password?:string}){
+ const res=await fetch(apiBase()+"/auth/account-mail",{method:"POST",headers:{"Content-Type":"application/json",...authHeader()},body:JSON.stringify(body)});
+ const data=await res.json();
+ if(!res.ok)throw new Error(data.error||"Please try again.");
+ return data as {verified?:boolean};
 }

@@ -3,13 +3,13 @@
 @theme {
   --color-ivory: #faf7f3;
   --color-ivory-deep: #f0ebe4;
-  --color-lavender: #8b6bb5;
+  --color-lavender: #74519e;
   --color-lavender-soft: #efe6f7;
   --color-lavender-mid: #c9b6de;
   --color-lavender-deep: #5c3d82;
   --color-ink: #2a2435;
-  --color-ink-muted: #6f657c;
-  --color-leaf: #6a8f5a;
+  --color-ink-muted: #635971;
+  --color-leaf: #426735;
   --color-leaf-soft: #e2edd9;
   --color-action: #c45c4a;
   --color-action-soft: #f8e4df;
@@ -22,7 +22,7 @@
   --color-card: #ffffff;
   --color-sidebar: #f3ebf8;
   --font-display: var(--font-libre), "Libre Baskerville", "Georgia", serif;
-  --font-body: var(--font-source), "Source Sans 3", "Segoe UI", sans-serif;
+  --font-body: var(--font-source), "Source Sans 3", "Noto Sans Bengali", "Segoe UI", sans-serif;
 }
 
 @layer base {
@@ -401,3 +401,23 @@
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
   cursor: pointer;
 }
+
+@layer components {
+ .panel { @apply rounded-2xl border border-lavender-soft bg-card p-4 shadow-sm; }
+ .panel > summary { @apply cursor-pointer font-semibold text-lavender-deep; }
+ .panel[open] > summary { @apply mb-3; }
+ .tool { @apply inline-flex min-h-11 items-center justify-center rounded-xl px-3 text-sm font-semibold text-lavender-deep hover:bg-lavender-soft disabled:opacity-50; }
+ .tool[aria-pressed=true] { @apply bg-lavender text-white; }
+ .field { @apply block w-full min-w-0 rounded-xl border border-lavender-mid bg-card px-3 py-2 text-base text-ink; }
+}
+@media(max-width: 768px){input:not([type=checkbox],[type=radio]),textarea,select{font-size:16px}}
+html[data-theme=night] {
+ color-scheme:dark;
+ --color-ink:#faf5ff; --color-ink-muted:#d6cbe4; --color-ivory:#181520;
+ --color-card:#272232; --color-sidebar:#201c2b; --color-lavender-soft:#372b49;
+ --color-lavender-mid:#725e88; --color-lavender:#7955a4; --color-lavender-deep:#e0c7ff;
+ --color-gold-soft:#483720; --color-leaf:#b9dda9; --color-leaf-soft:#233c2c;
+ --color-danger:#ffb3ad; --color-action-soft:#462d34;
+}
+html[data-theme=night] :is([class*="bg-white"],[class*="bg-gradient-to-"],[class*="bg-amber-50"],[class*="bg-red-50"]){background:var(--color-card);color:var(--color-ink)}
+html[data-theme=night] :is([class*="text-amber-"],[class*="text-red-"],[class*="text-gray-"]){color:var(--color-ink)}

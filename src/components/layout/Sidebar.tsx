@@ -34,7 +34,7 @@ export function Sidebar() {
   });
 
   return (
-    <aside className="relative hidden w-[17rem] shrink-0 flex-col border-r border-lavender-soft/70 bg-sidebar/95 px-4 py-7 backdrop-blur-sm lg:flex">
+    <aside className="relative hidden w-[14rem] shrink-0 flex-col border-r border-lavender-soft/70 bg-sidebar/95 px-4 py-7 backdrop-blur-sm lg:flex">
       <div className="mb-10 px-2">
         <FrogodayMark size="md" href="/today" />
       </div>
@@ -60,6 +60,7 @@ export function Sidebar() {
             </Link>
           );
         })}
+        <Link href="/more" className="tool">More &amp; preferences</Link>
       </nav>
 
       <div className="mt-auto px-1 pt-8 opacity-95">

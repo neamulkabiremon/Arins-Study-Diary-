@@ -1,216 +1,361 @@
 "use client";
-
+import { useId, useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { Tag } from "@/components/ui/Tag";
 import { getSessionUser } from "@/lib/session";
 import {
   ARIN_TAGS,
   EMON_TAGS,
-  type ExtractedTaskDraft,
-  type TaskTag,
+  type ExtractedTaskDraft as Row,
 } from "@/lib/types";
+import { blockTitle, splitBlock, mergeRows } from "@/lib/schedule";
+
+function TimeEditor({
+  task,
+  update,
+}: {
+  task: Row;
+  update: (title: string) => void;
+}) {
+  const block = splitBlock(task.title);
+  const [start, setStart] = useState(block.start);
+  const [end, setEnd] = useState(block.end);
+  return (
+    <div className="space-y-2">
+      <div className="grid grid-cols-2 gap-2">
+        <label>
+          Starts
+          <input
+            className="field"
+            type="time"
+            value={start}
+            onChange={(e) => setStart(e.target.value)}
+          />
+        </label>
+        <label>
+          Ends
+          <input
+            className="field"
+            type="time"
+            value={end}
+            onChange={(e) => setEnd(e.target.value)}
+          />
+        </label>
+      </div>
+      {end && start && end < start && <p>Ends the following day.</p>}
+      <button
+        type="button"
+        className="tool"
+        disabled={!start || !end || start === end}
+        onClick={() => update(blockTitle(block.name, start, end))}
+      >
+        Apply times
+      </button>
+      {block.start && (
+        <button
+          type="button"
+          className="tool"
+          onClick={() => {
+            setStart("");
+            setEnd("");
+            update(block.name);
+          }}
+        >
+          Clear times
+        </button>
+      )}
+    </div>
+  );
+}
 
 export function TaskDraftEditor({
   tasks,
   onChange,
 }: {
-  tasks: ExtractedTaskDraft[];
-  onChange: (tasks: ExtractedTaskDraft[]) => void;
+  tasks: Row[];
+  onChange: (rows: Row[]) => void;
 }) {
-  const role = getSessionUser()?.role ?? "arin";
-  const palette: TaskTag[] = role === "emon" ? EMON_TAGS : ARIN_TAGS;
-  const defaultTag: TaskTag = role === "emon" ? "Work" : "HSC";
-
-  function update(id: string, patch: Partial<ExtractedTaskDraft>) {
-    onChange(tasks.map((t) => (t.clientId === id ? { ...t, ...patch } : t)));
-  }
-
-  function setFrog(id: string) {
-    onChange(
-      tasks.map((t) => ({
-        ...t,
-        isFrog: t.clientId === id,
-      })),
-    );
-  }
-
-  function toggleTag(id: string, tag: TaskTag) {
-    onChange(
-      tasks.map((t) => {
-        if (t.clientId !== id) return t;
-        const has = t.tags.includes(tag);
-        return {
-          ...t,
-          tags: has ? t.tags.filter((x) => x !== tag) : [...t.tags, tag],
-        };
-      }),
-    );
-  }
-
-  function remove(id: string) {
-    const next = tasks.filter((t) => t.clientId !== id);
-    if (next.length && !next.some((t) => t.isFrog)) {
-      next[0] = { ...next[0]!, isFrog: true };
-    }
-    onChange(next);
-  }
-
-  function move(id: string, dir: -1 | 1) {
-    const idx = tasks.findIndex((t) => t.clientId === id);
-    const target = idx + dir;
-    if (idx < 0 || target < 0 || target >= tasks.length) return;
+  const group = useId();
+  const work = getSessionUser()?.role === "emon";
+  const [selecting, setSelecting] = useState(false);
+  const [selection, setSelection] = useState<string[]>([]);
+  const [drag, setDrag] = useState(-1);
+  const [undo, setUndo] = useState<{ row: Row; index: number } | null>(null);
+  function move(from: number, to: number) {
+    if (from < 0 || to < 0 || to >= tasks.length || from === to) return;
     const next = [...tasks];
-    const tmp = next[idx]!;
-    next[idx] = next[target]!;
-    next[target] = tmp;
+    next.splice(to, 0, ...next.splice(from, 1));
     onChange(next);
   }
-
-  function addManual() {
+  function add() {
+    const clientId = crypto.randomUUID();
     onChange([
       ...tasks,
       {
-        clientId: `manual-${Date.now()}`,
-        title: role === "emon" ? "New task" : "New study task",
-        tags: [defaultTag],
+        clientId,
+        title: "",
+        tags: work ? ["Work"] : ["HSC"],
         isFrog: tasks.length === 0,
-        firstFiveMinutes: null,
         uncertain: false,
       },
     ]);
+    requestAnimationFrame(() =>
+      document.getElementById(group + clientId)?.focus(),
+    );
   }
-
   return (
-    <section className="rounded-[1.35rem] border border-lavender-soft bg-card p-4 shadow-card sm:p-5">
-      <div className="mb-4 flex items-center justify-between gap-2">
-        <h2 className="font-display text-lg text-ink">Editable checklist</h2>
-        <Button variant="ghost" onClick={addManual}>
+    <section className="rounded-3xl border border-lavender-soft bg-card p-3 sm:p-5">
+      <div className="flex items-center justify-between gap-1">
+        <h2 className="font-display text-lg">Editable checklist</h2>
+        <Button variant="ghost" disabled={tasks.length >= 30} onClick={add}>
           + Add task
         </Button>
       </div>
-
-      {tasks.length === 0 ? (
-        <p className="text-sm text-ink-muted">
-          No tasks yet. Extract from a photo or add tasks manually.
+      <p className="mb-3 text-sm text-ink-muted">
+        Pick one Frog, your most important task.
+      </p>
+      {!tasks.length && (
+        <p className="rounded-xl bg-ivory p-4">
+          Add a task or start with a photo, notes or a routine.
         </p>
-      ) : (
-        <ul className="space-y-4">
-          {tasks.map((task, index) => (
+      )}
+      {tasks.length > 1 && (
+        <div className="flex flex-wrap items-center gap-1">
+          <button
+            className="tool"
+            aria-pressed={selecting}
+            onClick={() => {
+              setSelection([]);
+              setSelecting(!selecting);
+            }}
+          >
+            {selecting ? "Cancel selection" : "Select multiple"}
+          </button>
+          {selecting && (
+            <>
+              <button
+                className="tool"
+                onClick={() => setSelection(tasks.map((t) => t.clientId))}
+              >
+                Select all
+              </button>
+              <button
+                className="tool"
+                disabled={!selection.length}
+                onClick={() => {
+                  onChange(
+                    tasks.map((t) =>
+                      selection.includes(t.clientId)
+                        ? { ...t, remind: false }
+                        : t,
+                    ),
+                  );
+                  setSelecting(false);
+                  setSelection([]);
+                }}
+              >
+                Mute reminders
+              </button>
+              <button
+                className="tool"
+                disabled={!selection.length}
+                onClick={() => {
+                  if (
+                    confirm(
+                      "Remove " + selection.length + " tasks from this draft?",
+                    )
+                  ) {
+                    onChange(
+                      mergeRows(
+                        tasks.filter((t) => !selection.includes(t.clientId)),
+                        [],
+                      ),
+                    );
+                    setUndo(null);
+                    setSelection([]);
+                    setSelecting(false);
+                  }
+                }}
+              >
+                Remove selected
+              </button>
+            </>
+          )}
+        </div>
+      )}
+      <ol className="divide-y divide-lavender-soft">
+        {tasks.map((t, i) => {
+          const patch = (p: Partial<Row>) =>
+            onChange(tasks.map((r) => (r === t ? { ...r, ...p } : r)));
+          return (
             <li
-              key={task.clientId}
-              className="rounded-xl border border-lavender-soft bg-ivory/50 p-3"
+              key={t.clientId}
+              className="py-3"
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={() => {
+                move(drag, i);
+                setDrag(-1);
+              }}
             >
-              <div className="flex items-start gap-2">
-                <input
-                  type="radio"
-                  name="frog"
-                  className="mt-3 accent-lavender"
-                  checked={task.isFrog}
-                  onChange={() => setFrog(task.clientId)}
-                  aria-label={`Set as Frog: ${task.title}`}
-                />
-                <div className="min-w-0 flex-1">
-                  <label className="sr-only" htmlFor={`title-${task.clientId}`}>
-                    Task title
-                  </label>
+              {selecting && (
+                <label className="flex min-h-11 items-center gap-2">
                   <input
-                    id={`title-${task.clientId}`}
-                    value={task.title}
+                    type="checkbox"
+                    checked={selection.includes(t.clientId)}
                     onChange={(e) =>
-                      update(task.clientId, {
-                        title: e.target.value,
-                        uncertain: false,
-                      })
+                      setSelection(
+                        e.target.checked
+                          ? [...selection, t.clientId]
+                          : selection.filter((id) => id !== t.clientId),
+                      )
                     }
-                    className="w-full rounded-lg border border-lavender-mid/50 bg-white px-3 py-2 text-sm text-ink"
                   />
-                  {task.isFrog ? (
-                    <p className="mt-1 text-xs font-semibold text-lavender">
-                      Today&apos;s Frog (for tomorrow)
-                    </p>
-                  ) : null}
-                  {task.uncertain ? (
+                  Select task {i + 1}
+                </label>
+              )}
+              <div className="flex items-start gap-2">
+                <label className="flex min-h-11 w-11 flex-col items-center justify-center rounded-lg bg-lavender-soft text-xs font-semibold text-lavender-deep">
+                  <input
+                    name={group}
+                    type="radio"
+                    checked={t.isFrog}
+                    aria-label={"Set as Frog: " + t.title}
+                    onChange={() =>
+                      onChange(tasks.map((r) => ({ ...r, isFrog: r === t })))
+                    }
+                    className="accent-lavender"
+                  />
+                  Frog
+                </label>
+                <textarea
+                  id={group + t.clientId}
+                  className="field min-w-0 flex-1 resize-y"
+                  rows={t.title.length > 25 ? 2 : 1}
+                  aria-label={"Task " + (i + 1)}
+                  maxLength={200}
+                  placeholder="What needs doing?"
+                  value={t.title}
+                  onChange={(e) =>
+                    patch({ title: e.target.value, uncertain: false })
+                  }
+                />
+                <button
+                  type="button"
+                  className="h-11 w-11 text-danger"
+                  aria-label={"Remove task " + (i + 1)}
+                  onClick={() => {
+                    setUndo({ row: t, index: i });
+                    onChange(
+                      mergeRows(
+                        tasks.filter((r) => r !== t),
+                        [],
+                      ),
+                    );
+                  }}
+                >
+                  ✕
+                </button>
+              </div>
+              {t.uncertain && (
+                <button
+                  type="button"
+                  className="tool bg-gold-soft"
+                  onClick={() => patch({ uncertain: false })}
+                >
+                  Check handwriting · Mark reviewed
+                </button>
+              )}
+              <details className="text-sm">
+                <summary
+                  className="cursor-pointer py-2 font-semibold text-lavender-deep"
+                  draggable
+                  onDragStart={() => setDrag(i)}
+                  onDragEnd={() => setDrag(-1)}
+                >
+                  Time, tags &amp; steps · {t.tags.join(", ") || "No tags"}
+                </summary>
+                <TimeEditor task={t} update={(title) => patch({ title })} />
+                <label className="my-3 block">
+                  <input
+                    type="checkbox"
+                    checked={t.remind !== false}
+                    onChange={(e) => patch({ remind: e.target.checked })}
+                  />{" "}
+                  Remind me 15 minutes before this task
+                </label>
+                <label>
+                  First five minutes
+                  <input
+                    className="field"
+                    maxLength={200}
+                    value={t.firstFiveMinutes ?? ""}
+                    onChange={(e) =>
+                      patch({ firstFiveMinutes: e.target.value || null })
+                    }
+                  />
+                </label>
+                <div className="flex flex-wrap">
+                  {(work ? EMON_TAGS : ARIN_TAGS).map((tag) => (
                     <button
+                      key={tag}
                       type="button"
-                      className="mt-2 inline-flex items-center gap-1 rounded-full bg-gold-soft px-3 py-1 text-xs font-semibold text-ink"
+                      className="tool"
+                      aria-pressed={t.tags.includes(tag)}
                       onClick={() =>
-                        update(task.clientId, { uncertain: false })
+                        patch({
+                          tags: t.tags.includes(tag)
+                            ? t.tags.filter((x) => x !== tag)
+                            : [...t.tags, tag],
+                        })
                       }
                     >
-                      Check handwriting
+                      {tag}
                     </button>
-                  ) : null}
-                  <label
-                    className="mt-2 block text-xs text-ink-muted"
-                    htmlFor={`five-${task.clientId}`}
-                  >
-                    First 5 minutes (optional)
-                  </label>
-                  <input
-                    id={`five-${task.clientId}`}
-                    value={task.firstFiveMinutes ?? ""}
-                    onChange={(e) =>
-                      update(task.clientId, {
-                        firstFiveMinutes: e.target.value || null,
-                      })
-                    }
-                    placeholder="Tiny first step…"
-                    className="mt-1 w-full rounded-lg border border-lavender-mid/40 bg-white px-3 py-1.5 text-sm"
-                  />
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    {palette.map((tag) => {
-                      const on = task.tags.includes(tag);
-                      return (
-                        <button
-                          key={tag}
-                          type="button"
-                          onClick={() => toggleTag(task.clientId, tag)}
-                          className={[
-                            "rounded-md px-2 py-0.5 text-[11px] font-semibold uppercase",
-                            on
-                              ? ""
-                              : "bg-white text-ink-muted ring-1 ring-lavender-mid/40",
-                          ].join(" ")}
-                          aria-pressed={on}
-                        >
-                          {on ? <Tag tag={tag} /> : tag}
-                        </button>
-                      );
-                    })}
-                  </div>
+                  ))}
                 </div>
-                <div className="flex flex-col gap-1">
-                  <button
-                    type="button"
-                    className="rounded-md px-2 py-1 text-xs text-ink-muted hover:bg-lavender-soft"
-                    onClick={() => move(task.clientId, -1)}
-                    disabled={index === 0}
-                    aria-label="Move up"
-                  >
-                    ↑
-                  </button>
-                  <button
-                    type="button"
-                    className="rounded-md px-2 py-1 text-xs text-ink-muted hover:bg-lavender-soft"
-                    onClick={() => move(task.clientId, 1)}
-                    disabled={index === tasks.length - 1}
-                    aria-label="Move down"
-                  >
-                    ↓
-                  </button>
-                  <button
-                    type="button"
-                    className="rounded-md px-2 py-1 text-xs text-red-700 hover:bg-red-50"
-                    onClick={() => remove(task.clientId)}
-                    aria-label="Remove task"
-                  >
-                    ✕
-                  </button>
-                </div>
-              </div>
+                <button
+                  className="tool"
+                  disabled={!i}
+                  onClick={() => move(i, i - 1)}
+                >
+                  ↑ Move up
+                </button>
+                <button
+                  className="tool"
+                  disabled={i === tasks.length - 1}
+                  onClick={() => move(i, i + 1)}
+                >
+                  ↓ Move down
+                </button>
+              </details>
             </li>
-          ))}
-        </ul>
+          );
+        })}
+      </ol>
+      {undo && (
+        <button
+          disabled={tasks.length >= 30}
+          className="tool"
+          onClick={() => {
+            const next = tasks.map((r) =>
+              undo.row.isFrog ? { ...r, isFrog: false } : r,
+            );
+            next.splice(undo.index, 0, undo.row);
+            onChange(mergeRows(next, []));
+            setUndo(null);
+          }}
+        >
+          Undo removal
+        </button>
+      )}
+      {tasks.length > 3 && (
+        <Button
+          variant="secondary"
+          fullWidth
+          disabled={tasks.length >= 30}
+          onClick={add}
+        >
+          + Add another task
+        </Button>
       )}
     </section>
   );

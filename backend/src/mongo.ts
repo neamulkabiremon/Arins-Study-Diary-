@@ -61,6 +61,7 @@ async function ensureIndexes(database: Db) {
   }
   await database.collection<UserDoc>("users").createIndexes([
     { key: { email: 1 }, unique: true },
+    {key:{googleSubject:1},unique:true,sparse:true},
     {
       key: { role: 1 },
       unique: true,
@@ -83,6 +84,7 @@ async function ensureIndexes(database: Db) {
   ]);
   await database.collection<DailyPlanDoc>("daily_plans").createIndexes([
     { key: { ownerId: 1, planDate: 1 }, unique: true },
+    {key:{"lastRemoval.at":1},sparse:true},
   ]);
   // Points bank allows multiple claims per week; drop legacy unique if present
   try {

@@ -1,4 +1,5 @@
 "use client";
+import { TaskActions } from "./TaskActions";
 
 import { useEffect, useRef, useState } from "react";
 import { FrogAiEntryButton } from "@/components/frog/FrogFloatingRoom";
@@ -62,13 +63,14 @@ export function FrogCard({
   const [dnd, setDnd] = useState(false);
   const wakeLockRef = useRef<{ release: () => Promise<void> } | null>(null);
 
+  const focusId = task?.id;
   useEffect(() => {
-    if (!task) {
+    if (!focusId) {
       setFocusEndsAt(null);
       return;
     }
-    setFocusEndsAt(readStoredFocus(task.id));
-  }, [task?.id]);
+    setFocusEndsAt(readStoredFocus(focusId));
+  }, [focusId]);
 
   useEffect(() => {
     if (!focusEndsAt) return;
@@ -91,7 +93,11 @@ export function FrogCard({
   async function requestWakeLock() {
     try {
       const nav = navigator as Navigator & {
-        wakeLock?: { request: (type: "screen") => Promise<{ release: () => Promise<void> }> };
+        wakeLock?: {
+          request: (
+            type: "screen",
+          ) => Promise<{ release: () => Promise<void> }>;
+        };
       };
       if (nav.wakeLock) {
         wakeLockRef.current = await nav.wakeLock.request("screen");
@@ -152,9 +158,7 @@ export function FrogCard({
         <div className="mb-3 flex items-center gap-2.5">
           <PipMascotGif
             size="sm"
-            mood={
-              moodHint?.toLowerCase().includes("tired") ? "tired" : "wave"
-            }
+            mood={moodHint?.toLowerCase().includes("tired") ? "tired" : "wave"}
           />
           <h2
             id="frog-heading"
@@ -185,10 +189,7 @@ export function FrogCard({
       >
         <div className="mb-4 flex items-center gap-2.5">
           <span className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-2xl bg-white/70 shadow-card">
-            <PipMascotGif
-              size="sm"
-              mood={task.completed ? "happy" : "work"}
-            />
+            <PipMascotGif size="sm" mood={task.completed ? "happy" : "work"} />
           </span>
           <h2
             id="frog-heading"
@@ -197,14 +198,16 @@ export function FrogCard({
             Today&apos;s Frog
           </h2>
         </div>
-        <p
-          className={[
-            "font-display text-2xl leading-snug text-ink sm:text-[1.7rem]",
-            task.completed ? "line-through opacity-65" : "",
-          ].join(" ")}
-        >
-          {task.title}
-        </p>
+        <TaskActions task={task}>
+          <p
+            className={[
+              "font-display text-2xl leading-snug text-ink sm:text-[1.7rem]",
+              task.completed ? "line-through opacity-65" : "",
+            ].join(" ")}
+          >
+            {task.title}
+          </p>
+        </TaskActions>
         {task.tags.length > 0 ? (
           <div className="mt-3 flex flex-wrap gap-1.5">
             {task.tags.map((tag) => (
@@ -318,10 +321,7 @@ export function FrogCard({
               className="!border-white/30 !bg-white/15 !text-white hover:!bg-white/25"
               label="Ask Frog AI"
             />
-            <Button
-              variant="secondary"
-              onClick={() => void clearFocus()}
-            >
+            <Button variant="secondary" onClick={() => void clearFocus()}>
               Leave focus room
             </Button>
           </div>

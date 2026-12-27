@@ -4,12 +4,26 @@ import { json, parseJsonBody } from "../http.js";
 import { ObjectId, users } from "../mongo.js";
 import { nudgePrefsSchema } from "../schema.js";
 
-export function resolveNudgePrefs(raw?: {
-  planConfirmEmail?: boolean;
-  partnerNudgeOptIn?: boolean;
-  dayPartEmail?: boolean;
-} | null) {
+export function resolveNudgePrefs(
+  raw?: {
+    quietStart?: string;
+    quietEnd?: string;
+    penalties?: boolean; taskEmail?: boolean;
+    shareTasks?: boolean;
+    shareNotebook?: boolean;
+
+    planConfirmEmail?: boolean;
+    partnerNudgeOptIn?: boolean;
+    dayPartEmail?: boolean;
+  } | null,
+) {
   return {
+    quietStart: raw?.quietStart ?? "",
+    quietEnd: raw?.quietEnd ?? "",
+    penalties:raw?.penalties!==false,
+    taskEmail: raw?.taskEmail !== false,
+    shareTasks: raw?.shareTasks !== false,
+    shareNotebook: raw?.shareNotebook !== false,
     planConfirmEmail: raw?.planConfirmEmail !== false,
     partnerNudgeOptIn: raw?.partnerNudgeOptIn === true,
     dayPartEmail: raw?.dayPartEmail !== false,

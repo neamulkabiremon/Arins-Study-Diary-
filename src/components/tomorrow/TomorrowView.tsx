@@ -1,6 +1,11 @@
 "use client";
 
+import { readExams, examRows } from "@/lib/exam";
+import { StudyTimeline } from "./StudyTimeline";
 import Link from "next/link";
+import { getPlanSuggestion } from "@/lib/api";
+import { mergeRows, validateRows } from "@/lib/schedule";
+import type { DailyPlan } from "@/lib/types";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { PlanBoosters } from "@/components/tomorrow/PlanBoosters";
@@ -52,25 +57,10 @@ function localExtractTasks(): ExtractedTaskDraft[] {
   ];
 }
 
-function applyIncoming(
-  incoming: ExtractedTaskDraft[],
-  preserveEdits: boolean,
-  mergeExtractedTasks: (tasks: ExtractedTaskDraft[]) => void,
-  setDraftTasks: (tasks: ExtractedTaskDraft[]) => void,
-) {
-  if (preserveEdits) {
-    mergeExtractedTasks(incoming);
-    return;
-  }
-  setDraftTasks(
-    incoming.map((t, i) => ({
-      ...t,
-      isFrog: i === 0 ? true : Boolean(t.isFrog),
-    })),
-  );
-}
-
-async function dataUrlToFile(dataUrl: string, name = "notebook.jpg"): Promise<File> {
+async function dataUrlToFile(
+  dataUrl: string,
+  name = "notebook.jpg",
+): Promise<File> {
   const res = await fetch(dataUrl);
   const blob = await res.blob();
   const type =
@@ -88,7 +78,10 @@ async function fileFromPreviewOrPath(opts: {
 }): Promise<File | null> {
   if (opts.file) return opts.file;
 
-  if (opts.previewUrl?.startsWith("data:") || opts.previewUrl?.startsWith("blob:")) {
+  if (
+    opts.previewUrl?.startsWith("data:") ||
+    opts.previewUrl?.startsWith("blob:")
+  ) {
     try {
       return await dataUrlToFile(opts.previewUrl);
     } catch {
@@ -102,7 +95,10 @@ async function fileFromPreviewOrPath(opts: {
     if (photo.url) {
       const res = await fetch(photo.url);
       const blob = await res.blob();
-      const ext = (photo.mimeType.split("/")[1] || "jpeg").replace("jpeg", "jpg");
+      const ext = (photo.mimeType.split("/")[1] || "jpeg").replace(
+        "jpeg",
+        "jpg",
+      );
       return new File([blob], `notebook.${ext}`, {
         type: photo.mimeType || blob.type || "image/jpeg",
       });
@@ -114,90 +110,133 @@ async function fileFromPreviewOrPath(opts: {
 
 type PlanTarget = "today" | "tomorrow";
 
-export function TomorrowView() {
+type BufferState = {
+  tasks: ExtractedTaskDraft[];
+  revision: string | null;
+  photo: string | null;
+  exam?: boolean;
+};
+function initial(plan: DailyPlan | null): BufferState {
+  return {
+    revision: plan?.updatedAt ?? null,
+    photo: plan?.photoPath ?? null,
+    tasks:
+      plan?.tasks.map((t) => ({
+        clientId: t.id,
+        remind: t.remind,
+        title: t.title,
+        tags: t.tags,
+        isFrog: t.isFrog,
+        firstFiveMinutes: t.firstFiveMinutes,
+        uncertain: t.uncertain,
+      })) ?? [],
+  };
+}
+function DayEditor({
+  plan,
+  targetDate,
+  tomorrow,
+  suggest,
+  copy,
+}: {
+  plan: DailyPlan | null;
+  targetDate: string;
+  tomorrow: boolean;
+  suggest: boolean;
+  copy: DailyPlan | null;
+}) {
   const {
-    todayDate,
-    tomorrowDate,
-    todayPlan,
-    tomorrowDraft,
-    setDraftTasks,
-    setDraftPhoto,
-    setExtracting,
-    setExtractError,
-    mergeExtractedTasks,
-    confirmPlanForDate,
+    demoMode,
     beginNotebookEdit,
     endNotebookEdit,
-    demoMode,
+    confirmPlanForDate,
+    refreshLive,
   } = useDiary();
-  const [planTarget, setPlanTarget] = useState<PlanTarget>("tomorrow");
-  const [alsoApplyToToday, setAlsoApplyToToday] = useState(false);
-  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
-  const [file, setFile] = useState<File | null>(null);
-  const fileRef = useRef<File | null>(null);
-  const autoTargeted = useRef(false);
-  const [photoPath, setPhotoPath] = useState<string | null>(
-    tomorrowDraft.confirmedPlan?.photoPath ?? null,
+  const owner = demoMode ? "demo" : getSessionUser()?.id;
+  const key = "frogo:plan:" + owner + ":" + targetDate;
+  const [draft, setDraft] = useState<BufferState>(() => {
+    try {
+      return JSON.parse(sessionStorage.getItem(key) ?? "null") ?? initial(plan);
+    } catch {
+      return initial(plan);
+    }
+  });
+  const [dirty, setDirty] = useState(() => {
+    try {
+      return !!sessionStorage.getItem(key);
+    } catch {
+      return false;
+    }
+  });
+  const [saved, setSaved] = useState(false);
+  const [memoryOnly, setMemoryOnly] = useState(false);
+  const [preview, setDraftPhoto] = useState<string | null>(
+    draft.photo === plan?.photoPath ? (plan?.photoUrl ?? null) : null,
   );
-  const [confirming, setConfirming] = useState(false);
-  const [justConfirmed, setJustConfirmed] = useState(
-    Boolean(tomorrowDraft.confirmedPlan),
-  );
+  const [extracting, setExtracting] = useState(false);
+  const [error, setExtractError] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
-  const [signedIn, setSignedIn] = useState(false);
-  const targetDate = planTarget === "today" ? todayDate : tomorrowDate;
-  const todayHasPlan = Boolean(todayPlan?.confirmed);
+  const [confirming, setConfirming] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
+  const fileRef = useRef<File | null>(null);
 
-  useEffect(() => {
-    setSignedIn(isLoggedIn());
-  }, []);
-
-  useEffect(() => {
-    fileRef.current = file;
-  }, [file]);
-
-  // Mid-day re-plan: if Today already has a checklist, default to Update today
-  // so a new notebook doesn't silently land on tomorrow (leaving Today on the old day).
-  useEffect(() => {
-    if (autoTargeted.current) return;
-    if (!todayPlan) return;
-    autoTargeted.current = true;
-    if (todayPlan.confirmed) {
-      setPlanTarget("today");
-      setAlsoApplyToToday(false);
-    }
-  }, [todayPlan]);
-
-  useEffect(() => {
-    if (tomorrowDraft.confirmedPlan) {
-      setJustConfirmed(true);
-      if (tomorrowDraft.confirmedPlan.photoPath) {
-        setPhotoPath(tomorrowDraft.confirmedPlan.photoPath);
-      }
-    }
-  }, [tomorrowDraft.confirmedPlan]);
-
+  const photoPath = draft.photo;
   const apiReady = !demoMode && hasApiBaseUrl();
-  const useLiveApi = apiReady && signedIn;
-
+  const useLiveApi = apiReady && isLoggedIn();
+  const busy = extracting || uploadProgress !== null || confirming;
+  const change = (fn: (v: BufferState) => BufferState) => {
+    setDirty(true);
+    setSaved(false);
+    setDraft(fn);
+  };
+  const setPhotoPath = (photo: string | null) =>
+    change((v) => ({ ...v, photo }));
+  const setDraftTasks = (tasks: ExtractedTaskDraft[]) =>
+    change((v) => ({ ...v, tasks }));
+  function mergeExtractedTasks(rows: ExtractedTaskDraft[]) {
+    change((v) => ({ ...v, tasks: mergeRows(v.tasks, rows) }));
+  }
+  useEffect(() => {
+    if (!dirty) return;
+    try {
+      sessionStorage.setItem(key, JSON.stringify(draft));
+    } catch {
+      setMemoryOnly(true);
+    }
+  }, [draft, dirty, key]);
+  useEffect(() => {
+    if (!dirty && !confirming) {
+      setDraft(initial(plan));
+      setDraftPhoto(plan?.photoUrl ?? null);
+    }
+  }, [plan, dirty, confirming]);
+  useEffect(() => {
+    let active = true;
+    if (!preview && photoPath && useLiveApi)
+      void apiGetPhoto(photoPath)
+        .then((p) => {
+          if (active) setDraftPhoto(p.dataUrl || p.url || null);
+        })
+        .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [photoPath, preview, useLiveApi]);
   function rememberFile(next: File | null) {
     fileRef.current = next;
-    setFile(next);
   }
 
   async function runExtract(
     sourceFile: File | null,
-    preserveEdits: boolean,
+
     fallbackFile?: File | null,
   ) {
-    setExtractError(null);
     setExtracting(true);
     setStatus(null);
 
     try {
       if (apiReady) {
         if (!isLoggedIn()) {
-          setDraftTasks([]);
           setExtractError(
             "Sign in so AI can read your notebook photo. Demo fixtures are disabled.",
           );
@@ -209,23 +248,19 @@ export function TomorrowView() {
           fileRef.current ??
           (await fileFromPreviewOrPath({
             file: null,
-            previewUrl: tomorrowDraft.photoPreviewUrl,
+            previewUrl: preview,
             photoPath,
             canFetchPath: useLiveApi,
           }));
         if (!working) {
-          setExtractError(
-            "Add a notebook photo first, then retry extraction.",
-          );
+          setExtractError("Add a notebook photo first, then retry extraction.");
           return;
         }
         rememberFile(working);
 
         let data = await apiExtract(working);
         const alt =
-          fallbackFile &&
-          fallbackFile !== working &&
-          fallbackFile.size > 0
+          fallbackFile && fallbackFile !== working && fallbackFile.size > 0
             ? fallbackFile
             : null;
         if (data.tasks.length === 0 && alt) {
@@ -233,12 +268,7 @@ export function TomorrowView() {
           data = await apiExtract(alt);
           if (data.tasks.length > 0) rememberFile(alt);
         }
-        applyIncoming(
-          data.tasks,
-          preserveEdits,
-          mergeExtractedTasks,
-          setDraftTasks,
-        );
+        mergeExtractedTasks(data.tasks);
         setStatus(
           data.tasks.length > 0
             ? `✨ AI found ${data.tasks.length} tasks · Review, edit if needed, then Confirm plan.`
@@ -248,18 +278,12 @@ export function TomorrowView() {
       }
 
       await new Promise((r) => setTimeout(r, 400));
-      applyIncoming(
-        localExtractTasks(),
-        preserveEdits,
-        mergeExtractedTasks,
-        setDraftTasks,
-      );
+      mergeExtractedTasks(localExtractTasks());
       setStatus("✨ AI draft · Review before saving.");
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Extraction failed";
       setExtractError(msg);
       setStatus("AI could not read the photo. Edit manually or retry.");
-      if (!preserveEdits) setDraftTasks([]);
     } finally {
       setExtracting(false);
       setUploadProgress(null);
@@ -268,12 +292,11 @@ export function TomorrowView() {
 
   async function onFile(f: File, _preview: string) {
     beginNotebookEdit();
-    setJustConfirmed(false);
+    setSaved(false);
     setUploadProgress(8);
     setStatus("Preparing photo…");
     setExtractError(null);
-    setDraftTasks([]);
-    setPhotoPath(null);
+
     // Show the picker preview immediately so iPhone never flashes blank
     // while HEIC convert / crop / upload run (and while focus refresh fires).
     setDraftPhoto(_preview);
@@ -334,7 +357,12 @@ export function TomorrowView() {
     try {
       if (useLiveApi) {
         try {
-          const uploaded = await apiUpload(working, targetDate);
+          const uploaded = await apiUpload(
+            working,
+            targetDate,
+            "notebook",
+            true,
+          );
           setPhotoPath(uploaded.path);
           // Keep local blob/data preview — refetching often blanks the UI on mobile
         } catch (err) {
@@ -345,7 +373,7 @@ export function TomorrowView() {
           );
         }
       }
-      await runExtract(working, false, uncropped);
+      await runExtract(working, uncropped);
     } finally {
       window.clearInterval(id);
       setUploadProgress(null);
@@ -353,242 +381,342 @@ export function TomorrowView() {
     }
   }
 
-  function onClear() {
+  useEffect(() => {
+    if (!tomorrow) return;
+    const pending = "frogo:ai:" + owner + ":" + targetDate;
+    const raw = sessionStorage.getItem(pending);
+    if (!raw) return;
+    const proposals = JSON.parse(raw) as ExtractedTaskDraft[];
+    sessionStorage.removeItem(pending);
+    change((v) => ({
+      ...v,
+      tasks: mergeRows(
+        v.tasks,
+        proposals.map((r) => ({ ...r, uncertain: false })),
+      ),
+    }));
+    setStatus(
+      "Assistant suggestions added to this draft. Review times and Frog before confirming.",
+    );
+  }, [owner, targetDate, tomorrow]);
+  const rows = draft.tasks;
+  const issue = validateRows(rows);
+  const stale = dirty && (plan?.updatedAt ?? null) !== draft.revision;
+  function discard() {
+    if (
+      dirty &&
+      !window.confirm("Discard these edits and restore the saved plan?")
+    )
+      return;
+    sessionStorage.removeItem(key);
+    setDirty(false);
+    setDraft(initial(plan));
+    setDraftPhoto(plan?.photoUrl ?? null);
     rememberFile(null);
-    setDraftPhoto(null);
-    setPhotoPath(null);
-    setUploadProgress(null);
-    setDraftTasks([]);
-    setExtractError(null);
     setStatus(null);
-    setJustConfirmed(false);
+    setExtractError(null);
+    setSaved(false);
   }
-
-  async function onConfirm() {
+  async function suggestions() {
     setConfirming(true);
     setExtractError(null);
     try {
-      const taskPayload = tomorrowDraft.tasks.map((t) => ({
-        title: t.title,
-        tags: t.tags,
-        isFrog: t.isFrog,
-        firstFiveMinutes: t.firstFiveMinutes ?? null,
-        uncertain: t.uncertain,
+      const result = demoMode
+        ? { date: targetDate, exam: false, tasks: initial(copy).tasks }
+        : await getPlanSuggestion();
+      if (result.date !== targetDate)
+        throw new Error("The day changed. Refresh to continue.");
+      const extra = examRows(readExams(owner ?? ""), targetDate);
+      change((v) => ({
+        ...v,
+        exam: result.exam,
+        tasks: mergeRows(v.tasks, [...extra, ...result.tasks]),
       }));
-
-      const dates = new Set<string>([targetDate]);
-      if (planTarget === "tomorrow" && alsoApplyToToday) {
-        dates.add(todayDate);
-      }
-
-      if (useLiveApi) {
-        for (const d of dates) {
-          await apiConfirmPlan({
-            planDate: d,
-            photoPath: photoPath ?? undefined,
-            tasks: taskPayload,
-          });
-        }
-      }
-      for (const d of dates) {
-        confirmPlanForDate(d, photoPath);
-      }
-      setJustConfirmed(true);
-      setStatus(null);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : "Could not confirm plan";
-      setExtractError(msg);
+      setStatus(
+        result.exam
+          ? "Exam routine · ICT at 9 AM"
+          : extra.length
+            ? "Exam studio · Review weak chapters and lessons."
+            : result.tasks.length
+              ? "Suggestions from recent plans. Review before saving."
+              : "Add your first task to start a routine.",
+      );
+    } catch (e) {
+      setExtractError(
+        e instanceof Error ? e.message : "Could not load suggestions.",
+      );
     } finally {
       setConfirming(false);
     }
   }
-
-  const savedForTarget =
-    planTarget === "today"
-      ? Boolean(todayPlan?.confirmed)
-      : Boolean(tomorrowDraft.confirmedPlan);
-  const showSuccess = justConfirmed && savedForTarget;
-  const targetLabel =
-    planTarget === "today" ? "today" : "tomorrow";
-
+  async function save() {
+    if (busy || !rows.length || issue || stale) return;
+    const removed =
+      plan?.tasks.filter((t) => !rows.some((r) => r.clientId === t.id)) ?? [];
+    if (
+      removed.length &&
+      !window.confirm(
+        "Remove from " +
+          targetDate +
+          "?\n" +
+          removed.map((t) => t.title).join("\n"),
+      )
+    )
+      return;
+    setConfirming(true);
+    setExtractError(null);
+    try {
+      if (demoMode) confirmPlanForDate(targetDate, photoPath, rows);
+      else {
+        if (!useLiveApi || !owner || owner !== getSessionUser()?.id)
+          throw new Error("Sign in again to save.");
+        await apiConfirmPlan({
+          planDate: targetDate,
+          photoPath: photoPath ?? undefined,
+          expectedRevision: draft.revision,
+          draftOnly: tomorrow && !plan?.confirmed,
+          tasks: rows,
+        });
+        await refreshLive();
+      }
+      sessionStorage.removeItem(key);
+      setDirty(false);
+      setSaved(true);
+      setStatus(null);
+    } catch (e) {
+      setExtractError(
+        e instanceof Error ? e.message : "Could not save. Retry.",
+      );
+      await refreshLive();
+    } finally {
+      setConfirming(false);
+    }
+  }
+  const optional = "3:00 PM–4:00 PM · Private lesson";
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
-      <header className="animate-rise">
-        <h1 className="font-display text-[2rem] text-ink sm:text-4xl">
-          Plan {targetLabel}
-        </h1>
-        <p className="mt-1.5 text-sm text-ink-muted" suppressHydrationWarning>
-          {formatDhakaLong(targetDate)}
-        </p>
-        <div
-          className="mt-4 flex gap-1 rounded-full bg-lavender-soft/70 p-1"
-          role="group"
-          aria-label="Plan for which day"
+    <fieldset disabled={busy} className="min-w-0 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+        <span className="font-semibold text-ink-muted">
+          {formatDhakaLong(targetDate)} · Dhaka
+        </span>
+        {dirty && (
+          <button className="tool" onClick={discard}>
+            Discard edits
+          </button>
+        )}
+      </div>
+      {suggest && !plan?.confirmed && (
+        <section
+          id="suggest"
+          className="scroll-mt-24 rounded-2xl bg-lavender-soft p-4"
         >
-          {(
-            [
-              { id: "today" as const, label: "Update today" },
-              { id: "tomorrow" as const, label: "Plan tomorrow" },
-            ] as const
-          ).map((opt) => (
-            <button
-              key={opt.id}
-              type="button"
-              onClick={() => {
-                setPlanTarget(opt.id);
-                setJustConfirmed(false);
-                if (opt.id === "today") setAlsoApplyToToday(false);
-              }}
-              className={[
-                "flex-1 rounded-full px-3 py-2.5 text-xs font-bold transition sm:text-sm",
-                planTarget === opt.id
-                  ? "bg-white text-lavender-deep shadow-card"
-                  : "text-ink-muted hover:text-ink",
-              ].join(" ")}
+          <h2 className="font-display text-lg">Draft tomorrow’s plan</h2>
+          <p className="my-2 text-sm">
+            Review before confirming. Today stays unchanged.
+          </p>
+          <Button variant="secondary" onClick={suggestions}>
+            Suggest tomorrow’s checklist
+          </Button>
+          {draft.exam && !rows.some((t) => t.title === optional) && (
+            <Button
+              variant="ghost"
+              onClick={() =>
+                mergeExtractedTasks([
+                  {
+                    clientId: "lesson",
+                    title: optional,
+                    isFrog: false,
+                    tags: ["HSC"],
+                    uncertain: false,
+                  },
+                ])
+              }
             >
-              {opt.label}
+              + 3–4 PM private lesson
+            </Button>
+          )}
+        </section>
+      )}
+      {status && <p role="status">{status}</p>}
+      <div className="grid items-start gap-4 lg:grid-cols-[1fr_20rem]">
+        <div className="min-w-0 space-y-3">
+          <TaskDraftEditor tasks={rows} onChange={setDraftTasks} />
+          {dirty && (
+            <p className="text-sm text-ink-muted">
+              {memoryOnly
+                ? "Keep this page open. Local storage unavailable."
+                : "Draft saved in this tab · Unconfirmed"}
+            </p>
+          )}
+        </div>
+        <div className="min-w-0 space-y-3 lg:sticky lg:top-24">
+          <details className="panel" open={!!preview || !!uploadProgress}>
+            <summary>Scan a notebook</summary>
+            <p className="my-2 text-sm">
+              Uploads the photo for AI extraction. New tasks merge with your
+              edits.
+            </p>
+            <PhotoUploader
+              previewUrl={preview}
+              extracting={extracting}
+              progress={uploadProgress}
+              confirmed={saved}
+              onFile={(f, p) => void onFile(f, p)}
+              onClear={() => {
+                rememberFile(null);
+                setDraftPhoto(null);
+                setPhotoPath(plan?.photoPath ?? null);
+                setExtractError(null);
+              }}
+              onRetryExtract={() => void runExtract(fileRef.current)}
+            />
+          </details>
+          <details className="panel">
+            <summary>Notes, templates &amp; routines</summary>
+            <PlanBoosters rows={rows} add={mergeExtractedTasks} />
+          </details>
+          {copy?.tasks.length ? (
+            <button
+              className="tool"
+              onClick={() => mergeExtractedTasks(initial(copy).tasks)}
+            >
+              + Copy today’s tasks
+            </button>
+          ) : null}
+        </div>
+      </div>
+
+      {error && (
+        <p role="alert" className="text-danger">
+          {error}
+        </p>
+      )}
+      {saved && !dirty ? (
+        <div role="status" className="panel">
+          Confirmed for {formatDhakaLong(targetDate)} · {rows.length} tasks.{" "}
+          <Link className="underline" href="/today">
+            Open Today
+          </Link>
+        </div>
+      ) : (
+        <div className="sticky bottom-[calc(5rem+env(safe-area-inset-bottom))] z-20 rounded-2xl bg-ivory/95 py-2 lg:bottom-2">
+          {(issue || stale) && (
+            <p className="mb-2 text-sm text-danger" role="alert">
+              {stale
+                ? "Saved plan changed. Review your draft, then discard edits to load the latest version."
+                : issue}
+            </p>
+          )}
+          <Button
+            fullWidth
+            disabled={!rows.length || !!issue || stale || busy}
+            onClick={save}
+          >
+            {confirming
+              ? "Working…"
+              : (plan?.confirmed ? "Update " : "Confirm ") +
+                (tomorrow ? "tomorrow’s" : "today’s") +
+                " plan · " +
+                targetDate}
+          </Button>
+        </div>
+      )}
+    </fieldset>
+  );
+}
+
+export function TomorrowView() {
+  const {
+    todayDate,
+    tomorrowDate,
+    todayPlan,
+    tomorrowDraft,
+    hydrated,
+    demoMode,
+  } = useDiary();
+  const [target, setTarget] = useState<PlanTarget>(() =>
+    typeof window !== "undefined" && location.search.includes("review=ai")
+      ? "tomorrow"
+      : "today",
+  );
+  const [expanded, setExpanded] = useState(false);
+  if (!hydrated) return <p role="status">Loading plans…</p>;
+  const owner = demoMode ? "demo" : getSessionUser()?.id;
+  if (!owner) return <Link href="/login">Sign in to plan</Link>;
+  const today = target === "today";
+  const confirmed = tomorrowDraft.confirmedPlan;
+  return (
+    <div className="mx-auto max-w-5xl space-y-5">
+      <header className="space-y-3">
+        <h1 className="font-display text-3xl">Plan {target}</h1>
+        <div className="flex rounded-2xl bg-lavender-soft p-1">
+          {(["today", "tomorrow"] as const).map((day) => (
+            <button
+              className="flex-1 rounded-xl py-3 font-semibold capitalize aria-pressed:bg-white aria-pressed:text-lavender-deep"
+              key={day}
+              aria-pressed={target === day}
+              onClick={() => setTarget(day)}
+            >
+              {day}
             </button>
           ))}
         </div>
-        {todayHasPlan && planTarget === "tomorrow" ? (
-          <p className="mt-3 rounded-xl bg-action-soft/80 px-3.5 py-2.5 text-sm text-ink">
-            Today already has{" "}
-            <span className="font-semibold">{formatDhakaLong(todayDate)}</span>
-            &apos;s checklist. Saving only tomorrow will{" "}
-            <span className="font-semibold">not</span> change Today — switch to{" "}
-            <button
-              type="button"
-              className="font-bold text-lavender-deep underline-offset-2 hover:underline"
-              onClick={() => {
-                setPlanTarget("today");
-                setJustConfirmed(false);
-              }}
-            >
-              Update today
-            </button>{" "}
-            or tick “also replace today” below.
-          </p>
-        ) : null}
+        {today && !confirmed?.confirmed && (
+          <button
+            className="tool"
+            onClick={() => {
+              setExpanded(true);
+              requestAnimationFrame(() =>
+                document.getElementById("suggest")?.scrollIntoView(),
+              );
+            }}
+          >
+            Draft tomorrow’s plan ↓
+          </button>
+        )}
       </header>
-
-      {apiReady && !signedIn ? (
-        <p className="rounded-xl border border-lavender-soft bg-lavender-soft/40 px-4 py-3 text-sm text-ink">
-          Sign in once so photo upload can call AI automatically.{" "}
-          <Link
-            href="/login"
-            className="font-semibold text-lavender-deep underline"
-          >
-            Go to login
-          </Link>
-        </p>
-      ) : null}
-
-      {showSuccess ? (
-        <section
-          className="animate-rise rounded-[1.35rem] border border-lavender-mid/40 bg-gradient-to-br from-lavender-soft via-[#f3ebf9] to-gold-soft/50 p-5 shadow-soft sm:p-6"
-          role="status"
-        >
-          <p className="font-display text-2xl text-lavender-deep">
-            Great work,{" "}
-            {getSessionUser()?.displayName?.split(/\s+/)[0] ||
-              (getSessionUser()?.role === "emon" ? "Emon" : "Arin")}
-          </p>
-          <p className="mt-2 text-sm leading-relaxed text-ink">
-            Your plan is confirmed for{" "}
-            <span className="font-semibold">
-              {formatDhakaLong(targetDate)}
-            </span>
-            .
-            {planTarget === "tomorrow"
-              ? " Soft emails go out 15 minutes before each timed task. It opens on Today when that Dhaka day starts."
-              : " Today’s checklist, Frog, and notebook photo are updated now."}
-          </p>
-          <div className="mt-5 flex flex-col gap-2 sm:flex-row">
-            <Button onClick={onClear}>Upload again</Button>
-            <Link
-              href="/today"
-              className="inline-flex items-center justify-center rounded-2xl bg-white/90 px-4 py-3.5 text-sm font-semibold text-lavender-deep ring-1 ring-lavender-mid/50 transition hover:bg-lavender-soft"
-            >
-              Open Today dashboard
-            </Link>
-          </div>
-        </section>
-      ) : null}
-
-      <PhotoUploader
-        previewUrl={tomorrowDraft.photoPreviewUrl}
-        extracting={tomorrowDraft.extracting}
-        progress={uploadProgress}
-        confirmed={showSuccess}
-        savedLabel={
-          planTarget === "today" ? "Saved for today" : "Saved for tomorrow"
-        }
-        onFile={(f, preview) => void onFile(f, preview)}
-        onClear={onClear}
-        onRetryExtract={() => void runExtract(fileRef.current ?? file, false)}
+      <StudyTimeline
+        owner={owner}
+        today={todayDate}
+        plans={[todayPlan, confirmed]}
       />
-
-      {tomorrowDraft.extractError ? (
-        <p
-          className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800"
-          role="alert"
-        >
-          {tomorrowDraft.extractError} You can keep editing manually.
-        </p>
-      ) : null}
-
-      {!showSuccess ? (
-        <>
-          <PlanBoosters />
-
-          <TaskDraftEditor
-            tasks={tomorrowDraft.tasks}
-            onChange={setDraftTasks}
-          />
-
-          {status ? (
-            <p className="text-sm font-medium text-lavender-deep" role="status">
-              {status}
-            </p>
+      {today && (
+        <DayEditor
+          key={owner + todayDate}
+          plan={todayPlan}
+          targetDate={todayDate}
+          tomorrow={false}
+          copy={null}
+          suggest={false}
+        />
+      )}
+      {today && (
+        <div className="border-t border-lavender-mid pt-4">
+          {confirmed?.confirmed ? (
+            <button className="tool" onClick={() => setTarget("tomorrow")}>
+              Tomorrow confirmed · Review plan →
+            </button>
+          ) : !expanded ? (
+            <Button
+              variant="secondary"
+              fullWidth
+              onClick={() => setExpanded(true)}
+            >
+              Draft tomorrow’s plan
+            </Button>
           ) : null}
-
-          {planTarget === "tomorrow" && todayHasPlan ? (
-            <label className="flex items-start gap-2.5 rounded-2xl border border-lavender-soft/80 bg-lavender-soft/30 px-3.5 py-3 text-sm text-ink">
-              <input
-                type="checkbox"
-                className="mt-1 rounded border-lavender-mid"
-                checked={alsoApplyToToday}
-                onChange={(e) => setAlsoApplyToToday(e.target.checked)}
-              />
-              <span>
-                <span className="font-semibold">Also replace today&apos;s plan</span>
-                <span className="mt-0.5 block text-xs text-ink-muted">
-                  Use this notebook for {formatDhakaLong(todayDate)} too — not
-                  only tomorrow.
-                </span>
-              </span>
-            </label>
-          ) : null}
-
-          <Button
-            fullWidth
-            disabled={
-              tomorrowDraft.tasks.length === 0 ||
-              tomorrowDraft.extracting ||
-              confirming
-            }
-            onClick={() => void onConfirm()}
-          >
-            {confirming
-              ? "Saving…"
-              : planTarget === "today"
-                ? "Save as today’s plan"
-                : alsoApplyToToday
-                  ? "Save tomorrow + today"
-                  : "Confirm tomorrow’s plan"}
-          </Button>
-        </>
-      ) : null}
+        </div>
+      )}
+      <div hidden={today && (!expanded || !!confirmed?.confirmed)}>
+        <DayEditor
+          key={owner + tomorrowDate}
+          targetDate={tomorrowDate}
+          plan={confirmed}
+          tomorrow
+          copy={todayPlan}
+          suggest={today && expanded}
+        />
+      </div>
     </div>
   );
 }

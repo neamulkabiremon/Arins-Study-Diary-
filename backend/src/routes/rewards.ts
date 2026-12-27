@@ -146,47 +146,15 @@ export async function handleClaimReward(event: APIGatewayProxyEventV2) {
       );
     }
 
-    // Always email Emon + Arin on any points spend
-    void import("../mail/smtp.js")
-      .then(async ({ arinEmail, emonEmail, sendMail }) => {
-        const {
-          claimConfirmArinEmail,
-          claimNotifyEmonEmail,
-        } = await import("../mail/templates.js");
-        const diaryUrl = process.env.DIARY_APP_URL;
-        const claimerName =
-          user.displayName || (user.role === "arin" ? "Arin" : "Emon");
-        const payload = {
-          claimerName,
-          claimerRole: user.role,
-          choice,
-          pointsSpent: priced.points,
-          balanceAfter: nextWallet.balance,
-          note: note ?? null,
-          tkAmount: priced.tk ?? null,
-          paymentMethod: paymentMethod ?? null,
-          paymentNumber: paymentNumber ?? null,
-          datePlan: datePlan
-            ? {
-                activity: datePlan.activity,
-                whenText: datePlan.whenText,
-                place: datePlan.place ?? null,
-              }
-            : null,
-          diaryUrl,
-        };
-        const toEmon = emonEmail();
-        const toArin = arinEmail();
-        if (toEmon) {
-          const mail = claimNotifyEmonEmail(payload);
-          await sendMail({ to: toEmon, ...mail });
-        }
-        if (toArin) {
-          const mail = claimConfirmArinEmail(payload);
-          await sendMail({ to: toArin, ...mail });
-        }
-      })
-      .catch((err) => console.error("[mail] claim notify failed", err));
+    // Sensitive fulfillment data stays in the authenticated dashboard.
+    if (userDoc?.email && (userDoc.role !== "member" || userDoc.verifiedEmail === userDoc.email)) {
+      try {
+        const {sendMail}=await import("../mail/smtp.js");
+        await sendMail({to:userDoc.email,subject:"FrogoDay reward request",
+          text:"Your reward request was received. Open Rewards to check the status.",
+          html:"<p>Your reward request was received. Open Rewards to check the status.</p>"});
+      } catch { console.error("[mail] reward receipt failed"); }
+    }
 
     return json(
       200,

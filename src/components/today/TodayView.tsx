@@ -1,5 +1,12 @@
 "use client";
 
+import {
+  queued,
+  retryChecks,
+  discardChecks,
+  queueEvent,
+} from "@/lib/completion-queue";
+import {changeStudyTask,apiGetNudgePrefs} from "@/lib/api";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { FrogAiEntryButton } from "@/components/frog/FrogFloatingRoom";
@@ -40,7 +47,7 @@ import { sortTasksByStartTime } from "@/lib/task-time";
 export function TodayView() {
   const {
     todayDate,
-    tomorrowDate,
+
     todayPlan,
     score,
     setTaskCompleted,
@@ -75,10 +82,24 @@ export function TodayView() {
       ? n.authorRole !== role
       : n.createdBy !== (session?.id ?? role),
   );
+  const [pending, setPending] = useState(0);
+  const [removed,setRemoved]=useState("");
+  const [undoError,setUndoError]=useState("");
+  useEffect(()=>{
+    let timer:number;
+    const handler=(e:Event)=>{setRemoved((e as CustomEvent<string>).detail);setUndoError("");clearTimeout(timer);timer=window.setTimeout(()=>setRemoved(""),20000)};
+    window.addEventListener("frogo-removed",handler);
+    return ()=>{clearTimeout(timer);window.removeEventListener("frogo-removed",handler)};
+  },[]);
+  useEffect(() => {
+    const refresh = () => setPending(queued().length);
+    refresh();
+    window.addEventListener(queueEvent, refresh);
+    return () => window.removeEventListener(queueEvent, refresh);
+  }, []);
   const frog = todayPlan?.tasks.find((t) => t.isFrog) ?? null;
   const others = useMemo(
-    () =>
-      sortTasksByStartTime(todayPlan?.tasks.filter((t) => !t.isFrog) ?? []),
+    () => sortTasksByStartTime(todayPlan?.tasks.filter((t) => !t.isFrog) ?? []),
     [todayPlan?.tasks],
   );
   const [greeting, setGreeting] = useState("Hello");
@@ -96,7 +117,9 @@ export function TodayView() {
     !allDone &&
     wouldApplyLowCompletionPenalty(todayPlan?.tasks ?? []);
   /** Only 6pm–11pm BD — penalty locks at 11pm, don't nag all day. */
-  const showLowCompletionWarn = lowCompletionRisk && warnWindow;
+  const [penalties,setPenalties]=useState(demoMode);
+  useEffect(()=>{if(!demoMode)void apiGetNudgePrefs().then(({prefs})=>setPenalties(prefs.penalties!==false)).catch(()=>{})},[demoMode]);
+  const showLowCompletionWarn = penalties && lowCompletionRisk && warnWindow;
 
   useEffect(() => {
     setGreeting(dhakaGreeting());
@@ -146,6 +169,7 @@ export function TodayView() {
 
   return (
     <div className="space-y-4 sm:space-y-5">
+      {removed&&<div role="status" className="fixed top-20 inset-x-4 z-50 mx-auto flex max-w-sm items-center justify-between rounded-2xl bg-card px-5 shadow-soft">{undoError||"Task deleted"}<button className="tool" onClick={async()=>{try{await changeStudyTask(removed,{restore:true});setRemoved("");await refreshLive()}catch(e){setUndoError(e instanceof Error?e.message:"Unable to restore")}}}>Undo</button></div>}
       <header className="flex items-end justify-between gap-3">
         <div className="flex min-w-0 items-end gap-3">
           <PipMascotGif
@@ -154,20 +178,20 @@ export function TodayView() {
             className="mb-0.5 shrink-0"
           />
           <div className="min-w-0">
-          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-lavender lg:hidden">
-            Today
-          </p>
-          <h1 className="mt-1 font-display text-[1.7rem] leading-tight text-ink sm:text-[2.1rem]">
-            {greeting}, {firstName}
-          </h1>
-          <p className="mt-1 text-sm text-ink-muted" suppressHydrationWarning>
-            {formatDhakaLong(todayDate)}
-            {todayPlan
-              ? ` · ${doneCount}/${totalCount} done`
-              : hydrated
-                ? ""
-                : " · loading…"}
-          </p>
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-lavender lg:hidden">
+              Today
+            </p>
+            <h1 className="mt-1 font-display text-[1.7rem] leading-tight text-ink sm:text-[2.1rem]">
+              {greeting}, {firstName}
+            </h1>
+            <p className="mt-1 text-sm text-ink-muted" suppressHydrationWarning>
+              {formatDhakaLong(todayDate)}
+              {todayPlan
+                ? ` · ${doneCount}/${totalCount} done`
+                : hydrated
+                  ? ""
+                  : " · loading…"}
+            </p>
           </div>
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1">
@@ -187,6 +211,36 @@ export function TodayView() {
         </div>
       </header>
 
+      {pending > 0 && (
+        <div className="panel" role="status">
+          {pending} checklist changes pending
+          <button
+            className="tool"
+            onClick={() =>
+              void retryChecks()
+                .then(refreshLive)
+                .catch(() => {})
+            }
+          >
+            Retry
+          </button>
+          <button
+            className="tool"
+            onClick={() => {
+              if (
+                confirm(
+                  "Discard unsynced checks and reload the server version?",
+                )
+              ) {
+                discardChecks();
+                void refreshLive();
+              }
+            }}
+          >
+            Discard
+          </button>
+        </div>
+      )}
       {syncError ? (
         <div
           className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
@@ -208,29 +262,14 @@ export function TodayView() {
         </div>
       ) : null}
 
-      {showLowCompletionWarn ? (
-        <div
-          role="status"
-          className="flex items-center gap-3 rounded-2xl border border-amber-200/80 bg-amber-50 px-3 py-2.5 sm:px-4"
-        >
-          <PipMascotGif
-            size="sm"
-            mood="sad"
-            media="gif"
-            className="!h-12 !w-12 shrink-0"
-          />
-          <p className="min-w-0 text-left text-xs font-semibold leading-snug text-amber-900">
-            Need {LOW_COMPLETION_MIN_TASKS - doneCount} more ✓ by tonight —
-            under {LOW_COMPLETION_MIN_TASKS} completed = −
-            {LOW_COMPLETION_PENALTY} pts at 11pm.
-          </p>
-        </div>
-      ) : null}
-
-      {hydrated && !mood ? (
-        <MoodCheckIn value={mood} onChange={(m) => void setMood(m)} />
-      ) : null}
-
+      {todayPlan && totalCount > 0 && (
+        <progress
+          className="h-2 w-full accent-leaf"
+          aria-label="Tasks completed"
+          value={doneCount}
+          max={totalCount}
+        />
+      )}
       {!hydrated && !todayPlan ? (
         <div className="rounded-[1.5rem] border border-lavender-soft/80 bg-card px-5 py-10 text-center shadow-card">
           <p className="font-display text-lg text-lavender-deep">
@@ -260,24 +299,35 @@ export function TodayView() {
             No plan for today yet
           </p>
           <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-ink-muted">
-            Plan tomorrow with one Frog first — or add a task at the bottom of
-            this page. Tiny plan beats no plan.
+            Pick one task that matters. Start with just two minutes.
           </p>
           <p className="mt-3 text-sm font-semibold text-lavender-deep">
-            What&apos;s tomorrow&apos;s Frog, {firstName}?
+            What comes first today, {firstName}?
           </p>
           <Link
             href="/tomorrow"
             className="mt-5 inline-flex rounded-2xl bg-lavender px-5 py-3 text-sm font-bold text-white shadow-soft transition hover:bg-lavender-deep"
           >
-            Plan tomorrow
+            Build a plan
           </Link>
         </div>
       ) : (
         <div className="grid min-w-0 gap-4 lg:grid-cols-[1.15fr_0.85fr] lg:items-start lg:gap-6">
           <div className="min-w-0 space-y-3.5">
+            {frog?.completed ? (
+              <details className="panel">
+                <summary>✓ Frog complete · {frog.title}</summary>
+                <FrogCard task={frog} onSetCompleted={setTaskCompleted} />
+              </details>
+            ) : (
+              <FrogCard
+                task={frog}
+                onSetCompleted={setTaskCompleted}
+                moodHint={frogEmptyHint}
+              />
+            )}
             {/* Only NextUp sticks — full Frog was covering Quick Add on scroll */}
-            <div className="sticky top-[3.35rem] z-20 -mx-1 min-w-0 rounded-[1.25rem] bg-ivory/92 px-1 py-2 backdrop-blur-md lg:static lg:z-auto lg:mx-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
+            <div className="relative -mx-1 min-w-0 rounded-[1.25rem] bg-ivory/92 px-1 py-2 backdrop-blur-md lg:static lg:z-auto lg:mx-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
               <NextUpCard
                 tasks={todayPlan.tasks}
                 firstName={firstName}
@@ -285,11 +335,8 @@ export function TodayView() {
                 onSetCompleted={setTaskCompleted}
               />
             </div>
-            <FrogCard
-              task={frog}
-              onSetCompleted={setTaskCompleted}
-              moodHint={frogEmptyHint}
-            />
+            <StudyChecklist tasks={others} onSetCompleted={setTaskCompleted} />
+            <QuickAddTask />
             <FrogAiEntryButton
               className="w-full sm:w-auto"
               label="Open Frog AI room"
@@ -309,14 +356,42 @@ export function TodayView() {
                 <div className="hidden sm:block" aria-hidden />
               )}
             </div>
-
-            <StudyChecklist tasks={others} onSetCompleted={setTaskCompleted} />
-            <QuickAddTask />
           </div>
 
           <div className="min-w-0 space-y-3.5">
             <PlanProgress score={score} />
-            <HandwrittenPlanCard photoUrl={notebookPhoto} demo={demoMode} />
+            <details className="panel">
+              <summary>Energy &amp; scoring</summary>{" "}
+              <p className="my-3 text-sm">A solo Frog earns 100 points. With other tasks it earns 50, with the rest split equally. <Link href="/more" className="underline">Scoring preferences</Link></p>
+              {mood&&<p className="my-3 text-sm">{mood==="tired"?"Try a two-minute start, then pause.":mood==="sharp"?"Try a 50-minute focus session.":"Try a 25-minute focus session."}</p>}
+              {showLowCompletionWarn ? (
+                <div
+                  role="status"
+                  className="flex items-center gap-3 rounded-2xl border border-amber-200/80 bg-amber-50 px-3 py-2.5 sm:px-4"
+                >
+                  <PipMascotGif
+                    size="sm"
+                    mood="sad"
+                    media="gif"
+                    className="!h-12 !w-12 shrink-0"
+                  />
+                  <p className="min-w-0 text-left text-xs font-semibold leading-snug text-amber-900">
+                    Need {LOW_COMPLETION_MIN_TASKS - doneCount} more ✓ by
+                    tonight — under {LOW_COMPLETION_MIN_TASKS} completed = −
+                    {LOW_COMPLETION_PENALTY} pts at 11pm.
+                  </p>
+                </div>
+              ) : null}
+              {hydrated && !mood ? (
+                <MoodCheckIn value={mood} onChange={(m) => void setMood(m)} />
+              ) : null}
+            </details>
+            {notebookPhoto && (
+              <details className="panel">
+                <summary>My notebook</summary>
+                <HandwrittenPlanCard photoUrl={notebookPhoto} demo={demoMode} />
+              </details>
+            )}
             {confirmedTomorrow ? (
               <p className="text-xs text-ink-muted">
                 Also saved for {formatDhakaLong(confirmedTomorrow.planDate)}.

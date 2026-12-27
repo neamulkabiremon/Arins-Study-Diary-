@@ -21,9 +21,9 @@ const body = Source_Sans_3({
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://www.frogoday.com"),
-  title: "Frogoday · Pip is with you",
+  title: "FrogoDay · One priority at a time",
   description:
-    "Soft daily plans with Pip — one Frog first, partner accountability, zero guilt spam.",
+    "Daily plans with Frogo — one Frog first, partner accountability, zero guilt spam.",
   applicationName: "Frogoday",
   manifest: "/manifest.webmanifest",
   icons: {
@@ -45,9 +45,9 @@ export const metadata: Metadata = {
     telephone: false,
   },
   openGraph: {
-    title: "Frogoday · Pip is with you",
+    title: "FrogoDay · One priority at a time",
     description:
-      "Soft daily plans with Pip — one Frog first, partner accountability.",
+      "Daily plans with Frogo — one Frog first, partner accountability.",
     url: "/",
     siteName: "Frogoday",
     locale: "en_BD",
@@ -55,9 +55,9 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary",
-    title: "Frogoday · Pip is with you",
+    title: "FrogoDay · One priority at a time",
     description:
-      "Soft daily plans with Pip — one Frog first, partner accountability.",
+      "Daily plans with Frogo — one Frog first, partner accountability.",
   },
 };
 
@@ -77,7 +77,7 @@ export default function RootLayout({
 }>) {
   const demo = isDemoMode();
   return (
-    <html lang="en">
+    <html lang="en" className={`${display.variable} ${body.variable}`}>
       <body
         className={`${display.variable} ${body.variable} antialiased`}
         suppressHydrationWarning

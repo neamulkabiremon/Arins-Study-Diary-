@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import {
-  apiApplyRoutine,
   apiBrainDump,
   apiDeleteRoutine,
   apiListRoutines,
@@ -26,9 +25,17 @@ type Routine = {
   }>;
 };
 
-export function PlanBoosters() {
-  const { setDraftTasks, mergeExtractedTasks, tomorrowDraft, demoMode } =
-    useDiary();
+export function PlanBoosters({
+  rows,
+  add,
+}: {
+  rows: ExtractedTaskDraft[];
+  add: (t: ExtractedTaskDraft[]) => void;
+}) {
+  const { demoMode } = useDiary();
+  const tomorrowDraft = { tasks: rows };
+  const setDraftTasks = add,
+    mergeExtractedTasks = add;
   const [dump, setDump] = useState("");
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
@@ -130,15 +137,7 @@ export function PlanBoosters() {
     setBusy(true);
     setStatus(null);
     try {
-      if (!demoMode && hasApiBaseUrl() && isLoggedIn()) {
-        const res = await apiApplyRoutine({
-          routineId: id,
-          planDate: "tomorrow",
-          merge: true,
-        });
-        setDraftTasks(res.drafts);
-        setStatus("Routine loaded into tomorrow’s draft");
-      } else {
+      {
         const r = routines.find((x) => x.id === id);
         if (!r) return;
         setDraftTasks(
@@ -166,6 +165,7 @@ export function PlanBoosters() {
           Brain dump → tasks
         </p>
         <textarea
+          aria-label="Paste notes to organize"
           value={dump}
           onChange={(e) => setDump(e.target.value)}
           rows={3}
@@ -239,9 +239,7 @@ export function PlanBoosters() {
                 <button
                   type="button"
                   className="text-xs font-semibold text-ink-muted"
-                  onClick={() =>
-                    void apiDeleteRoutine(r.id).then(loadRoutines)
-                  }
+                  onClick={() => void apiDeleteRoutine(r.id).then(loadRoutines)}
                 >
                   Delete
                 </button>

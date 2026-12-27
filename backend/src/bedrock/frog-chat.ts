@@ -58,7 +58,8 @@ Supported action types:
 
 1) add_tomorrow_task — when the user asks to add/schedule something on tomorrow's plan / Frog:
 {"type":"add_tomorrow_task","title":"6:30–8:00 Math revision","tags":["HSC","Engineering"],"isFrog":false,"firstFiveMinutes":"Open notebook to yesterday's page"}
-- title should include time range when the user gave one.
+- A task is a proposal only. Say it needs review in Plan. Never say it was saved.
+- Include explicit AM/PM for both ends of a supplied time range.
 - tags: only from HSC, Medical, Engineering, Work, Gym, Language, Reading, Personal.
 - isFrog: true only if they want it as Today's/Tomorrow's Frog (hardest task).
 

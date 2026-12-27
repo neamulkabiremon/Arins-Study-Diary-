@@ -139,7 +139,7 @@ export async function handleGetPartnerToday(event: APIGatewayProxyEventV2) {
   const partnerRole = partner.role;
   const { dhakaDateString } = await import("../dates.js");
   const planDate = dhakaDateString();
-  const plan = await (await plans()).findOne({
+  const plan = partner.nudgePrefs?.shareTasks===false?null:await (await plans()).findOne({
     ownerId: partnerId,
     planDate,
     confirmed: true,
@@ -172,7 +172,7 @@ export async function handleGetPartnerToday(event: APIGatewayProxyEventV2) {
     (award?.mood as string | null | undefined) ??
     (partner.moodDate === planDate ? partner.moodToday : null) ??
     null;
-  const focusRaw = partner.focusStatus;
+  const focusRaw = partner.nudgePrefs?.shareTasks===false?null:partner.focusStatus;
   const focusStatus =
     focusRaw && focusRaw.endsAt && new Date(focusRaw.endsAt) > new Date()
       ? {
@@ -223,7 +223,7 @@ export async function handleGetPartnerToday(event: APIGatewayProxyEventV2) {
         ? {
             id: String(plan._id),
             planDate: plan.planDate,
-            photoPath: plan.photoFileId ?? null,
+            photoPath: partner.nudgePrefs?.shareNotebook===false?null:plan.photoFileId ?? null,
             confirmed: plan.confirmed,
             tasks: (plan.tasks ?? []).map((t) => ({
               ...t,

@@ -27,6 +27,7 @@ export function maybeNotifyUpcomingTasks(
     title: string;
     completed: boolean;
     isFrog?: boolean;
+    remind?:boolean;
   }>,
   parseStart: (title: string) => number | null,
   dhakaNowMinutes: number,
@@ -81,7 +82,7 @@ export function maybeNotifyUpcomingTasks(
   }
 
   for (const task of tasks) {
-    if (task.completed) continue;
+    if (task.completed||task.remind===false) continue;
     const start = parseStart(task.title);
     if (start == null) continue;
     const remindAt = start - 15;

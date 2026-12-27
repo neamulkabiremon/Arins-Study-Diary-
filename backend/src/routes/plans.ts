@@ -4,7 +4,7 @@ import { requireUser } from "../auth.js";
 import { dhakaTomorrowString } from "../dates.js";
 import { flagsFromUser } from "../feature-flags.js";
 import { json, parseJsonBody } from "../http.js";
-import { ObjectId, plans, users } from "../mongo.js";
+import { ObjectId, plans, users, mediaObjects } from "../mongo.js";
 import { confirmPlanSchema } from "../schema.js";
 import type { StudyTaskDoc } from "../types.js";
 
@@ -48,13 +48,54 @@ export async function handleConfirmPlan(event: APIGatewayProxyEventV2) {
 
   // Preserve completed flags when re-confirming the same day's plan (same titles)
   const existing = await col.findOne({ ownerId: user.id, planDate });
+  if (
+    parsed.draftOnly &&
+    (existing?.confirmed || planDate !== dhakaTomorrowString())
+  ) {
+    return json(
+      409,
+      {
+        error: "Tomorrow changed or already has a plan. Refresh to review it.",
+      },
+      event,
+    );
+  }
+  const revision = parsed.expectedRevision;
+  if (
+    revision !== undefined &&
+    revision !== (existing?.confirmed ? existing.updatedAt.toISOString() : null)
+  )
+    return json(
+      409,
+      {
+        error:
+          "Plan changed elsewhere. Reload the saved plan before replacing it.",
+      },
+      event,
+    );
+  const titles = taskInputs.map((t) => t.title.toLowerCase());
+  if (new Set(titles).size !== titles.length)
+    return json(
+      400,
+      { error: "Give duplicate tasks different titles or times." },
+      event,
+    );
+  const prevById = new Map(existing?.tasks.map((t) => [t.id, t]));
+  const used = new Set<string>();
   const prevByTitle = new Map(
     (existing?.tasks ?? []).map((t) => [t.title.trim().toLowerCase(), t]),
   );
 
   const tasks: StudyTaskDoc[] = sortedInputs.map((t, i) => {
-    const prev = prevByTitle.get(t.title.trim().toLowerCase());
+    const prev = t.clientId
+      ? prevById.get(t.clientId)
+      : prevByTitle.get(t.title.trim().toLowerCase());
+    if (prev && used.has(prev.id))
+      throw Object.assign(new Error("Duplicate task"), { statusCode: 400 });
+    if (prev) used.add(prev.id);
     return {
+      ...prev,
+      remind: t.remind ?? prev?.remind ?? true,
       id: prev?.id ?? randomUUID(),
       title: t.title,
       tags: t.tags,
@@ -73,92 +114,85 @@ export async function handleConfirmPlan(event: APIGatewayProxyEventV2) {
     parsed.photoPath !== undefined && parsed.photoPath !== null
       ? parsed.photoPath
       : (existing?.photoFileId ?? null);
-  await col.updateOne(
-    { ownerId: user.id, planDate },
-    {
-      $set: {
+  const photo =
+    nextPhotoId &&
+    nextPhotoId !== existing?.photoFileId &&
+    ObjectId.isValid(nextPhotoId)
+      ? await (
+          await mediaObjects()
+        ).findOne({
+          _id: new ObjectId(nextPhotoId),
+          ownerId: user.id,
+          kind: "notebook",
+          planDate,
+        })
+      : null;
+  if (nextPhotoId && nextPhotoId !== existing?.photoFileId && !photo)
+    return json(400, { error: "Choose a notebook photo for this day." }, event);
+  const write = await col
+    .updateOne(
+      {
         ownerId: user.id,
         planDate,
-        photoFileId: nextPhotoId,
-        confirmed: true,
-        tasks,
-        updatedAt: now,
+        ...(existing
+          ? { _id: existing._id, updatedAt: existing.updatedAt }
+          : { updatedAt: { $exists: false } }),
       },
-      $setOnInsert: { createdAt: now },
-    },
-    { upsert: true },
-  );
-
+      {
+        $set: {
+          ownerId: user.id,
+          planDate,
+          photoFileId: nextPhotoId,
+          ...(photo
+            ? {
+                photoStorage: photo.storage,
+                photoS3Key: photo.s3Key || null,
+                photoSha256: photo.sha256,
+              }
+            : {}),
+          confirmed: true,
+          tasks,
+          updatedAt: now,
+        },
+        $setOnInsert: { createdAt: now },
+      },
+      { upsert: !existing },
+    )
+    .catch((error) => {
+      if (error.code === 11000) return null;
+      throw error;
+    });
+  if (!write || (!write.matchedCount && !write.upsertedCount))
+    return json(409, { error: "Plan changed. Refresh to review." }, event);
   const saved = await col.findOne({ ownerId: user.id, planDate });
 
-  // Emails: Emon summary + Arin "nudges armed" only for the real tomorrow plan
-  // (Today mirror confirm during testing should not double-mail.)
-  void (async () => {
+  // Task details belong to the planner. A nudge preference never grants access to titles.
+  if (
+    userDoc?.email &&
+    (userDoc.role !== "member" || userDoc.verifiedEmail === userDoc.email) &&
+    userDoc.nudgePrefs?.planConfirmEmail !== false &&
+    planDate === dhakaTomorrowString()
+  ) {
     try {
-      const { dhakaTomorrowString } = await import("../dates.js");
-      const isTomorrowPlan = planDate === dhakaTomorrowString();
-      if (!isTomorrowPlan) return;
-
-      const { arinEmail, emonEmail, sendMail } = await import("../mail/smtp.js");
-      const { planConfirmedEmail, planArmedEmail } = await import(
-        "../mail/templates.js"
-      );
+      const { sendMail } = await import("../mail/smtp.js");
+      const { planArmedEmail } = await import("../mail/templates.js");
       const { quoteForDate } = await import("../mail/quotes.js");
       const { buildReminderSchedule } = await import("../mail/reminders.js");
-
-      const taskPayload = tasks.map((t) => ({
-        title: t.title,
-        tags: t.tags,
-        isFrog: t.isFrog,
-        firstFiveMinutes: t.firstFiveMinutes,
-      }));
-
-      // Notify the partner; arm reminders for the planner
-      if (user.role === "arin") {
-        const emonTo = emonEmail();
-        if (emonTo) {
-          const mail = planConfirmedEmail({ planDate, tasks: taskPayload });
-          await sendMail({ to: emonTo, ...mail });
-        }
-        const arinTo = arinEmail();
-        if (arinTo) {
-          const quote = quoteForDate(planDate);
-          const reminderLines = buildReminderSchedule(planDate, tasks);
-          const mail = planArmedEmail({
-            planDate,
-            tasks: taskPayload,
-            reminderLines,
-            quote,
-          });
-          await sendMail({ to: arinTo, ...mail });
-        }
-      } else {
-        const arinTo = arinEmail();
-        if (arinTo) {
-          const mail = planConfirmedEmail({ planDate, tasks: taskPayload });
-          await sendMail({ to: arinTo, ...mail });
-        }
-        const emonTo = emonEmail();
-        if (emonTo) {
-          const quote = quoteForDate(planDate);
-          const reminderLines = buildReminderSchedule(planDate, tasks);
-          const mail = planArmedEmail({
-            planDate,
-            tasks: taskPayload,
-            reminderLines,
-            quote,
-          });
-          await sendMail({ to: emonTo, ...mail });
-        }
-      }
-    } catch (err) {
-      console.error("[mail] plan confirm notify failed", err);
+      const mail = planArmedEmail({
+        planDate,
+        tasks,
+        reminderLines: buildReminderSchedule(planDate, tasks),
+        quote: quoteForDate(planDate),
+      });
+      await sendMail({ to: userDoc.email, ...mail });
+    } catch {
+      console.error("[mail] plan receipt failed");
     }
-  })();
+  }
 
   return json(
     200,
-    { planId: String(saved?._id), planDate },
+    { planId: String(saved?._id), planDate, updatedAt: now.toISOString() },
     event,
   );
 }
@@ -176,11 +210,15 @@ export async function handleGetToday(event: APIGatewayProxyEventV2) {
   const { computeStreak } = await import("../streak.js");
   const { awards, users, ObjectId } = await import("../mongo.js");
   const streak = await computeStreak(user.id, planDate);
-  const award = await (await awards()).findOne({
+  const award = await (
+    await awards()
+  ).findOne({
     ownerId: user.id,
     awardDate: planDate,
   });
-  const userDoc = await (await users()).findOne({
+  const userDoc = await (
+    await users()
+  ).findOne({
     _id: new ObjectId(user.id),
   });
   let mood = (award?.mood as string | null | undefined) ?? null;
@@ -224,9 +262,12 @@ export async function handleGetTomorrow(event: APIGatewayProxyEventV2) {
   const col = await plans();
   // Return draft or confirmed — photo + tasks survive refresh
   const plan = await col.findOne({ ownerId: user.id, planDate });
-  return json(200, { plan: plan ? serializePlan(plan) : null, planDate }, event);
+  return json(
+    200,
+    { plan: plan ? serializePlan(plan) : null, planDate },
+    event,
+  );
 }
-
 
 function serializePlan(plan: {
   _id?: { toString(): string };

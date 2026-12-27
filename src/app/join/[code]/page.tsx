@@ -22,6 +22,7 @@ function JoinInner() {
     "idle",
   );
   const [message, setMessage] = useState<string | null>(null);
+  const [approved,setApproved]=useState(false);
   const [loggedIn, setLoggedIn] = useState(false);
 
   useEffect(() => {
@@ -43,7 +44,7 @@ function JoinInner() {
       setMessage("API is not configured.");
       return;
     }
-    if (!loggedIn) return;
+    if (!loggedIn||!approved) return;
 
     let cancelled = false;
     setStatus("working");
@@ -80,7 +81,7 @@ function JoinInner() {
     return () => {
       cancelled = true;
     };
-  }, [code, loggedIn, router]);
+  }, [code, loggedIn, router, approved]);
 
   return (
     <div className="relative mx-auto flex min-h-[min(100dvh,100svh)] w-full max-w-md flex-col justify-center px-1 py-10">
@@ -96,10 +97,11 @@ function JoinInner() {
             ? "Linking you…"
             : message ||
               (loggedIn
-                ? "Accepting invite…"
+                ? "Only accept an invitation from someone you trust. Your partner can see shared plans, photos and notes."
                 : "Create an account or sign in to join your partner.")}
         </p>
 
+        {loggedIn&&!approved&&code&&<div className="mt-4 flex items-center justify-around"><Link href="/today">Stay solo</Link><Button onClick={()=>setApproved(true)}>Accept invitation</Button></div>}
         {!loggedIn && code ? (
           <div className="mt-6 flex flex-col gap-3">
             <Link href={`/signup?invite=${encodeURIComponent(code)}`}>

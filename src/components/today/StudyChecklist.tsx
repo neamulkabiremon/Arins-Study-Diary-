@@ -1,4 +1,5 @@
 "use client";
+import { TaskActions } from "./TaskActions";
 
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Tag } from "@/components/ui/Tag";
@@ -18,10 +19,7 @@ export function StudyChecklist({
   if (ordered.length === 0) {
     return (
       <section aria-labelledby="checklist-heading" className="pt-1">
-        <h2
-          id="checklist-heading"
-          className="font-display text-lg text-ink"
-        >
+        <h2 id="checklist-heading" className="font-display text-lg text-ink">
           Checklist
         </h2>
         <p className="mt-2 text-sm text-ink-muted">
@@ -43,12 +41,14 @@ export function StudyChecklist({
       <ul className="divide-y divide-lavender-soft/80 border-y border-lavender-soft/80">
         {ordered.map((task) => (
           <li key={task.id} className="py-3.5 first:pt-3 last:pb-3">
-            <Checkbox
-              id={`task-${task.id}`}
-              checked={task.completed}
-              onChange={(checked) => onSetCompleted(task.id, checked)}
-              label={task.title}
-            />
+            <TaskActions task={task}>
+              <Checkbox
+                id={`task-${task.id}`}
+                checked={task.completed}
+                onChange={(checked) => onSetCompleted(task.id, checked)}
+                label={task.title}
+              />
+            </TaskActions>
             {task.tags.length > 0 ? (
               <div className="ml-8 mt-2 flex flex-wrap gap-1.5">
                 {task.tags.map((tag) => (

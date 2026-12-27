@@ -41,12 +41,12 @@ export function computeScore(tasks: StudyTaskDoc[]) {
  * Nightly / closed-day score. If the plan had ≥3 tasks and fewer than 3
  * were completed → −50 points (applies to Arin & Emon).
  */
-export function computeEndOfDayScore(tasks: StudyTaskDoc[]) {
+export function computeEndOfDayScore(tasks: StudyTaskDoc[],penalties=true) {
   const base = computeScore(tasks);
   const applies =
     base.totalCount >= LOW_COMPLETION_MIN_TASKS &&
     base.completedCount < LOW_COMPLETION_MIN_TASKS;
-  const penalty = applies ? LOW_COMPLETION_PENALTY : 0;
+  const penalty = penalties && applies ? LOW_COMPLETION_PENALTY : 0;
   return {
     ...base,
     penalty,

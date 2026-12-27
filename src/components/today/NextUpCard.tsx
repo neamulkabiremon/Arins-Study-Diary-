@@ -91,7 +91,7 @@ export function NextUpCard({
               : "text-lavender",
         ].join(" ")}
       >
-        {label} · {firstName}
+        {label} · {start>now ? "in "+(start-now)+" min" : firstName}
       </p>
       <p className="mt-1.5 font-display text-lg leading-snug text-ink">
         {next.task.title}

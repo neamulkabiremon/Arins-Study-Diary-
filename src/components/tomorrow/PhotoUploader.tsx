@@ -93,7 +93,7 @@ export function PhotoUploader({
       )}
 
       <input
-        ref={inputRef}
+        ref={inputRef} aria-label="Choose notebook image"
         type="file"
         accept="image/*,.heic,.heif"
         className="sr-only"

@@ -23,11 +23,11 @@ import {
 } from "../bedrock/frog-models.js";
 import { dhakaTomorrowString } from "../dates.js";
 import { corsHeaders, json, parseJsonBody } from "../http.js";
-import { frogConversations, frogProjects, ObjectId, plans } from "../mongo.js";
+import { frogConversations, frogProjects, ObjectId } from "../mongo.js";
 import type {
   FrogChatMessage,
   FrogConversationDoc,
-  StudyTaskDoc,
+
   TaskTag,
 } from "../types.js";
 
@@ -595,60 +595,8 @@ export async function handleImproveFrogPrompt(event: APIGatewayProxyEventV2) {
   }
 }
 
-async function addTomorrowTask(
-  ownerId: string,
-  opts: {
-    title: string;
-    tags?: string[];
-    isFrog?: boolean;
-    firstFiveMinutes?: string | null;
-  },
-) {
-  const planDate = dhakaTomorrowString();
-  const col = await plans();
-  const existing = await col.findOne({ ownerId, planDate });
-  const now = new Date();
-  const tags = (opts.tags ?? ["Personal"])
-    .filter((t) => TAG_SET.has(t))
-    .slice(0, 5) as TaskTag[];
-  const newTask: StudyTaskDoc = {
-    id: randomUUID(),
-    title: opts.title.trim().slice(0, 200),
-    tags: tags.length ? tags : (["Personal"] as TaskTag[]),
-    isFrog: Boolean(opts.isFrog),
-    firstFiveMinutes: opts.firstFiveMinutes ?? null,
-    completed: false,
-    completedAt: null,
-    uncertain: false,
-    sortOrder: existing?.tasks?.length ?? 0,
-  };
-  let tasks = [...(existing?.tasks ?? [])];
-  if (newTask.isFrog) {
-    tasks = tasks.map((t) => ({ ...t, isFrog: false }));
-  } else if (tasks.length === 0) {
-    newTask.isFrog = true;
-  }
-  tasks.push(newTask);
-  tasks = tasks.map((t, i) => ({ ...t, sortOrder: i }));
-  await col.updateOne(
-    { ownerId, planDate },
-    {
-      $set: {
-        ownerId,
-        planDate,
-        confirmed: true,
-        tasks,
-        updatedAt: now,
-        photoFileId: existing?.photoFileId ?? null,
-      },
-      $setOnInsert: { createdAt: now },
-    },
-    { upsert: true },
-  );
-  return { planDate, task: newTask };
-}
-
 type AppliedAction = {
+  proposal?: {date:string;title:string;isFrog:boolean;tags:TaskTag[];firstFiveMinutes:string|null};
   type: string;
   ok: boolean;
   detail: string;
@@ -732,25 +680,11 @@ async function runFrogActions(
       });
       continue;
     }
-    try {
-      const result = await addTomorrowTask(userId, {
-        title: a.title,
-        tags: a.tags,
-        isFrog: a.isFrog,
-        firstFiveMinutes: a.firstFiveMinutes,
-      });
-      applied.push({
-        type: "add_tomorrow_task",
-        ok: true,
-        detail: `Added to ${result.planDate}: ${result.task.title}`,
-      });
-    } catch (err) {
-      applied.push({
-        type: "add_tomorrow_task",
-        ok: false,
-        detail: err instanceof Error ? err.message : "Failed",
-      });
-    }
+    const date=dhakaTomorrowString();
+    const title=a.title.trim().slice(0,200);
+    const tags=(Array.isArray(a.tags)?a.tags:[]).filter(t=>TAG_SET.has(t)).slice(0,5) as TaskTag[];
+    applied.push({type:"add_tomorrow_task",ok:true,detail:"Proposed for "+date+": "+title,
+      proposal:{date,title,tags,isFrog:a.isFrog===true,firstFiveMinutes:typeof a.firstFiveMinutes==="string"?a.firstFiveMinutes.slice(0,200):null}});
   }
   return { applied, imageMarkdown };
 }

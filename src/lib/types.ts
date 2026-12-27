@@ -86,6 +86,7 @@ export interface DatePlanExtras {
 }
 
 export interface StudyTask {
+  remind?:boolean;
   id: string;
   title: string;
   tags: TaskTag[];
@@ -192,6 +193,7 @@ export interface RewardClaim {
 }
 
 export interface ExtractedTaskDraft {
+  remind?:boolean;
   clientId: string;
   title: string;
   tags: TaskTag[];

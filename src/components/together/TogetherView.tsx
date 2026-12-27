@@ -155,9 +155,10 @@ function TogetherInner() {
     );
   }, [me?.id, me?.role, notes]);
 
+  if(!hasPartner&&!loading)return <div className="mx-auto max-w-xl space-y-4"><h1 className="font-display text-3xl">Together</h1><p>Planning solo works too. Invite someone you trust to share activity, plans and encouragement.</p>{error&&<p role="alert">{error}</p>}<PartnerInviteCard/></div>;
   return (
     <div className="mx-auto max-w-2xl space-y-4">
-      {!hasPartner ? <PartnerInviteCard /> : null}
+
       {/* Compact duo hero — progress + cheer above the fold */}
       <section className="relative overflow-hidden rounded-[1.35rem] bg-gradient-to-br from-lavender-soft via-[#f7f0fb] to-gold-soft/40 px-4 py-4 sm:px-5 sm:py-4">
         <div className="pointer-events-none absolute -right-2 top-1 opacity-60">
@@ -226,7 +227,7 @@ function TogetherInner() {
         >
           <span>
             <span className="block text-[10px] font-semibold uppercase tracking-[0.12em] text-lavender-deep">
-              4 Dec 2026
+              Together
             </span>
             <span className="mt-0.5 block text-sm font-semibold text-ink">
               Plan our date — one question at a time

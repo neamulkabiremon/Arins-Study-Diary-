@@ -32,20 +32,13 @@ export async function handleToggleTask(
     return json(404, { error: "Task not found" }, event);
   }
 
-  const tasks = plan.tasks.map((t) =>
-    t.id === taskId
-      ? {
-          ...t,
-          completed: parsed.completed,
-          completedAt: parsed.completed ? new Date() : null,
-        }
-      : t,
-  );
-
-  await col.updateOne(
-    { _id: plan._id },
-    { $set: { tasks, updatedAt: new Date() } },
-  );
+  const previous=await col.findOneAndUpdate(
+    {_id:plan._id,ownerId:user.id,"tasks.id":taskId},
+    {$set:{"tasks.$.completed":parsed.completed,"tasks.$.completedAt":parsed.completed?new Date():null,updatedAt:new Date()}},
+    {returnDocument:"before"});
+  if(!previous)return json(409,{error:"Task changed. Refresh the plan."},event);
+  plan=previous;
+  const tasks=plan.tasks.map(t=>t.id===taskId?{...t,completed:parsed.completed,completedAt:parsed.completed?new Date():null}:t);
 
   // Recompute day score from ALL tasks — check raises pts, uncheck lowers pts
   // (Nightly tick applies −50 if completed < 3; daytime stays live progress.)

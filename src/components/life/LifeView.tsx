@@ -172,9 +172,9 @@ export function LifeView() {
         </p>
         <div className="mt-3 flex gap-2">
           <input
-            value={habitTitle}
+            aria-label="New habit" value={habitTitle}
             onChange={(e) => setHabitTitle(e.target.value)}
-            placeholder="e.g. Gym · No phone before Frog"
+            placeholder="e.g. Review five flashcards after breakfast"
             className="flex-1 rounded-xl border border-lavender-soft bg-ivory px-3 py-2 text-sm outline-none focus:border-lavender"
           />
           <Button className="!py-2" disabled={busy} onClick={() => void addHabit()}>
@@ -189,7 +189,7 @@ export function LifeView() {
             >
               <input
                 type="checkbox"
-                checked={Boolean(h.checkedToday)}
+                aria-label={h.title} checked={Boolean(h.checkedToday)}
                 onChange={() => void toggleHabit(h)}
                 className="h-4 w-4"
               />
@@ -222,9 +222,9 @@ export function LifeView() {
         </p>
         <div className="mt-3 flex gap-2">
           <input
-            value={goalTitle}
+            aria-label="New goal" value={goalTitle}
             onChange={(e) => setGoalTitle(e.target.value)}
-            placeholder="e.g. Ship portfolio by March"
+            placeholder="e.g. Complete six physics chapters by Friday"
             className="flex-1 rounded-xl border border-lavender-soft bg-ivory px-3 py-2 text-sm outline-none focus:border-lavender"
           />
           <Button className="!py-2" disabled={busy} onClick={() => void addGoal()}>

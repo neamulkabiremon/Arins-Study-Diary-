@@ -21,6 +21,7 @@ export function AppShell({
 }) {
   const pathname = usePathname();
   const isAuthShell =
+    ["/","/privacy","/recover"].includes(pathname) ||
     pathname === "/login" ||
     pathname === "/signup" ||
     pathname.startsWith("/join/");

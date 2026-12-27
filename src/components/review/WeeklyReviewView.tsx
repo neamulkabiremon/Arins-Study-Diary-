@@ -29,7 +29,7 @@ export function WeeklyReviewView() {
         setData({
           weekStart: start,
           days: [],
-          totals: { completed: 0, total: 0, frogDone: 0, frogTotal: 0 },
+          totals: { completed: todayPlan?.tasks.filter(t=>t.completed).length??0, total:todayPlan?.tasks.length??0, frogDone:todayPlan?.tasks.filter(t=>t.isFrog&&t.completed).length??0, frogTotal:todayPlan?.tasks.filter(t=>t.isFrog).length??0 },
           topAvoided: [],
           pattern:
             "Live mode shows your real week. Demo: finish days, then review here.",

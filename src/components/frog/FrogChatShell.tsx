@@ -47,7 +47,7 @@ import {
   largeTextToAttachment,
   type FrogPendingAttachment,
 } from "@/lib/frog-attachments";
-import { isLoggedIn } from "@/lib/session";
+import { getSessionUser,isLoggedIn } from "@/lib/session";
 
 type ShellMode = "page" | "overlay";
 type LocalMessage = FrogMessageDto & {
@@ -100,6 +100,7 @@ export function FrogChatShell({
   const [plusOpen, setPlusOpen] = useState(false);
   const [listening, setListening] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [proposals,setProposals]=useState<NonNullable<import("@/lib/api").FrogAppliedAction["proposal"]>[]>([]);
   const [actionsNote, setActionsNote] = useState<string | null>(null);
   const [promptTip, setPromptTip] = useState<string | null>(null);
   const [composerSel, setComposerSel] = useState<{
@@ -956,9 +957,7 @@ export function FrogChatShell({
                   ...fail.map((a) => `Failed: ${a.detail}`),
                 ].join(" · "),
               );
-              if (ok.some((a) => a.type === "add_tomorrow_task")) {
-                void diary.refreshLive();
-              }
+              setProposals(ok.flatMap(a=>a.proposal?[a.proposal]:[]));
             }
             if (!temporary) void refreshList();
           },
@@ -1479,7 +1478,7 @@ export function FrogChatShell({
         "relative flex min-h-0 w-full min-w-0 flex-1 flex-row bg-ivory",
         mode === "overlay"
           ? "h-full"
-          : "min-h-[calc(100dvh-8rem)] overflow-hidden rounded-[1.35rem] border border-lavender-soft/70 bg-white/70 shadow-soft lg:min-h-[calc(100dvh-6rem)]",
+          : "h-[calc(100dvh-12rem-env(safe-area-inset-bottom))] lg:h-[calc(100dvh-7rem)] overflow-hidden rounded-[1.35rem] border border-lavender-soft/70 bg-white/70 shadow-soft lg:min-h-[calc(100dvh-6rem)]",
       ].join(" ")}
     >
       {showRail ? historyPanel : null}
@@ -1609,12 +1608,12 @@ export function FrogChatShell({
 
         <div className="relative min-h-0 flex-1 overflow-y-auto px-3 py-4 sm:px-5">
           {empty ? (
-            <div className="mx-auto flex max-w-lg flex-col items-center px-2 pb-8 pt-8 text-center sm:pt-12">
+            <div className="mx-auto flex max-w-lg flex-col items-center px-2 pb-3 pt-2 text-center sm:pt-6">
               <PipMascotGif
                 size="lg"
                 mood="think"
                 media="video"
-                className="drop-shadow-sm"
+                className="!h-16 !w-16 drop-shadow-sm"
               />
               <h1 className="mt-4 font-display text-2xl text-lavender-deep sm:text-3xl">
                 {activeProject
@@ -1624,14 +1623,14 @@ export function FrogChatShell({
               <p className="mt-2 text-sm leading-relaxed text-ink-muted">
                 {activeProject?.instructions
                   ? "Chatting with this project’s custom instructions."
-                  : "ChatGPT-style help — projects, custom instructions, attach notes, and tomorrow’s plan."}
+                  : "Attach a chapter or choose a starting point."}
               </p>
               <div className="mt-6 grid w-full gap-2 sm:grid-cols-2">
                 {[
-                  "Help me practise French greetings",
-                  "Explain this math step simply",
-                  "Add tomorrow: 7–9 Math as Frog",
-                  "Outline a 50-min focus block",
+                  "Quiz me on my notes, one question at a time",
+                  "Explain this step in Bangla",
+                  "Help me fit revision around my lessons",
+                  "Build a 25-minute focus session",
                 ].map((chip) => (
                   <button
                     key={chip}
@@ -1707,6 +1706,12 @@ export function FrogChatShell({
           </p>
         ) : null}
 
+        {proposals.length>0&&<div className="px-3"><button className="tool" onClick={()=>{
+ const owner=getSessionUser()?.id;
+ if(!owner||proposals[0].date!==diary.tomorrowDate){setActionsNote("Date changed. Request a new suggestion.");return}
+ sessionStorage.setItem("frogo:ai:"+owner+":"+diary.tomorrowDate,JSON.stringify(proposals));
+ location.assign("/tomorrow?review=ai");
+}}>Review {proposals.length} in Plan</button><button className="tool" onClick={()=>{setProposals([]);setActionsNote(null)}}>Dismiss</button></div>}
         {actionsNote ? (
           <p
             role="status"
@@ -2182,7 +2187,7 @@ export function FrogChatShell({
   }
 
   return (
-    <div className="relative flex w-full min-w-0 min-h-[calc(100dvh-8rem)]">
+    <div className="relative flex w-full min-w-0 h-[calc(100dvh-12rem-env(safe-area-inset-bottom))] lg:h-[calc(100dvh-7rem)]">
       {shell}
     </div>
   );

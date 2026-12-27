@@ -57,6 +57,7 @@ export function setSession(token: string, user: SessionUser) {
 }
 
 export function clearSession() {
+  for(const key of Object.keys(sessionStorage))if(key.startsWith("frogo:")||key==="arin-frog-focus-v1"||key==="arin-study-diary-wallet-v1")sessionStorage.removeItem(key);
   localStorage.removeItem(TOKEN_KEY);
   localStorage.removeItem(USER_KEY);
   document.cookie = `${AUTH_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax`;

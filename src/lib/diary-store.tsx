@@ -1,4 +1,5 @@
 "use client";
+import {queueCompletion,queued,retryChecks} from "./completion-queue";
 
 import {
   createContext,
@@ -29,7 +30,7 @@ import {
   apiListNotes,
   apiPresence,
   apiSetMood,
-  apiToggleTask,
+
   hasApiBaseUrl,
 } from "@/lib/api";
 import {
@@ -43,7 +44,7 @@ import {
   celebrateMilestone,
   type TaskCelebration,
 } from "@/lib/task-celebrate";
-import { isLoggedIn } from "@/lib/session";
+import { getSessionUser, isLoggedIn } from "@/lib/session";
 import { parseTaskStartMinutes } from "@/lib/task-time";
 import type {
   DailyPlan,
@@ -84,21 +85,6 @@ function reusePhotoUrl(
     return { ...next, photoUrl: prev.photoUrl };
   }
   return next;
-}
-
-/** Today mirror often lacks photoPath — reuse tomorrow's linked notebook. */
-function withFallbackPhoto(
-  today: DailyPlan | null,
-  tomorrow: DailyPlan | null,
-): DailyPlan | null {
-  if (!today) return null;
-  if (today.photoUrl || today.photoPath) return today;
-  if (!tomorrow?.photoUrl && !tomorrow?.photoPath) return today;
-  return {
-    ...today,
-    photoPath: tomorrow.photoPath ?? today.photoPath,
-    photoUrl: tomorrow.photoUrl ?? today.photoUrl,
-  };
 }
 
 function planTasksToDrafts(plan: DailyPlan): ExtractedTaskDraft[] {
@@ -167,12 +153,12 @@ function weekFromApi(weekRes: {
 }
 
 const STORAGE_KEY = "arin-study-diary-demo-v2";
-const WALLET_CACHE_KEY = "arin-study-diary-wallet-v1";
+const walletKey=()=>"frogo:wallet:"+getSessionUser()?.id;
 
 function readWalletCache(): WeeklyRewardProgress["wallet"] | null {
   if (typeof window === "undefined") return null;
   try {
-    const raw = sessionStorage.getItem(WALLET_CACHE_KEY);
+    const raw = sessionStorage.getItem(walletKey());
     if (!raw) return null;
     const w = JSON.parse(raw) as WeeklyRewardProgress["wallet"];
     if (typeof w?.balance !== "number") return null;
@@ -184,7 +170,7 @@ function readWalletCache(): WeeklyRewardProgress["wallet"] | null {
 
 function writeWalletCache(wallet: WeeklyRewardProgress["wallet"]) {
   try {
-    sessionStorage.setItem(WALLET_CACHE_KEY, JSON.stringify(wallet));
+    sessionStorage.setItem(walletKey(), JSON.stringify(wallet));
   } catch {
     /* ignore */
   }
@@ -237,6 +223,7 @@ interface DiaryContextValue {
   confirmPlanForDate: (
     planDate: string,
     photoPath?: string | null,
+    rows?: ExtractedTaskDraft[],
   ) => void;
   /** While true, hydrate/refresh must not clobber the Plan photo preview. */
   beginNotebookEdit: () => void;
@@ -475,10 +462,7 @@ export function DiaryProvider({
 
         // Photos are optional enrichment — never block the checklist on them.
         const tomorrow = await withPhotoUrl(tomorrowBare);
-        const today = withFallbackPhoto(
-          await withPhotoUrl(todayRes.plan),
-          tomorrow,
-        );
+        const today = await withPhotoUrl(todayRes.plan);
         if (cancelled) return;
         if (today) setTodayPlan(today);
         if (notebookEditLockRef.current === 0 && tomorrow?.confirmed) {
@@ -567,7 +551,7 @@ export function DiaryProvider({
       }
     }
     setHydrated(true);
-  }, [demoMode]);
+  }, [demoMode,applyHydratedPhotos]);
 
   // Persist demo state
   useEffect(() => {
@@ -667,10 +651,7 @@ export function DiaryProvider({
       }
 
       // Reuse cached notebook images so pull-to-refresh doesn't re-download.
-      const todayQuick = withFallbackPhoto(
-        reusePhotoUrl(todayRes.plan, todayPlanRef.current),
-        reusePhotoUrl(tomorrowRes?.plan ?? null, confirmedTomorrowRef.current),
-      );
+      const todayQuick = reusePhotoUrl(todayRes.plan,todayPlanRef.current);
       const tomorrowQuick = reusePhotoUrl(
         tomorrowRes?.plan ?? null,
         confirmedTomorrowRef.current,
@@ -712,10 +693,7 @@ export function DiaryProvider({
         void (async () => {
           try {
             const tomorrow = await withPhotoUrl(tomorrowQuick);
-            const today = withFallbackPhoto(
-              await withPhotoUrl(todayQuick),
-              tomorrow,
-            );
+            const today = await withPhotoUrl(todayQuick);
             if (today) setTodayPlan(today);
             if (notebookEditLockRef.current === 0) {
               if (tomorrow?.confirmed) setConfirmedTomorrow(tomorrow);
@@ -784,6 +762,13 @@ export function DiaryProvider({
     [demoMode],
   );
 
+  useEffect(()=>{
+    if(!hydrated||demoMode)return;
+    const sync=()=>{if(queued().length)void retryChecks().then(refreshLive).catch(()=>setSyncError("Some checklist changes are pending."))};
+    sync();window.addEventListener("online",sync);
+    return ()=>window.removeEventListener("online",sync);
+  },[hydrated,demoMode,refreshLive]);
+
   const setTaskCompleted = useCallback(
     (taskId: string, completed: boolean) => {
       setTodayPlan((plan) => {
@@ -833,8 +818,9 @@ export function DiaryProvider({
 
       // Check → points up; uncheck → points down. Saved in Mongo.
       if (!demoMode && hasApiBaseUrl() && isLoggedIn()) {
-        void apiToggleTask(taskId, completed)
+        void queueCompletion(taskId, completed)
           .then(async (res) => {
+            if(!res)return;
             if (completed && res.score) {
               setTaskCelebration((prev) => {
                 if (!prev || prev.taskTitle == null) return prev;
@@ -874,7 +860,8 @@ export function DiaryProvider({
             setWeekly(nextWeek);
           })
           .catch(() => {
-            void refreshLive();
+            if(queued().length)setSyncError("Checklist changes pending. Retry when connected.");
+            else void refreshLive();
           });
       }
     },
@@ -907,8 +894,8 @@ export function DiaryProvider({
   }, []);
 
   const confirmPlanForDate = useCallback(
-    (planDate: string, photoPath?: string | null) => {
-      const tasks: StudyTask[] = draftTasks.map((t, i) => ({
+    (planDate: string, photoPath?: string | null,rows=draftTasks) => {
+      const tasks: StudyTask[] = rows.map((t, i) => ({
         id: `plan-${planDate}-${t.clientId}`,
         title: t.title,
         tags: t.tags,
@@ -944,10 +931,7 @@ export function DiaryProvider({
         void Promise.all([apiGetTodayPlan(), apiGetTomorrowPlan()])
           .then(async ([todayRes, tomorrowRes]) => {
             const tomorrow = await withPhotoUrl(tomorrowRes.plan);
-            const today = withFallbackPhoto(
-              await withPhotoUrl(todayRes.plan),
-              tomorrow,
-            );
+            const today = await withPhotoUrl(todayRes.plan);
             if (today) setTodayPlan(today);
             if (tomorrow?.confirmed) setConfirmedTomorrow(tomorrow);
             else if (tomorrowRes) setConfirmedTomorrow(null);

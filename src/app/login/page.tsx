@@ -1,14 +1,11 @@
 "use client";
+import { GoogleButton } from "@/components/GoogleButton";
 
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { FrogodayHero } from "@/components/brand/FrogodayMark";
 import { Button } from "@/components/ui/Button";
-import {
-  apiAcceptPartnerInvite,
-  apiLogin,
-  hasApiBaseUrl,
-} from "@/lib/api";
+import { apiLogin, hasApiBaseUrl } from "@/lib/api";
 import { isDemoMode } from "@/lib/mode";
 import { setSession } from "@/lib/session";
 import { toSessionUser } from "@/lib/session-user";
@@ -37,27 +34,14 @@ function LoginForm() {
         return;
       }
       const { token, user } = await apiLogin(email, password);
-      let sessionUser = toSessionUser(user);
+      setSession(token, toSessionUser(user));
       const inviteCode = search.get("invite")?.trim();
-      if (inviteCode && !sessionUser.partner) {
-        try {
-          const { partner } = await apiAcceptPartnerInvite(inviteCode);
-          sessionUser = toSessionUser({
-            ...user,
-            partner,
-            partnerId: partner?.id ?? null,
-          });
-        } catch {
-          /* invite can be retried from /join */
-        }
-      }
-      setSession(token, sessionUser);
-
       const next = search.get("next");
       const safeNext =
         next && next.startsWith("/") && !next.startsWith("//") ? next : null;
       router.push(
-        safeNext ?? (inviteCode ? `/join/${encodeURIComponent(inviteCode)}` : "/today"),
+        safeNext ??
+          (inviteCode ? `/join/${encodeURIComponent(inviteCode)}` : "/today"),
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not sign in");
@@ -67,7 +51,7 @@ function LoginForm() {
   }
 
   return (
-    <div className="relative mx-auto flex min-h-[min(100dvh,100svh)] w-full max-w-md flex-col justify-center px-1 py-10 sm:max-w-lg sm:px-2">
+    <div className="relative mx-auto flex min-h-[80dvh] w-full max-w-md flex-col justify-center px-1 py-2 sm:max-w-lg sm:px-2">
       <div
         className="pointer-events-none absolute inset-x-0 -top-8 h-72 bg-[radial-gradient(ellipse_at_top,_rgba(196,160,232,0.28),_transparent_65%)]"
         aria-hidden
@@ -85,7 +69,7 @@ function LoginForm() {
         <FrogodayHero />
       </div>
 
-      <div className="animate-rise-delay relative z-10 mt-9 rounded-[1.75rem] border border-lavender-soft/60 bg-card/95 p-6 shadow-soft backdrop-blur-md sm:p-8">
+      <div className="animate-rise-delay relative z-10 mt-5 rounded-[1.75rem] border border-lavender-soft/60 bg-card/95 p-6 shadow-soft backdrop-blur-md sm:p-8">
         <p className="mb-5 text-center text-sm font-semibold text-lavender-deep">
           Sign in to today&apos;s Frog
         </p>
@@ -157,6 +141,10 @@ function LoginForm() {
             {loading ? "Signing in…" : "Sign in"}
           </Button>
         </form>
+        <GoogleButton mode="login" />
+        <a className="tool mt-1" href="/recover">
+          Forgot password?
+        </a>
 
         {error ? (
           <p
@@ -168,15 +156,21 @@ function LoginForm() {
         ) : null}
       </div>
 
-      <p className="animate-rise-delay-2 relative z-10 mt-7 text-center text-sm text-ink-muted">
+      <p className="animate-rise-delay-2 relative z-10 mt-4 text-center text-sm text-ink-muted">
         New here?{" "}
         <a
-          href="/signup"
+          href={`/signup?${search.toString()}`}
           className="font-semibold text-lavender-deep underline-offset-2 hover:underline"
         >
           Create an account
         </a>
       </p>
+      <a
+        href="/privacy"
+        className="relative mt-3 text-center text-sm underline"
+      >
+        How your data is used
+      </a>
     </div>
   );
 }

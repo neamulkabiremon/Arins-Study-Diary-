@@ -7,6 +7,7 @@ import { isDemoMode } from "@/lib/mode";
 
 function isPublicPath(pathname: string) {
   return (
+    ["/","/privacy","/recover"].includes(pathname) ||
     pathname === "/login" ||
     pathname === "/signup" ||
     pathname.startsWith("/join/")

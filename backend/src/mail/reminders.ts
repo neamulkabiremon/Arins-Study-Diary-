@@ -35,18 +35,20 @@ import { resolveNudgePrefs } from "../routes/nudge-prefs.js";
 import { EXTRA_DATE_COST } from "../reward-rules.js";
 import { getWallet } from "../wallet.js";
 
+import {inQuietHours} from "../notification-policy.js";
 async function ownerProfile(ownerId: string): Promise<{
   email: string;
   firstName: string;
   role: UserRole;
   mood?: string | null;
   diaryEnabled: boolean;
+  prefs:ReturnType<typeof resolveNudgePrefs>;
   partnerName: string;
 } | null> {
   try {
     const col = await users();
     const doc = await col.findOne({ _id: new ObjectId(ownerId) });
-    if (!doc?.email) return null;
+    if (!doc?.email || (doc.role === "member" && doc.verifiedEmail !== doc.email)) return null;
     const { displayNameFor, getPartnerDoc } = await import("../partner.js");
     const display = displayNameFor(doc);
     const today = dhakaDateString();
@@ -61,6 +63,7 @@ async function ownerProfile(ownerId: string): Promise<{
       role: doc.role,
       mood: doc.moodDate === today ? doc.moodToday : null,
       diaryEnabled: flags.diary,
+      prefs:resolveNudgePrefs(doc.nudgePrefs),
       partnerName: partnerDisplay.split(/\s+/)[0] || partnerDisplay,
     };
   } catch {
@@ -171,10 +174,10 @@ async function sendPlanConfirmNudges(now: Date): Promise<{ sent: number }> {
   const planCol = await plans();
   const db = await getDb();
   const log = db.collection("mail_log");
-  const duo = await userCol.find({ role: { $in: ["arin", "emon"] } }).toArray();
+  const duo = userCol.find({$or:[{"nudgePrefs.planConfirmEmail":true},{role:{$in:["arin","emon"]}}]});
   let sent = 0;
 
-  for (const doc of duo) {
+  for await (const doc of duo) {
     const flags = flagsFromUser(doc);
     if (!flags.diary) continue;
     const prefs = resolveNudgePrefs(doc.nudgePrefs);
@@ -217,12 +220,12 @@ async function sendPlanConfirmNudges(now: Date): Promise<{ sent: number }> {
 
     // Partner nudge — only if both opted in
     if (!prefs.partnerNudgeOptIn) continue;
-    const partnerRole = doc.role === "arin" ? "emon" : "arin";
-    const partner = duo.find((u) => u.role === partnerRole);
+    if (!doc.partnerId || doc.partnerId === ownerId || !ObjectId.isValid(doc.partnerId)) continue;
+    const partner = await userCol.findOne({_id:new ObjectId(doc.partnerId),partnerId:ownerId});
     if (!partner) continue;
     const partnerPrefs = resolveNudgePrefs(partner.nudgePrefs);
     if (!partnerPrefs.partnerNudgeOptIn) continue;
-    if (!partner.email) continue;
+    if (!partner.email || (partner.role === "member" && partner.verifiedEmail !== partner.email)) continue;
 
     const partnerKey = `plan-nudge-partner:${tomorrowDate}:${ownerId}`;
     const partnerReserved = await reserveMailKey(log, {
@@ -236,7 +239,7 @@ async function sendPlanConfirmNudges(now: Date): Promise<{ sent: number }> {
     if (!partnerReserved) continue;
 
     const partnerName =
-      (partner.displayName || partnerRole).split(/\s+/)[0] || "friend";
+      (partner.displayName || "friend").split(/\s+/)[0] || "friend";
     const mail = planConfirmNudgeEmail({
       firstName: profile.firstName,
       partnerName,
@@ -398,7 +401,7 @@ async function sendSundayUsDigests(now: Date): Promise<{ sent: number }> {
   let sent = 0;
   for (const u of duo) {
     const flags = flagsFromUser(u);
-    if (!flags.diary || !u.email) continue;
+    if (!flags.diary || !u.email || (u.role === "member" && u.verifiedEmail !== u.email)) continue;
     const ownerId = String(u._id);
     const key = `week-us:${weekStart}:${ownerId}`;
     const reserved = await reserveMailKey(log, {
@@ -436,25 +439,30 @@ async function sendTimedReminders(now: Date): Promise<{
   checked: number;
   sent: number;
 }> {
-  const planDate = dhakaDateString(now);
+  const today = dhakaDateString(now);
+  const clock=formatInTimeZone(now,DHAKA_TZ,"HH:mm");
+  const dates=clock>="23:45"?[today,dhakaTomorrowString(now)]:[today];
   const col = await plans();
-  const dayPlans = await col.find({ planDate, confirmed: true }).toArray();
+  const dayPlans = await col.find({ planDate:{$in:dates}, confirmed: true }).toArray();
   if (!dayPlans.length) return { checked: 0, sent: 0 };
 
   const db = await getDb();
   const log = db.collection("mail_log");
-  const quote = quoteForDate(planDate);
+
   let checked = 0;
   let sent = 0;
 
   for (const plan of dayPlans) {
+    const planDate=plan.planDate;
+    const quote=quoteForDate(planDate);
     const profile = await ownerProfile(plan.ownerId);
+    if(!profile?.prefs.taskEmail||inQuietHours(clock,profile.prefs.quietStart,profile.prefs.quietEnd))continue;
     if (!profile || !profile.diaryEnabled) continue;
     const dayTasks = asDayTasks(plan.tasks ?? []);
 
     for (const task of plan.tasks ?? []) {
       checked += 1;
-      if (task.completed) continue;
+      if (task.completed||task.remind===false) continue;
       const startMin = parseTaskStartMinutes(task.title);
       if (startMin == null) continue;
 
@@ -507,6 +515,8 @@ async function sendTimedReminders(now: Date): Promise<{
         diaryUrl: process.env.DIARY_APP_URL,
       });
 
+      const current=await col.findOne({_id:plan._id, tasks:{$elemMatch:{id:task.id,title:task.title,completed:false,remind:{$ne:false}}}},{projection:{_id:1}});
+      if(!current)continue;
       const result = await sendMail({ to: profile.email, ...mail });
       await finalizeMailKey(log, key, {
         subject: mail.subject,
@@ -626,7 +636,7 @@ async function sendLowCompletionSoftNudges(
     const dayTasks = asDayTasks(plan.tasks ?? []);
     const done = dayTasks.filter((t) => t.completed).length;
     if (
-      dayTasks.length < LOW_COMPLETION_MIN_TASKS ||
+      !profile.prefs.penalties || dayTasks.length < LOW_COMPLETION_MIN_TASKS ||
       done >= LOW_COMPLETION_MIN_TASKS
     ) {
       continue;
@@ -740,7 +750,7 @@ async function sendNightlyDigests(now: Date): Promise<{ sent: number }> {
     const streak = await computeStreak(plan.ownerId, planDate);
 
     // Close the day score: <3 completed (plan had ≥3) → −50 pts
-    const endScore = computeEndOfDayScore(plan.tasks ?? []);
+    const endScore = computeEndOfDayScore(plan.tasks ?? [],profile.prefs.penalties);
     const dayScore = Math.round(endScore.total * 100) / 100;
     const awardCol = await awards();
     await awardCol.updateOne(
@@ -874,7 +884,7 @@ export async function sendDayCompleteMail(opts: {
 
 export function buildReminderSchedule(
   planDate: string,
-  tasks: Array<{ title: string }>,
+  tasks: Array<{ title: string;remind?:boolean }>,
 ): Array<{ title: string; remindClock: string; startClock: string }> {
   const lines: Array<{
     title: string;
@@ -882,6 +892,7 @@ export function buildReminderSchedule(
     startClock: string;
   }> = [];
   for (const task of tasks) {
+    if(task.remind===false)continue;
     const startMin = parseTaskStartMinutes(task.title);
     if (startMin == null) continue;
     const remindMin = startMin - 15;

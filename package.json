@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "verify:logic": "npx tsx scripts/verify-scoring.ts && npx tsx scripts/verify-dates.ts",
+    "verify:logic": "npx tsx scripts/verify-scoring.ts && npx tsx scripts/verify-dates.ts && npx tsx scripts/verify-planner.ts",
     "backend:dev": "npm --prefix backend run dev",
     "backend:build": "npm --prefix backend run build",
     "backend:typecheck": "npm --prefix backend run typecheck",

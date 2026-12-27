@@ -1,3 +1,7 @@
+import {accountData} from "./routes/account-data.js";
+import {googleSignin} from "./routes/google-signin.js";
+import {accountMail} from "./routes/recovery.js";
+import { handleDraft } from "./routes/draft.js";
 import type {
   APIGatewayProxyEventV2,
   APIGatewayProxyHandlerV2,
@@ -148,6 +152,9 @@ async function route(event: APIGatewayProxyEventV2) {
     );
   }
 
+  if((method==="GET"||method==="DELETE")&&path==="/auth/account-data")return accountData(event);
+  if ((method==="GET"||method==="POST")&&path==="/auth/google")return googleSignin(event);
+  if (method === "POST" && path === "/auth/account-mail") return accountMail(event);
   if (method === "POST" && path === "/auth/login") {
     return handleLogin(event);
   }
@@ -181,6 +188,7 @@ async function route(event: APIGatewayProxyEventV2) {
   if (method === "POST" && path === "/upload") {
     return handleUpload(event);
   }
+  if (method === "GET" && path === "/plans/draft") return handleDraft(event);
   if (method === "POST" && path === "/plans/confirm") {
     return handleConfirmPlan(event);
   }
