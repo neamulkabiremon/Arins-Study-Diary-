@@ -21,8 +21,8 @@
   --color-gold-soft: #f8e9bc;
   --color-card: #ffffff;
   --color-sidebar: #f3ebf8;
-  --font-display: var(--font-libre), "Libre Baskerville", "Georgia", serif;
-  --font-body: var(--font-source), "Source Sans 3", "Noto Sans Bengali", "Segoe UI", sans-serif;
+  --font-display: "Libre Baskerville", "Georgia", serif;
+  --font-body: "Source Sans 3", "Noto Sans Bengali", "Segoe UI", sans-serif;
 }
 
 @layer base {
