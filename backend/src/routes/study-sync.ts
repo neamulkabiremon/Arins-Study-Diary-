@@ -1,0 +1,96 @@
+import type { APIGatewayProxyEventV2 } from "aws-lambda";
+import { randomUUID } from "node:crypto";
+import { z } from "zod";
+import { requireUser } from "../auth.js";
+import { getDb } from "../mongo.js";
+import { json, parseJsonBody } from "../http.js";
+
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const slot = z.object({
+  lesson: z.string(),
+  from: z.string(),
+  until: z.string(),
+  days: z.array(z.number().int().min(0).max(6)),
+  optional: z.boolean().optional(),
+  skip: z.array(day).optional(),
+});
+const exams = z.array(
+  slot.extend({
+    id: z.string(),
+    name: z.string(),
+    date: day,
+    start: day,
+    chapters: z.array(
+      z.object({
+        name: z.string(),
+        state: z.enum(["New", "Weak", "Revised"]),
+        review: z.string(),
+        last: z.string().optional(),
+      }),
+    ),
+    scores: z.array(z.number()),
+    mistakes: z.array(z.string()),
+    lessons: z.array(slot).optional(),
+  }),
+);
+const draft = z.object({
+  revision: z.string().nullable(),
+  photo: z.string().nullable(),
+  exam: z.boolean().optional(),
+  tasks: z.array(
+    z
+      .object({
+        clientId: z.string(),
+        title: z.string(),
+        tags: z.array(z.string()),
+        isFrog: z.boolean(),
+        uncertain: z.boolean().optional(),
+        remind: z.boolean().optional(),
+        firstFiveMinutes: z.string().nullable().optional(),
+      })
+      .passthrough(),
+  ),
+});
+export async function studySync(event: APIGatewayProxyEventV2) {
+  const { id: ownerId } = await requireUser(event);
+  const key = event.queryStringParameters?.key || "";
+  if (key !== "exams" && !day.safeParse(key).success)
+    return json(400, { error: "Invalid study key" }, event);
+  const col = (await getDb()).collection<{
+    _id: string;
+    ownerId: string;
+    version: string;
+    value: unknown;
+  }>("study_snapshots");
+  const filter = { _id: ownerId + ":" + key, ownerId };
+  const read = async () => {
+    const row = await col.findOne(filter);
+    return { version: row?.version ?? null, value: row?.value ?? null };
+  };
+  if (event.requestContext.http.method === "GET")
+    return json(200, await read(), event);
+  if ((event.body?.length ?? 0) > 450000)
+    return json(413, { error: "Study file too large" }, event);
+  const parsed = z
+    .object({
+      version: z.string().uuid().nullable(),
+      value: (key === "exams" ? exams : draft).nullable(),
+    })
+    .safeParse(parseJsonBody(event));
+  if (!parsed.success) return json(400, { error: "Invalid study file" }, event);
+  const { version, value } = parsed.data;
+  const next = { version: randomUUID(), value };
+  try {
+    if (!version) await col.insertOne({ ...filter, ...next });
+    else if (
+      !(await col.updateOne({ ...filter, version }, { $set: next }))
+        .matchedCount
+    )
+      return json(409, await read(), event);
+  } catch (e) {
+    if ((e as { code?: number }).code === 11000)
+      return json(409, await read(), event);
+    throw e;
+  }
+  return json(200, next, event);
+}

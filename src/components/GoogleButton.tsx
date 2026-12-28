@@ -28,7 +28,7 @@ export function GoogleButton({ mode }: { mode: "login" | "signup" | "link" }) {
       .then((data) => setClient(data.clientId || ""))
       .catch(() => {});
   }, [endpoint]);
-  if (!client) return null;
+  if (!client) return <div className="min-h-10" aria-hidden />;
   async function finish({ credential }: { credential: string }) {
     try {
       const res = await fetch(endpoint, {

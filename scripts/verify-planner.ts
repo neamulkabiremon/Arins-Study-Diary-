@@ -86,3 +86,33 @@ const undone = rows.map((r, i) => ({
 }));
 assert.equal(computeEndOfDayScore(undone, false).penalty, 0);
 assert.equal(computeEndOfDayScore(undone, true).penalty, 50);
+const extra = {
+  lesson: "Math",
+  from: "15:00",
+  until: "16:00",
+  days: [0],
+  optional: true,
+};
+const adjusted: Exam = {
+  ...exam,
+  lessons: [extra],
+  chapters: [{ ...exam.chapters[0], review: "2027-01-12" }],
+};
+assert.deepEqual(
+  examRows([adjusted], "2027-01-10").map((t) => t.title),
+  ["9:00 AM–10:00 AM · Tutor", "3:00 PM–4:00 PM · Optional · Math"],
+);
+assert.equal(
+  examRows(
+    [{ ...adjusted, lessons: [{ ...extra, skip: ["2027-01-10"] }] }],
+    "2027-01-10",
+  ).length,
+  1,
+);
+assert.equal(
+  examRows([adjusted], "2027-01-12")[0].title,
+  "Physics · Revise Motion",
+);
+import {shorterBlock} from "../src/lib/schedule";
+assert.equal(shorterBlock(blockTitle("Motion","23:30","00:30"),45),"11:30 PM–11:45 PM · Motion");
+assert.equal(shorterBlock(blockTitle("Short","17:00","17:10"),5),null);

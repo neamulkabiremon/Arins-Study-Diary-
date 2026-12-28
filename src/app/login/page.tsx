@@ -180,7 +180,7 @@ export default function LoginPage() {
     <Suspense
       fallback={
         <div className="flex min-h-[70dvh] items-center justify-center text-sm text-ink-muted">
-          Opening Frogoday…
+          Opening FrogoDay…
         </div>
       }
     >

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import {DraftStep} from "@/components/DraftStep";
 import Link from "next/link";
 import { Button } from "@/components/ui/Button";
 import { apiExport, apiWeeklyReview, hasApiBaseUrl } from "@/lib/api";
@@ -107,13 +108,15 @@ export function WeeklyReviewView() {
             </p>
           </section>
 
+          {data.days.length>0&&<section className="panel"><h2 className="font-display text-lg">Study activity</h2><div className="grid grid-cols-7 gap-1">{data.days.map(d=><div key={d.date} className="text-center text-xs"><p>{new Date(d.date+"T12:00Z").toLocaleDateString("en",{weekday:"short",timeZone:"UTC"})}</p><div className={"rounded-lg py-3 "+(d.doneCount&&d.doneCount===d.taskCount?"bg-leaf text-white":d.doneCount?"bg-lavender-soft":"bg-ivory")}>{d.doneCount}/{d.taskCount}</div></div>)}</div>
+<p className="mt-3">{data.days.filter(d=>d.studyStar).length} star days · {data.totals.frogDone} priorities finished</p></section>}
           {data.wins.length > 0 ? (
             <section className="rounded-[1.25rem] border border-lavender-soft/80 bg-card px-4 py-3">
               <p className="text-[11px] font-semibold uppercase tracking-wide text-lavender-deep">
                 Wins
               </p>
               <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-ink">
-                {data.wins.map((w) => (
+          {data.wins.map((w) => (
                   <li key={w}>{w}</li>
                 ))}
               </ul>
@@ -128,7 +131,7 @@ export function WeeklyReviewView() {
               <ul className="mt-2 space-y-1 text-sm text-ink">
                 {data.topAvoided.map((a) => (
                   <li key={a.title}>
-                    {a.title}{" "}
+                    {a.title} <DraftStep title={"Spend 5 minutes on "+a.title} label="Try 5 minutes tomorrow"/>
                     <span className="text-ink-muted">×{a.count}</span>
                   </li>
                 ))}
@@ -169,7 +172,7 @@ export function WeeklyReviewView() {
           Download today .ics
         </Button>
         <Link
-          href="/tomorrow"
+          href="/tomorrow?day=tomorrow"
           className="inline-flex items-center rounded-2xl bg-lavender px-4 py-3 text-sm font-bold text-white"
         >
           Plan next Frog

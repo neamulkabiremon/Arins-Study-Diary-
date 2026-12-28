@@ -421,3 +421,14 @@ html[data-theme=night] {
 }
 html[data-theme=night] :is([class*="bg-white"],[class*="bg-gradient-to-"],[class*="bg-amber-50"],[class*="bg-red-50"]){background:var(--color-card);color:var(--color-ink)}
 html[data-theme=night] :is([class*="text-amber-"],[class*="text-red-"],[class*="text-gray-"]){color:var(--color-ink)}
+
+@media (max-width: 767px) {
+  .study-chat button, .tool, summary.tool { min-height:44px; }
+  .study-chat button { min-width:44px; }
+  textarea, input, select { font-size:16px;scroll-margin-block:6rem 12rem; }
+  .study-chat textarea { line-height:1.45; }
+}
+@media (prefers-reduced-motion:no-preference){
+  details[open] > :not(summary) {animation:study-reveal 160ms ease-out}
+  @keyframes study-reveal {from{opacity:.35;transform:translateY(3px)}}
+}

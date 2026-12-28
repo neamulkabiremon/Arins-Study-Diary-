@@ -25,25 +25,54 @@ export default function More() {
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <h1 className="font-display text-3xl">More</h1>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        {filterNavItems(NAV_ITEMS, {
-          flags: session?.features,
+      {Object.entries({
+        Study: ["/exam", "/review", "/life"],
+        Together: ["/together", "/date", "/rewards"],
+        Tools: ["/money", "/plugins", "/humanize", "/emon"],
+      }).map(([title, links]) => {
+        const visible = filterNavItems(NAV_ITEMS, {
           role: session?.role,
-        })
-          .filter((i) => "moreOnly" in i || i.href === "/together")
-          .map((i) => (
-            <Link
-              className="panel flex items-center gap-3 font-semibold text-lavender-deep"
-              href={i.href}
-              key={i.href}
-            >
-              <NavIconSvg name={i.icon} />
-              {i.label}
-            </Link>
-          ))}
-      </div>
+          flags: session?.features,
+        }).filter((i) => links.includes(i.href));
+        if (!visible.length) return null;
+        return (
+          <section key={title}>
+            <h2 className="mb-2 font-display text-lg">{title}</h2>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {visible.map((i) => (
+                <Link
+                  className="panel flex items-center gap-3 font-semibold text-lavender-deep"
+                  href={i.href}
+                  key={i.href}
+                >
+                  <NavIconSvg name={i.icon} />
+                  {i.label}
+                </Link>
+              ))}
+            </div>
+          </section>
+        );
+      })}
       <section className="panel space-y-3">
         <h2 className="font-display text-xl">Preferences</h2>
+        {!demoMode && session && (
+          <label className="flex gap-2">
+            <input
+              type="checkbox"
+              defaultChecked={
+                localStorage.getItem("study-cloud:" + session.id) === "yes"
+              }
+              onChange={(e) =>
+                localStorage.setItem(
+                  "study-cloud:" + session.id,
+                  e.target.checked ? "yes" : "no",
+                )
+              }
+            />
+            Sync drafts and exams on this device. Turning off sync keeps
+            existing copies.
+          </label>
+        )}
         <label className="block">
           Fourth mobile tab
           <select
@@ -51,7 +80,11 @@ export default function More() {
             defaultValue={
               (typeof window !== "undefined" &&
                 localStorage.getItem("frogo-pin-" + session?.id)) ||
-              "/together"
+              (session?.role === "member" &&
+              !session.partnerId &&
+              !session.partner
+                ? "/exam"
+                : "/together")
             }
             onChange={(e) => {
               localStorage.setItem("frogo-pin-" + session?.id, e.target.value);

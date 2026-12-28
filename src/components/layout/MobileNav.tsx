@@ -17,7 +17,7 @@ export function MobileNav() {
   const [session, setSessionState] = useState<SessionUser | null>(null);
 
   useEffect(() => {
-    const sync=()=>{const user=getSessionUser();setSessionState(user);setPin(localStorage.getItem("frogo-pin-"+user?.id)||"/together")};
+    const sync=()=>{const user=getSessionUser();setSessionState(user);setPin(localStorage.getItem("frogo-pin-"+user?.id)||(user?.partnerId||user?.partner||user?.role!=="member"?"/together":"/exam"))};
     sync();
     window.addEventListener(SESSION_UPDATED_EVENT, sync);
     window.addEventListener("storage", sync);

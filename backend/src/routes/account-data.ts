@@ -8,6 +8,7 @@ import { S3Client, DeleteObjectCommand } from "@aws-sdk/client-s3";
 import { mediaBucket } from "../media/config.js";
 
 const owned = [
+  "study_snapshots",
   "daily_plans",
   "daily_awards",
   "reward_claims",

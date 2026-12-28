@@ -1,10 +1,12 @@
 "use client";
 
+import { minutes } from "@/components/today/StudyStart";
+import { StudySync } from "@/components/StudySync";
 import { readExams, examRows } from "@/lib/exam";
 import { StudyTimeline } from "./StudyTimeline";
 import Link from "next/link";
 import { getPlanSuggestion } from "@/lib/api";
-import { mergeRows, validateRows } from "@/lib/schedule";
+import { shorterBlock, mergeRows, validateRows } from "@/lib/schedule";
 import type { DailyPlan } from "@/lib/types";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
@@ -156,14 +158,18 @@ function DayEditor({
   const key = "frogo:plan:" + owner + ":" + targetDate;
   const [draft, setDraft] = useState<BufferState>(() => {
     try {
-      return JSON.parse(sessionStorage.getItem(key) ?? "null") ?? initial(plan);
+      return (
+        JSON.parse(
+          localStorage.getItem(key) ?? sessionStorage.getItem(key) ?? "null",
+        ) ?? initial(plan)
+      );
     } catch {
       return initial(plan);
     }
   });
   const [dirty, setDirty] = useState(() => {
     try {
-      return !!sessionStorage.getItem(key);
+      return !!(localStorage.getItem(key) ?? sessionStorage.getItem(key));
     } catch {
       return false;
     }
@@ -199,7 +205,8 @@ function DayEditor({
   useEffect(() => {
     if (!dirty) return;
     try {
-      sessionStorage.setItem(key, JSON.stringify(draft));
+      localStorage.setItem(key, JSON.stringify(draft));
+      sessionStorage.removeItem(key);
     } catch {
       setMemoryOnly(true);
     }
@@ -382,12 +389,18 @@ function DayEditor({
   }
 
   useEffect(() => {
-    if (!tomorrow) return;
+    if(!tomorrow){
+ const sample=sessionStorage.getItem("frogo:sample");
+ if(sample&&!plan?.confirmed){sessionStorage.removeItem("frogo:sample");change(v=>({...v,tasks:mergeRows(v.tasks,[{clientId:crypto.randomUUID(),title:sample.slice(0,200),tags:["HSC"],isFrog:true,uncertain:false}])}));setStatus("Your sample is ready to edit. Confirm to add it to Today.")}
+ return;
+ }
     const pending = "frogo:ai:" + owner + ":" + targetDate;
-    const raw = sessionStorage.getItem(pending);
-    if (!raw) return;
-    const proposals = JSON.parse(raw) as ExtractedTaskDraft[];
+    const step = "frogo:step:" + owner + ":" + targetDate;
+    const raw = [pending,step].flatMap(k=>JSON.parse(sessionStorage.getItem(k)??"[]") as ExtractedTaskDraft[]);
+    if (!raw.length) return;
+    const proposals = raw;
     sessionStorage.removeItem(pending);
+    sessionStorage.removeItem(step);
     change((v) => ({
       ...v,
       tasks: mergeRows(
@@ -396,10 +409,18 @@ function DayEditor({
       ),
     }));
     setStatus(
-      "Assistant suggestions added to this draft. Review times and Frog before confirming.",
+      "Suggestions added to this draft. Review times and Frog before confirming.",
     );
-  }, [owner, targetDate, tomorrow]);
+  }, [owner, targetDate, tomorrow, plan?.confirmed]);
   const rows = draft.tasks;
+  const [capacity, setCapacity] = useState("");
+  const timed = rows.filter(
+    (t) =>
+      !/(?:\b(?:sleep|break|meal|rest|dinner|lunch|breakfast)\b|ঘুম|বিরতি)/i.test(
+        t.title,
+      ),
+  );
+  const load = timed.reduce((sum, t) => sum + minutes(t.title), 0);
   const issue = validateRows(rows);
   const stale = dirty && (plan?.updatedAt ?? null) !== draft.revision;
   function discard() {
@@ -408,6 +429,7 @@ function DayEditor({
       !window.confirm("Discard these edits and restore the saved plan?")
     )
       return;
+    localStorage.removeItem(key);
     sessionStorage.removeItem(key);
     setDirty(false);
     setDraft(initial(plan));
@@ -430,7 +452,7 @@ function DayEditor({
       change((v) => ({
         ...v,
         exam: result.exam,
-        tasks: mergeRows(v.tasks, [...extra, ...result.tasks]),
+        tasks: mergeRows(v.tasks, [...extra.filter(t=>!t.title.includes("Optional ·")), ...result.tasks,...extra.filter(t=>t.title.includes("Optional ·")).map(t=>({...t,isFrog:false}))]),
       }));
       setStatus(
         result.exam
@@ -479,7 +501,10 @@ function DayEditor({
         });
         await refreshLive();
       }
-      sessionStorage.removeItem(key);
+      try {
+        localStorage.removeItem(key);
+        sessionStorage.removeItem(key);
+      } catch {}
       setDirty(false);
       setSaved(true);
       setStatus(null);
@@ -537,15 +562,84 @@ function DayEditor({
           )}
         </section>
       )}
+      {owner && (
+        <StudySync
+          owner={owner}
+          resource={targetDate}
+          value={dirty ? draft : null}
+          apply={(v) => {
+            setDraft((v as BufferState | null) ?? initial(plan));
+            setDirty(!!v);
+            setSaved(false);
+            setDraftPhoto(null);
+            if (!v) localStorage.removeItem(key);
+          }}
+        />
+      )}
       {status && <p role="status">{status}</p>}
       <div className="grid items-start gap-4 lg:grid-cols-[1fr_20rem]">
         <div className="min-w-0 space-y-3">
+          {rows.length > 0 && (
+            <details className="panel">
+              <summary>
+                Time budget · {load} min booked ·{" "}
+                {timed.filter((t) => !minutes(t.title)).length} untimed
+              </summary>
+              <label>
+                Available work minutes
+                <input
+                  className="field"
+                  type="number"
+                  min={0}
+                  max={1440}
+                  value={capacity}
+                  onChange={(e) => setCapacity(e.target.value)}
+                />
+              </label>
+              {capacity && (
+                <p>
+                  {load > Number(capacity)
+                    ? "Over by " +
+                      (load - Number(capacity)) +
+                      " min. Shorten a study block or defer an optional task."
+                    : "Remaining before untimed tasks: " +
+                      (Number(capacity) - load) +
+                      " min."}
+                </p>
+              )}
+              <p className="text-sm">
+                Includes timed lessons. Keep sleep and breaks free.
+              </p>
+              {capacity&&load>Number(capacity)&&timed.map(t=>{
+ if(plan?.tasks.some(x=>x.id===t.clientId&&x.completed)||/private|tutor|lesson|class|coaching|exam|প্রাইভেট|ক্লাস/i.test(t.title))return null;
+ const title=shorterBlock(t.title,load-Number(capacity));return title?<button className="tool text-left" key={t.clientId} onClick={()=>setDraftTasks(rows.map(row=>row===t?{...row,title}:row))}>Shorten to {title}</button>:null;
+ })}
+              {rows
+                .filter((t) => t.title.includes("Optional ·")&&!plan?.tasks.some(x=>x.id===t.clientId&&x.completed))
+                .map((t) => (
+                  <button
+                    className="tool"
+                    key={t.clientId}
+                    onClick={() =>
+                      setDraftTasks(
+                        mergeRows(
+                          rows.filter((r) => r !== t),
+                          [],
+                        ),
+                      )
+                    }
+                  >
+                    Skip {t.title}
+                  </button>
+                ))}
+            </details>
+          )}
           <TaskDraftEditor tasks={rows} onChange={setDraftTasks} />
           {dirty && (
             <p className="text-sm text-ink-muted">
               {memoryOnly
                 ? "Keep this page open. Local storage unavailable."
-                : "Draft saved in this tab · Unconfirmed"}
+                : "Saved on device · Unconfirmed"}
             </p>
           )}
         </div>
@@ -593,7 +687,7 @@ function DayEditor({
       )}
       {saved && !dirty ? (
         <div role="status" className="panel">
-          Confirmed for {formatDhakaLong(targetDate)} · {rows.length} tasks.{" "}
+          Confirmed for {formatDhakaLong(targetDate)} · {rows.length} {rows.length===1?"task":"tasks"}.{" "}
           <Link className="underline" href="/today">
             Open Today
           </Link>
@@ -617,7 +711,11 @@ function DayEditor({
               : (plan?.confirmed ? "Update " : "Confirm ") +
                 (tomorrow ? "tomorrow’s" : "today’s") +
                 " plan · " +
-                targetDate}
+                new Date(targetDate + "T12:00Z").toLocaleDateString("en-GB", {
+                  day: "numeric",
+                  month: "short",
+                  timeZone: "UTC",
+                })}
           </Button>
         </div>
       )}
@@ -625,6 +723,10 @@ function DayEditor({
   );
 }
 
+function ExamSync({owner}:{owner:string}){
+ const [exams,setExams]=useState(()=>readExams(owner));
+ return <details className="text-sm text-ink-muted"><summary>Exam sync</summary><StudySync owner={owner} resource="exams" value={exams} apply={v=>{localStorage.setItem("frogo-exams-"+owner,JSON.stringify(v??[]));setExams(readExams(owner))}}/></details>
+}
 export function TomorrowView() {
   const {
     todayDate,
@@ -635,11 +737,16 @@ export function TomorrowView() {
     demoMode,
   } = useDiary();
   const [target, setTarget] = useState<PlanTarget>(() =>
-    typeof window !== "undefined" && location.search.includes("review=ai")
+    typeof window !== "undefined" &&
+    /review=ai|day=tomorrow/.test(location.search)
       ? "tomorrow"
       : "today",
   );
-  const [expanded, setExpanded] = useState(false);
+  function selectDay(day: PlanTarget) {
+    setTarget(day);
+    window.history.replaceState(null, "", "/tomorrow?day=" + day);
+    window.scrollTo(0, 0);
+  }
   if (!hydrated) return <p role="status">Loading plans…</p>;
   const owner = demoMode ? "demo" : getSessionUser()?.id;
   if (!owner) return <Link href="/login">Sign in to plan</Link>;
@@ -655,23 +762,15 @@ export function TomorrowView() {
               className="flex-1 rounded-xl py-3 font-semibold capitalize aria-pressed:bg-white aria-pressed:text-lavender-deep"
               key={day}
               aria-pressed={target === day}
-              onClick={() => setTarget(day)}
+              onClick={() => selectDay(day)}
             >
               {day}
             </button>
           ))}
         </div>
         {today && !confirmed?.confirmed && (
-          <button
-            className="tool"
-            onClick={() => {
-              setExpanded(true);
-              requestAnimationFrame(() =>
-                document.getElementById("suggest")?.scrollIntoView(),
-              );
-            }}
-          >
-            Draft tomorrow’s plan ↓
+          <button className="tool" onClick={() => selectDay("tomorrow")}>
+            Draft tomorrow’s plan →
           </button>
         )}
       </header>
@@ -680,7 +779,8 @@ export function TomorrowView() {
         today={todayDate}
         plans={[todayPlan, confirmed]}
       />
-      {today && (
+      {!demoMode&&<ExamSync key={owner} owner={owner}/>}
+      <div hidden={!today}>
         <DayEditor
           key={owner + todayDate}
           plan={todayPlan}
@@ -689,32 +789,24 @@ export function TomorrowView() {
           copy={null}
           suggest={false}
         />
-      )}
-      {today && (
-        <div className="border-t border-lavender-mid pt-4">
-          {confirmed?.confirmed ? (
-            <button className="tool" onClick={() => setTarget("tomorrow")}>
-              Tomorrow confirmed · Review plan →
-            </button>
-          ) : !expanded ? (
-            <Button
-              variant="secondary"
-              fullWidth
-              onClick={() => setExpanded(true)}
-            >
-              Draft tomorrow’s plan
-            </Button>
-          ) : null}
-        </div>
-      )}
-      <div hidden={today && (!expanded || !!confirmed?.confirmed)}>
+        <Button
+          variant="secondary"
+          fullWidth
+          onClick={() => selectDay("tomorrow")}
+        >
+          {confirmed?.confirmed
+            ? "Review tomorrow’s plan →"
+            : "Draft tomorrow’s plan"}
+        </Button>
+      </div>
+      <div hidden={today}>
         <DayEditor
           key={owner + tomorrowDate}
           targetDate={tomorrowDate}
           plan={confirmed}
           tomorrow
           copy={todayPlan}
-          suggest={today && expanded}
+          suggest={true}
         />
       </div>
     </div>

@@ -1,4 +1,5 @@
 "use client";
+import { StudySync } from "@/components/StudySync";
 import { useState } from "react";
 import Link from "next/link";
 import { useDiary } from "@/lib/diary-store";
@@ -41,11 +42,17 @@ function Studio({ owner, today }: { owner: string; today: string }) {
       <h1 className="font-display text-3xl">Exam studio</h1>
       <p className="text-ink-muted">
         Saved on this device. Weak chapters and scheduled lessons appear in{" "}
-        <Link href="/tomorrow" className="underline">
+        <Link href="/tomorrow?day=tomorrow" className="underline">
           tomorrow’s suggestions
         </Link>{" "}
         during each revision window. Nothing gets scheduled until you confirm.
       </p>
+      <StudySync
+        owner={owner}
+        resource="exams"
+        value={exams}
+        apply={(v) => save((v as Exam[]) ?? [])}
+      />
       {error && <p role="alert">{error}</p>}
       <form
         className="panel grid gap-3 sm:grid-cols-2"
@@ -153,12 +160,35 @@ function Studio({ owner, today }: { owner: string; today: string }) {
                 {field("chapter", "Chapter")}
                 <Button type="submit">Add</Button>
               </form>
+              <p className="text-sm">
+                Rate practice to set your next review. You can edit the date
+                below.
+              </p>
               {ex.chapters.map((c, i) => (
                 <div
                   key={i}
                   className="grid items-center gap-2 rounded-xl bg-ivory p-3 sm:grid-cols-3"
                 >
                   <strong>{c.name}</strong>
+                  <div className="flex flex-wrap gap-1 sm:col-span-2">
+                    {["Easy", "Hard", "Missed"].map((rating, j) => (
+                      <button
+                        key={rating}
+                        className="tool"
+                        onClick={() => {
+                          const date = new Date(today + "T12:00Z");
+                          date.setUTCDate(date.getUTCDate() + [7, 3, 1][j]);
+                          chapter(i, {
+                            last: today,
+                            state: j ? "Weak" : "Revised",
+                            review: date.toISOString().slice(0, 10),
+                          });
+                        }}
+                      >
+                        {rating} · +{[7, 3, 1][j]}d
+                      </button>
+                    ))}
+                  </div>
                   <select
                     className="field"
                     aria-label={c.name + " progress"}
@@ -192,6 +222,111 @@ function Studio({ owner, today }: { owner: string; today: string }) {
                   </button>
                 </div>
               ))}
+              <details className="space-y-3">
+                <summary className="tool">Additional weekly lessons</summary>
+                {(ex.lessons ?? []).map((l, i) => (
+                  <div key={i} className="rounded-xl bg-ivory p-3">
+                    {l.lesson} · {l.from}–{l.until}{" "}
+                    {l.optional ? "(optional)" : ""} ·{" "}
+                    {l.days
+                      .map(
+                        (d) =>
+                          ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d],
+                      )
+                      .join(", ")}
+                    <label>
+                      Skip date
+                      <input
+                        className="field"
+                        type="date"
+                        onChange={(e) => {
+                          if (e.target.value)
+                            update({
+                              lessons: ex.lessons?.map((a, k) =>
+                                k === i
+                                  ? {
+                                      ...a,
+                                      skip: [...(a.skip ?? []), e.target.value],
+                                    }
+                                  : a,
+                              ),
+                            });
+                        }}
+                      />
+                    </label>
+                    {l.skip?.map((d, j) => (
+                      <button
+                        className="tool"
+                        key={j}
+                        onClick={() =>
+                          update({
+                            lessons: ex.lessons?.map((a, k) =>
+                              k === i
+                                ? { ...a, skip: a.skip?.filter((v) => v !== d) }
+                                : a,
+                            ),
+                          })
+                        }
+                      >
+                        Restore {d}
+                      </button>
+                    ))}
+                    <button
+                      className="tool"
+                      onClick={() =>
+                        update({
+                          lessons: ex.lessons?.filter((_, k) => k !== i),
+                        })
+                      }
+                    >
+                      Remove lesson
+                    </button>
+                  </div>
+                ))}
+                <form
+                  className="grid gap-2"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const f = new FormData(e.currentTarget);
+                    const slot = {
+                      lesson: String(f.get("lesson")).trim(),
+                      from: String(f.get("from")),
+                      until: String(f.get("until")),
+                      days: f.getAll("day").map(Number),
+                      optional: f.has("optional"),
+                    };
+                    if (
+                      !slot.lesson ||
+                      !slot.days.length ||
+                      slot.from === slot.until
+                    ) {
+                      setError(
+                        "Choose a lesson, different times and at least one weekday.",
+                      );
+                      return;
+                    }
+                    update({ lessons: [...(ex.lessons ?? []), slot] });
+                    e.currentTarget.reset();
+                  }}
+                >
+                  {field("lesson", "Lesson name")}
+                  {field("from", "Start", "time")}
+                  {field("until", "End", "time")}
+                  <div className="flex flex-wrap gap-2">
+                    {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map(
+                      (d, i) => (
+                        <label className="py-3" key={d}>
+                          <input type="checkbox" name="day" value={i} /> {d}
+                        </label>
+                      ),
+                    )}
+                  </div>
+                  <label>
+                    <input type="checkbox" name="optional" /> Tentative lesson
+                  </label>
+                  <Button type="submit">Add weekly lesson</Button>
+                </form>
+              </details>
               <details>
                 <summary className="tool">
                   Private lesson &amp; revision dates

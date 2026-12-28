@@ -69,7 +69,7 @@ function SignupForm() {
 
       <div className="animate-rise-delay relative z-10 mt-5 rounded-[1.75rem] border border-lavender-soft/60 bg-card/95 p-6 shadow-soft backdrop-blur-md sm:p-8">
         <p className="mb-1 text-center text-sm font-semibold text-lavender-deep">
-          Create your Frogoday
+          Create your FrogoDay
         </p>
         <p className="mb-5 text-center text-xs text-ink-muted">
           {inviteCode
@@ -91,7 +91,7 @@ function SignupForm() {
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
               className="mt-1.5 w-full rounded-2xl border border-lavender-mid/45 bg-ivory/80 px-4 py-3.5 text-base text-ink outline-none transition focus:border-lavender focus:bg-white focus:ring-2 focus:ring-lavender-soft sm:text-sm"
-              placeholder="Arin"
+              placeholder="Your name"
               autoComplete="name"
             />
           </div>
@@ -188,7 +188,7 @@ export default function SignupPage() {
     <Suspense
       fallback={
         <div className="flex min-h-[70dvh] items-center justify-center text-sm text-ink-muted">
-          Opening Frogoday…
+          Opening FrogoDay…
         </div>
       }
     >

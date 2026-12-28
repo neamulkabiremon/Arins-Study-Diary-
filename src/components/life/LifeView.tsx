@@ -13,7 +13,8 @@ import {
   hasApiBaseUrl,
 } from "@/lib/api";
 import { useDiary } from "@/lib/diary-store";
-import { isLoggedIn } from "@/lib/session";
+import {DraftStep} from "@/components/DraftStep";
+import {getSessionUser, isLoggedIn } from "@/lib/session";
 
 type Habit = {
   id: string;
@@ -39,6 +40,8 @@ export function LifeView() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const habitKey="frogo-goals-"+(demoMode?"demo":getSessionUser()?.id);
+ const [links,setLinks]=useState<Record<string,string>>(()=>{try{return JSON.parse(localStorage.getItem(habitKey)||"{}")}catch{return {}}});
   const live = !demoMode && hasApiBaseUrl() && isLoggedIn();
 
   const load = useCallback(async () => {
@@ -193,9 +196,9 @@ export function LifeView() {
                 onChange={() => void toggleHabit(h)}
                 className="h-4 w-4"
               />
-              <span className="flex-1 text-sm font-semibold text-ink">
-                {h.title}
-              </span>
+              <div className="flex-1 min-w-0"><strong>{h.title}</strong>
+{goals.length>0&&<select className="field" aria-label={"Goal for "+h.title} value={links[h.id]||""} onChange={e=>{const next={...links,[h.id]:e.target.value};setLinks(next);localStorage.setItem(habitKey,JSON.stringify(next))}}><option value="">No linked goal</option>{goals.map(g=><option key={g.id} value={g.id}>{g.title}</option>)}</select>}
+<DraftStep label="Add to tomorrow’s draft" title={[h.title,goals.find(g=>g.id===links[h.id])?.title].filter(Boolean).join(" · ")}/></div>
               <button
                 type="button"
                 className="text-xs text-ink-muted"

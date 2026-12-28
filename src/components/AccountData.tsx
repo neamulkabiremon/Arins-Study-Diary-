@@ -38,6 +38,7 @@ export function AccountData() {
       if (credentials) {
         if (!data.deleted) throw new Error("Could not confirm deletion.");
         localStorage.removeItem("frogo-exams-" + id);
+        for(const key of Object.keys(localStorage))if(key.startsWith("study-sync:"+id+":")||key.startsWith("frogo:plan:"+id+":")||key==="study-cloud:"+id||key==="frogo-goals-"+id)localStorage.removeItem(key);
         clearSession();
         location.replace("/");
       } else {

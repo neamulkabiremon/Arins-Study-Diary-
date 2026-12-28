@@ -1,0 +1,213 @@
+"use client";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { getSessionUser, getToken } from "@/lib/session";
+import { resolveApiBase } from "@/lib/api-base";
+
+type Snapshot = { version: string | null; value: unknown };
+export function StudySync({
+  owner,
+  resource,
+  value,
+  apply,
+}: {
+  owner: string;
+  resource: string;
+  value: unknown;
+  apply: (v: unknown) => void;
+}) {
+  const key = "study-sync:" + owner + ":" + resource;
+  const [enabled, enable] = useState(
+    () =>
+      owner !== "demo" &&
+      localStorage.getItem("study-cloud:" + owner) === "yes",
+  );
+  const [message, set] = useState("Checking saved copy…"),
+    [conflict, choose] = useState<Snapshot | null>(null),
+    [tick, retry] = useState(0);
+  useEffect(() => {
+    const sync = () =>
+      enable(localStorage.getItem("study-cloud:" + owner) === "yes");
+    window.addEventListener("study-sync", sync);
+    return () => window.removeEventListener("study-sync", sync);
+  }, [owner]);
+  const serialized = JSON.stringify(value);
+  const current = useRef({ serialized, apply });
+  current.current = { serialized, apply };
+  const busy = useRef(false);
+  const remember = useCallback(
+    (s: Snapshot) => {
+      localStorage.setItem(key, JSON.stringify(s));
+    },
+    [key],
+  );
+  const accept = useCallback(
+    (s: Snapshot) => {
+      current.current.apply(s.value);
+      remember(s);
+      choose(null);
+      set("Synced");
+    },
+    [remember],
+  );
+  useEffect(() => {
+    if (!enabled) return;
+    const refresh = () => retry((i) => i + 1);
+    window.addEventListener("online", refresh);
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.removeEventListener("online", refresh);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [enabled]);
+  const baseline = useRef<Snapshot | undefined>(undefined);
+  useEffect(() => {
+    if (!enabled || conflict) return;
+    let stop = false;
+    async function run() {
+      if (stop || getSessionUser()?.id !== owner || localStorage.getItem("study-cloud:"+owner)!=="yes") return;
+      if (busy.current) {
+        timer = setTimeout(run, 300);
+        return;
+      }
+      busy.current = true;
+      try {
+        const base: Snapshot = baseline.current ??
+          JSON.parse(localStorage.getItem(key) || "null") ?? {
+            version: null,
+            value: resource === "exams" ? [] : null,
+          };
+        baseline.current = base;
+        const changed = JSON.stringify(base.value) !== serialized;
+        set(changed ? "Saving…" : "Checking saved copy…");
+        const response = await fetch(
+          resolveApiBase() + "/study-sync?key=" + encodeURIComponent(resource),
+          {
+            method: changed ? "POST" : "GET",
+            cache: "no-store",
+            headers: {
+              Authorization: "Bearer " + getToken(),
+              "Content-Type": "application/json",
+            },
+            body: changed
+              ? JSON.stringify({
+                  version: base.version,
+                  value: JSON.parse(serialized),
+                })
+              : undefined,
+            signal: AbortSignal.timeout(12000),
+          },
+        );
+        if (!response.ok && response.status !== 409) throw Error();
+        const data: Snapshot = await response.json();
+        if (getSessionUser()?.id !== owner) return;
+        if (response.ok && changed) {
+          baseline.current = data;
+          remember(data);
+        }
+        if (stop || current.current.serialized !== serialized) return;
+        if (
+          response.status === 409 &&
+          JSON.stringify(data.value) !== serialized
+        ) {
+          choose(data);
+          return;
+        }
+        if (!changed && data.version !== base.version) {
+          baseline.current = data;
+          accept(data);
+        } else {
+          baseline.current = data;
+          remember(data);
+          set("Synced");
+        }
+      } catch {
+        if (!stop)
+          set(
+            navigator.onLine
+              ? "Sync failed · Retry"
+              : "Offline · Retry when connected",
+          );
+      } finally {
+        busy.current = false;
+      }
+    }
+    let timer = setTimeout(run, 450);
+    return () => {
+      stop = true;
+      clearTimeout(timer);
+    };
+  }, [
+    serialized,
+    enabled,
+    tick,
+    conflict,
+    key,
+    resource,
+    owner,
+    accept,
+    remember,
+  ]);
+  if (owner === "demo") return null;
+  if (!enabled)
+    return (
+      <button
+        className="tool"
+        onClick={() => {
+          if (
+            confirm(
+              "Sync your exam records and unconfirmed drafts privately to your FrogoDay account on this device?",
+            )
+          ) {
+            localStorage.setItem("study-cloud:" + owner, "yes");
+            window.dispatchEvent(new Event("study-sync"));
+          }
+        }}
+      >
+        Enable private cloud sync
+      </button>
+    );
+  return (
+    <div className="text-sm text-ink-muted" role="status">
+      {conflict ? (
+        <div className="panel">
+          Another device saved changes. Choose which copy to keep.
+          <details>
+            <summary>Preview cloud copy</summary>
+            <ul>
+              {(Array.isArray(conflict.value)
+                ? conflict.value
+                : ((conflict.value as { tasks?: { title: string }[] } | null)
+                    ?.tasks ?? [])
+              ).map((x, i) => (
+                <li key={i}>{x.name || x.title}</li>
+              ))}
+            </ul>
+          </details>
+          <button
+            className="tool"
+            onClick={() => {
+              baseline.current = conflict;
+              accept(conflict);
+            }}
+          >
+            Use cloud
+          </button>
+          <button
+            className="tool"
+            onClick={() => {
+              baseline.current = { ...conflict, value: undefined };
+              choose(null);
+              retry((i) => i + 1);
+            }}
+          >
+            Keep this device
+          </button>
+        </div>
+      ) : (
+        <button className="tool" onClick={() => retry((i) => i + 1)}>
+          {message}
+        </button>
+      )}
+    </div>
+  );
+}

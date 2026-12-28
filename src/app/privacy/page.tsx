@@ -11,8 +11,7 @@ export default function Privacy() {
         Confirmed tasks and notebook uploads are stored on the service. Photos
         upload when selected, even before you confirm a checklist. Discarding
         edits does not delete uploaded files. The editor keeps unconfirmed text
-        in this browser tab. Exam progress and appearance preferences use this
-        browser’s storage.
+        and exam progress on this device. If you enable private cloud sync, your drafts and exam records are also saved to your account. Local copies can remain after signing out. Appearance settings stay on this device.
       </p>
       <h2 className="font-display text-xl">AI and reminders</h2>
       <p>

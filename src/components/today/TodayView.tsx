@@ -16,6 +16,7 @@ import { FrogCard } from "@/components/today/FrogCard";
 import { HandwrittenPlanCard } from "@/components/today/HandwrittenPlanCard";
 import { MoodCheckIn } from "@/components/today/MoodCheckIn";
 import { MotivationalBanner } from "@/components/today/MotivationalBanner";
+import {StudyStart} from "./StudyStart";
 import { NextUpCard } from "@/components/today/NextUpCard";
 import { PlanProgress } from "@/components/today/PlanProgress";
 import { QuickAddTask } from "@/components/today/QuickAddTask";
@@ -204,7 +205,7 @@ export function TodayView() {
             {walletReady || walletPts > 0 ? `${walletPts} pts` : "… pts"}
           </p>
           {todayPlan ? (
-            <p className="text-[10px] font-semibold text-ink-muted">
+            <p className="sr-only">
               Score {Math.round(score.total)}
             </p>
           ) : null}
@@ -328,12 +329,12 @@ export function TodayView() {
             )}
             {/* Only NextUp sticks — full Frog was covering Quick Add on scroll */}
             <div className="relative -mx-1 min-w-0 rounded-[1.25rem] bg-ivory/92 px-1 py-2 backdrop-blur-md lg:static lg:z-auto lg:mx-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
-              <NextUpCard
+              {frog?.completed?<StudyStart tasks={todayPlan.tasks} date={todayDate} owner={demoMode?"demo":session?.id??""} done={setTaskCompleted}/>:<NextUpCard
                 tasks={todayPlan.tasks}
                 firstName={firstName}
                 role={role}
                 onSetCompleted={setTaskCompleted}
-              />
+              />}
             </div>
             <StudyChecklist tasks={others} onSetCompleted={setTaskCompleted} />
             <QuickAddTask />

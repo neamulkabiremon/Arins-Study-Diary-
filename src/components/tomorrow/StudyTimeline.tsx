@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect,useState } from "react";
 import { formatDhakaLong } from "@/lib/dates";
 import { examRows, readExams } from "@/lib/exam";
 import { parseTaskStartMinutes } from "@/lib/task-time";
@@ -16,9 +16,10 @@ export function StudyTimeline({
   owner: string;
 }) {
   const [selected, setSelected] = useState(today);
-  const [boundary, setBoundary] = useState("00:00");
-  const [language, setLanguage] = useState("en");
-  const [twelve, setTwelve] = useState(true);
+  const [boundary, setBoundary] = useState(()=>localStorage.getItem("study-boundary-"+owner)||"00:00");
+  const [language, setLanguage] = useState(()=>localStorage.getItem("study-language-"+owner)||"en");
+  const [twelve, setTwelve] = useState(()=>localStorage.getItem("study-clock-"+owner)!=="24");
+  useEffect(()=>{localStorage.setItem("study-boundary-"+owner,boundary);localStorage.setItem("study-language-"+owner,language);localStorage.setItem("study-clock-"+owner,twelve?"12":"24")},[owner,boundary,language,twelve]);
   const bn = language === "bn";
   const day = (from: string, offset: number) =>
     new Date(Date.parse(from) + 86400000 * offset).toISOString().slice(0, 10);

@@ -44,7 +44,7 @@ export function FrogodayMark({
         <span
           className={`block font-display font-bold leading-none tracking-tight text-lavender-deep ${s.title}`}
         >
-          Frogoday
+          FrogoDay
         </span>
         {tagline ? (
           <span className="mt-1 block text-[11px] font-semibold tracking-wide text-ink-muted sm:text-xs">
@@ -61,7 +61,7 @@ export function FrogodayMark({
 
   if (href) {
     return (
-      <Link href={href} className={rowClass} aria-label="Frogoday home">
+      <Link href={href} className={rowClass} aria-label="FrogoDay home">
         {inner}
       </Link>
     );
@@ -90,7 +90,7 @@ export function FrogodayHero({ className = "" }: { className?: string }) {
       </div>
 
       <p className="mt-3 text-xs font-bold uppercase tracking-[0.2em] text-lavender">
-        Frogoday
+        FrogoDay
       </p>
       <h1 className="mt-2 font-display text-3xl font-bold leading-none tracking-tight text-lavender-deep sm:text-4xl">
         One priority at a time

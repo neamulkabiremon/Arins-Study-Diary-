@@ -42,7 +42,7 @@ export function AppShell({
           className="pointer-events-none absolute right-0 top-0 z-0 opacity-90"
           aria-hidden
         >
-          <LeafCorner className="h-32 w-32 sm:h-40 sm:w-40" />
+          <LeafCorner className="hidden lg:block lg:h-24 lg:w-24" />
         </div>
         <main
           id="main-content"

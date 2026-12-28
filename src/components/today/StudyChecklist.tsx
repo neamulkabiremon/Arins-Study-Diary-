@@ -30,6 +30,7 @@ export function StudyChecklist({
     );
   }
 
+  const complete=ordered.filter(t=>t.completed);
   return (
     <section aria-labelledby="checklist-heading">
       <div className="mb-3 flex items-baseline justify-between gap-2">
@@ -39,7 +40,7 @@ export function StudyChecklist({
         <p className="text-xs text-ink-muted">By start time</p>
       </div>
       <ul className="divide-y divide-lavender-soft/80 border-y border-lavender-soft/80">
-        {ordered.map((task) => (
+        {ordered.filter(t=>!t.completed).map((task) => (
           <li key={task.id} className="py-3.5 first:pt-3 last:pb-3">
             <TaskActions task={task}>
               <Checkbox
@@ -51,7 +52,7 @@ export function StudyChecklist({
             </TaskActions>
             {task.tags.length > 0 ? (
               <div className="ml-8 mt-2 flex flex-wrap gap-1.5">
-                {task.tags.map((tag) => (
+                {task.tags.slice(0,1).map((tag) => (
                   <Tag key={tag} tag={tag} />
                 ))}
               </div>
@@ -63,7 +64,7 @@ export function StudyChecklist({
             ) : null}
           </li>
         ))}
-      </ul>
+      </ul>{complete.length>0&&<details><summary className="tool">Completed · {complete.length}</summary>{complete.map(task=><TaskActions key={task.id} task={task}><Checkbox id={"task-"+task.id} checked onChange={v=>onSetCompleted(task.id,v)} label={task.title}/></TaskActions>)}</details>}
     </section>
   );
 }

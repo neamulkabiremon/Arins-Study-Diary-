@@ -130,8 +130,7 @@ export function PartnerInviteCard() {
             Invite your partner
           </h2>
           <p className="mt-1 text-sm text-ink-muted">
-            Share a link. They create an account (or sign in) and you become a
-            duo — soft accountability, notes, and shared Today.
+            Anyone with this invite can accept it. A linked partner can see activity, today’s tasks and notebook images depending on your preferences. Review sharing in More before sending the link.
           </p>
           {link ? (
             <div className="mt-3 space-y-2">

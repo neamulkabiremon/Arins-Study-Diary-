@@ -104,7 +104,7 @@ export function TaskDraftEditor({
   }
   return (
     <section className="rounded-3xl border border-lavender-soft bg-card p-3 sm:p-5">
-      <div className="flex items-center justify-between gap-1">
+      <div className="flex flex-wrap items-center justify-between gap-1">
         <h2 className="font-display text-lg">Editable checklist</h2>
         <Button variant="ghost" disabled={tasks.length >= 30} onClick={add}>
           + Add task
@@ -228,8 +228,8 @@ export function TaskDraftEditor({
                 </label>
                 <textarea
                   id={group + t.clientId}
-                  className="field min-w-0 flex-1 resize-y"
-                  rows={t.title.length > 25 ? 2 : 1}
+                  className="field min-w-0 flex-1 resize-y [field-sizing:content]"
+                  rows={1} ref={el=>{if(el&&el.offsetWidth){el.style.height="auto";el.style.height=(el.scrollHeight+3)+"px"}}}
                   aria-label={"Task " + (i + 1)}
                   maxLength={200}
                   placeholder="What needs doing?"

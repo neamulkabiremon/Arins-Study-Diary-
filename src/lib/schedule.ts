@@ -70,3 +70,14 @@ export function mergeRows(rows: Row[], added: Row[]) {
   if (next.length && !frog) next[0] = { ...next[0], isFrog: true };
   return next;
 }
+
+// Only shorten a block chosen by the student. Preserve the start and calendar date.
+export function shorterBlock(title:string,over:number){
+ const {name,start,end}=splitBlock(title);
+ if(!start||!end||!Number.isFinite(over)||over<=0)return null;
+ const time=(v:string)=>Number(v.slice(0,2))*60+Number(v.slice(3));
+ const duration=(time(end)-time(start)+1440)%1440;
+ if(duration<=15)return null;
+ const finish=(time(start)+Math.max(15,duration-Math.ceil(over)))%1440;
+ return blockTitle(name,start,String(Math.floor(finish/60)).padStart(2,"0")+":"+String(finish%60).padStart(2,"0"));
+}

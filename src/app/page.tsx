@@ -15,26 +15,24 @@ export default function Home() {
     <div className="relative">
       <header className="flex items-center justify-between">
         <FrogodayMark size="md" href="/" />
-        <Link className="tool" href="/login">
+        <Link className="tool relative z-10 bg-ivory" href="/login">
           Sign in →
         </Link>
       </header>
-      <div className="grid items-center gap-10 py-12 lg:min-h-[75vh] lg:grid-cols-[1.2fr_1fr] lg:gap-20">
-        <section className="space-y-6">
+      <div className="grid items-center gap-5 py-5 sm:py-12 lg:min-h-[75vh] lg:grid-cols-[1.2fr_1fr] lg:gap-20">
+        <section className="space-y-4">
           <p className="text-sm font-bold uppercase tracking-[.16em] text-leaf">
             Your daily study planner
           </p>
-          <h1 className="font-display text-5xl leading-[1.12] tracking-tight text-ink sm:text-6xl">
+          <h1 className="font-display text-4xl leading-[1.12] tracking-tight text-ink sm:text-6xl">
             Plan tonight.
             <br />
             <span className="text-lavender-deep">
               Find your focus tomorrow.
             </span>
           </h1>
-          <p className="max-w-md text-lg leading-relaxed text-ink-muted">
-            Turn a notebook photo or a few lines of text into a checklist.
-            Choose your Frog, the one task that matters most, and start with two
-            minutes.
+          <p className="max-w-md text-base leading-relaxed text-ink-muted">
+            Turn a notebook photo into a plan. Pick your Frog, the task that matters most.
           </p>
           <Link
             className="inline-flex rounded-2xl bg-lavender px-6 py-4 font-semibold text-white"
@@ -69,6 +67,7 @@ export default function Home() {
           >
             Start with {["one equation", "three cards", "one paragraph"][frog]}.
           </p>
+          <Link href={isDemoMode()?"/tomorrow":"/signup?next=/tomorrow"} onClick={()=>sessionStorage.setItem("frogo:sample",tasks[frog])} className="tool">Use this task in my first plan →</Link>
         </section>
       </div>
       <Link href="/privacy" className="text-sm underline">

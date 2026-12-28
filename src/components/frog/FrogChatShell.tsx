@@ -83,6 +83,7 @@ export function FrogChatShell({
   const [messages, setMessages] = useState<LocalMessage[]>([]);
   const [title, setTitle] = useState("Frog AI");
   const [draft, setDraft] = useState("");
+ useEffect(()=>{if(location.pathname!=="/frog")return;const key="frogo:coach:"+(getSessionUser()?.id??"demo");const text=sessionStorage.getItem(key);if(text){setDraft(text);sessionStorage.removeItem(key)}},[]);
   const [historyOpen, setHistoryOpen] = useState(openHistoryOnMount);
   const [loadingList, setLoadingList] = useState(true);
   const [sending, setSending] = useState(false);
@@ -1899,7 +1900,7 @@ export function FrogChatShell({
                   }, 180);
                 }}
                 onPaste={(e) => void onComposerPaste(e)}
-                placeholder="Ask anything — select text for 🪄, or “generate an image…”"
+                placeholder="Ask about your work…"
                 disabled={sending}
                 className="max-h-36 min-h-[2.5rem] flex-1 resize-none bg-transparent py-2 text-sm text-ink outline-none placeholder:text-ink-muted"
               />
@@ -2045,7 +2046,7 @@ export function FrogChatShell({
               )}
             </div>
           </div>
-          <p className="mt-2 text-center text-[10px] text-ink-muted">
+          <p className="mt-2 hidden text-center text-xs text-ink-muted lg:block">
             Enter send · ⌃⇧M model · Auto routes Light→Max · Temp skips history
           </p>
         </div>
@@ -2193,7 +2194,7 @@ export function FrogChatShell({
   }
 
   return (
-    <div className="relative flex w-full min-w-0 h-[calc(100dvh-12rem-env(safe-area-inset-bottom))] lg:h-[calc(100dvh-7rem)]">
+    <div className="study-chat relative flex w-full min-w-0 h-[calc(100dvh-12rem-env(safe-area-inset-bottom))] lg:h-[calc(100dvh-7rem)]">
       {shell}
     </div>
   );
