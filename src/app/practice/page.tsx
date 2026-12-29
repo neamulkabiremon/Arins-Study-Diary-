@@ -195,6 +195,7 @@ function Desk({ owner }: { owner: string }) {
           {due.length} due · {mistakes.length} {mistakes.length===1?"mistake":"mistakes"} · {cards.length} {cards.length===1?"card":"cards"}
         </p>
       </header>
+      {!test&&<Link href="/practice/hsc" className="block rounded-2xl bg-lavender-soft p-4 text-lavender-deep"><strong className="block text-lg">HSC 2027 · Science →</strong>Jashore Board · Chapter tracker, 3 revisions &amp; assessments</Link>}
       {error && <p role="alert">{error}</p>}
       {test ? (
         <section className="panel space-y-4">
