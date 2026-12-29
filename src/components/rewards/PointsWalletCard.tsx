@@ -1,9 +1,6 @@
 "use client";
 
-import {
-  EXTRA_DATE_COST,
-  nextEmonDateTier,
-} from "@/lib/reward-rules";
+import { EXTRA_DATE_COST, EMON_DATE_TIERS } from "@/lib/reward-rules";
 import type { UserRole } from "@/lib/types";
 
 export function PointsWalletCard({
@@ -12,7 +9,7 @@ export function PointsWalletCard({
   spent,
   monthEarned,
   extraDateCost = EXTRA_DATE_COST,
-  monthProgressPct,
+  claimed = [],
   role = "arin",
 }: {
   balance: number;
@@ -20,73 +17,66 @@ export function PointsWalletCard({
   spent: number;
   monthEarned: number;
   extraDateCost?: number;
-  monthProgressPct: number;
+  claimed?: readonly string[];
   role?: UserRole;
 }) {
+  const available = EMON_DATE_TIERS.filter((t) => !claimed.includes(t.choice));
   const next =
     role === "emon"
-      ? nextEmonDateTier(balance)
-      : { title: "extra date", cost: extraDateCost };
-  const bankPct = Math.min(
-    100,
-    Math.round((balance / Math.max(next.cost, 1)) * 100),
-  );
-
+      ? (available.find((t) => t.cost > balance) ?? available.at(-1))
+      : claimed.includes("date_with_emon")
+        ? undefined
+        : { title: "Extra date", cost: extraDateCost };
+  const pct = next
+    ? Math.max(0, Math.min(100, Math.floor((100 * balance) / next.cost)))
+    : 100;
   return (
-    <section className="animate-rise relative overflow-hidden rounded-[1.35rem] bg-lavender-soft/55 px-5 py-5">
-      <div
-        className="pointer-events-none absolute -right-6 -top-8 h-28 w-28 rounded-full bg-lavender/15"
-        aria-hidden
-      />
-      <div
-        className="pointer-events-none absolute -bottom-10 left-10 h-24 w-24 rounded-full bg-gold-soft/50"
-        aria-hidden
-      />
-
-      <div className="relative flex items-end justify-between gap-3">
+    <section className="rounded-3xl bg-gradient-to-br from-lavender-soft via-[#f5edfc] to-gold-soft/60 p-5 ring-1 ring-lavender-soft">
+      <div className="flex justify-between gap-3 items-center">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-lavender-deep">
-            Points bank
+          <p className="text-xs font-bold uppercase tracking-widest text-lavender-deep">
+            Available points
           </p>
-          <p className="mt-1 font-display text-4xl tabular-nums text-lavender-deep sm:text-5xl">
-            {balance}
-            <span className="ml-1.5 text-base font-sans font-semibold text-ink-muted">
-              pts
-            </span>
-          </p>
-          <p className="mt-1 text-xs text-ink-muted">
-            Earned {earned} · spent {spent}
+          <p className="font-display text-4xl text-lavender-deep tabular-nums">
+            {balance.toLocaleString("en-US")}{" "}
+            <span className="text-lg">pts</span>
           </p>
         </div>
-        <p className="pb-1 text-right text-xs font-medium text-lavender-deep">
-          ≈ {balance} Tk
-        </p>
+        <div className="text-sm text-right">
+          <strong className="block text-lg tabular-nums">
+            +{monthEarned.toLocaleString("en-US")}
+          </strong>
+          This month
+        </div>
       </div>
-
-      <div className="relative mt-5">
-        <div className="mb-1.5 flex items-center justify-between text-xs font-semibold">
-          <span className="text-ink-muted">
-            {role === "emon"
-              ? `Bank → ${next.title}`
-              : "Bank → extra date"}
-          </span>
-          <span className="tabular-nums text-lavender-deep">
-            {balance} / {next.cost}
-          </span>
+      {next ? (
+        <div className="mt-4 rounded-2xl bg-white/70 p-3">
+          <div className="flex justify-between text-sm font-semibold gap-2">
+            <span>{next.title}</span>
+            <span>{pct}%</span>
+          </div>
+          <div className="my-2 h-2 bg-lavender-soft rounded-full">
+            <div
+              className="h-full bg-lavender rounded-full"
+              style={{ width: pct + "%" }}
+            />
+          </div>
+          <p className="text-xs">
+            {balance >= next.cost
+              ? "Ready to plan"
+              : (next.cost - balance).toLocaleString("en-US") +
+                " more points"}{" "}
+            · {next.cost.toLocaleString("en-US")} pts total
+          </p>
         </div>
-        <div className="h-2.5 overflow-hidden rounded-full bg-white/85">
-          <div
-            className="h-full rounded-full bg-lavender transition-[width] duration-500 ease-out"
-            style={{ width: `${bankPct}%` }}
-          />
-        </div>
-        <p className="mt-1.5 text-[11px] text-ink-muted">
-          This month earned {monthEarned} pts
-          {role === "emon" && monthProgressPct > 0
-            ? ` · ${Math.min(100, Math.round((balance / EXTRA_DATE_COST) * 100))}% to top tier`
-            : null}
-        </p>
-      </div>
+      ) : (
+        <p className="mt-4 text-sm">All date options claimed this month.</p>
+      )}
+      <p className="mt-3 text-xs text-ink-muted">
+        All time · {earned.toLocaleString("en-US")} earned ·{" "}
+        {spent.toLocaleString("en-US")} spent
+        {role !== "emon" ? " · ≈ " + balance + " Tk" : ""}
+      </p>
     </section>
   );
 }

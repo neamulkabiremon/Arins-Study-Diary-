@@ -36,18 +36,18 @@ export function UsWeekDigest() {
         Us this week
       </p>
       <h2 className="mt-1 font-display text-xl text-ink">
-        From {data.weekStart}
+        Week of {data.weekStart}
       </h2>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         {data.people.map((p) => (
           <div
-            key={p.role}
+            key={p.role + p.displayName}
             className="rounded-xl bg-card/90 px-3 py-3 shadow-card"
           >
             <p className="font-semibold text-ink">{p.displayName}</p>
             <p className="mt-1 text-sm text-ink-muted">
-              {p.weekDone}/{p.weekTotal} tasks · {p.weekStars} stars · streak{" "}
-              {p.streak}
+              {p.weekDone}/{p.weekTotal} tasks · {p.weekStars}{" "}
+              {p.weekStars === 1 ? "star" : "stars"} · streak {p.streak}
             </p>
             <p className="mt-1 text-xs text-lavender-deep">
               Date progress {p.monthProgressPct}% · {p.walletBalance} pts

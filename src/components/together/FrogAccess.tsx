@@ -36,8 +36,18 @@ export function FrogAccess({
     }
   }
   return (
-    <section className="panel space-y-4" aria-label="Frog list sharing">
-      <h2 className="font-display text-xl">Frog lists</h2>
+    <details
+      key={mine.state + theirs.state}
+      open={mine.state === "pending" || theirs.state !== "shared"}
+      className="border-y border-lavender-soft text-sm text-ink-muted space-y-2 [&_button]:text-xs [&_button]:py-2 [&_button]:px-3"
+    >
+      <summary className="cursor-pointer py-3 font-semibold text-lavender-deep">
+        {mine.state === "pending"
+          ? name + " requested access · Review"
+          : theirs.state === "pending"
+            ? "Sharing · Request pending"
+            : "Frog list sharing"}
+      </summary>
       {mine.state === "pending" && (
         <div className="space-y-3 rounded-2xl bg-lavender-soft p-4">
           <strong>{name} wants to see your Frog list</strong>
@@ -105,6 +115,6 @@ export function FrogAccess({
           {error}
         </p>
       )}
-    </section>
+    </details>
   );
 }

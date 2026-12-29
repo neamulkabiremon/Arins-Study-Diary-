@@ -10,11 +10,7 @@ import { WeeklyProgress } from "@/components/rewards/WeeklyProgress";
 import { PartnerNoteCard } from "@/components/notes/PartnerNoteCard";
 import { StickyToast } from "@/components/ui/StickyToast";
 import { Button } from "@/components/ui/Button";
-import {
-  apiCancelReward,
-  apiClaimReward,
-  hasApiBaseUrl,
-} from "@/lib/api";
+import { apiCancelReward, apiClaimReward, hasApiBaseUrl } from "@/lib/api";
 import { REWARD_LABELS } from "@/lib/reward-rules";
 import { weekDayStrings } from "@/lib/dates";
 import { useDiary } from "@/lib/diary-store";
@@ -99,17 +95,7 @@ export function RewardsView() {
   return (
     <div className="mx-auto max-w-2xl space-y-5">
       <header className="animate-rise">
-        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-lavender">
-          Study → spoils
-        </p>
-        <h1 className="mt-1 font-display text-[1.85rem] text-ink sm:text-4xl">
-          Rewards
-        </h1>
-        <p className="mt-1.5 text-sm text-ink-muted">
-          {role === "emon"
-            ? "Bank points → travel date, room date, or full intimate date with Arin."
-            : "Bank points → chocolate, makeup, outfits, gifts, cash, or an extra date."}
-        </p>
+        <h1 className="font-display text-3xl text-ink">Rewards</h1>
         {score.hasPlan ? (
           <p className="mt-2 text-xs font-medium text-lavender-deep">
             {score.studyStar
@@ -119,24 +105,14 @@ export function RewardsView() {
         ) : null}
       </header>
 
-      {partnerNote ? (
-        <PartnerNoteCard note={partnerNote} myRole={role} compact />
-      ) : null}
-
       <PointsWalletCard
         balance={weekly.wallet.balance}
         earned={weekly.wallet.earned}
         spent={weekly.wallet.spent}
         monthEarned={weekly.monthEarned}
         extraDateCost={weekly.extraDateCost}
-        monthProgressPct={weekly.monthProgressPct}
+        claimed={weekly.claimedChoicesThisMonth}
         role={role}
-      />
-
-      <WeeklyProgress
-        starCount={weekly.starCount}
-        starDays={weekly.starDays}
-        weekDays={weekDays}
       />
 
       <RewardPicker
@@ -148,8 +124,14 @@ export function RewardsView() {
         onClaim={onClaim}
       />
 
+      <WeeklyProgress
+        starCount={weekly.starCount}
+        starDays={weekly.starDays}
+        weekDays={weekDays}
+      />
+
       <section className="animate-rise-delay">
-        <h2 className="mb-2 font-display text-lg text-ink">Recent</h2>
+        <h2 className="mb-2 font-display text-lg text-ink">Recent claims</h2>
         {weekly.recentClaims.length > 0 ? (
           <ul className="divide-y divide-lavender-soft/80 border-y border-lavender-soft/80 text-sm">
             {weekly.recentClaims.slice(0, 5).map((c) => (
@@ -183,13 +165,14 @@ export function RewardsView() {
         ) : (
           <div className="rounded-[1.35rem] bg-lavender-soft/40 px-4 py-5 text-sm text-ink-muted">
             <p className="font-semibold text-ink">No claims yet</p>
-            <p className="mt-1">
-              Finish today&apos;s tasks to bank points, then claim a treat here.
-              Pending claims stay open until Emon marks them done.
-            </p>
+            <p className="mt-1">Your reward history will appear here.</p>
           </div>
         )}
       </section>
+
+      {partnerNote ? (
+        <PartnerNoteCard note={partnerNote} myRole={role} compact />
+      ) : null}
 
       <StickyToast ok={claimOk} error={claimError} onDismiss={dismissToast} />
     </div>

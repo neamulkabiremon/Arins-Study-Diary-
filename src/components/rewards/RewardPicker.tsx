@@ -17,7 +17,6 @@ import {
   EMON_TREAT_COST,
   EXTRA_DATE_COST,
   REWARD_LABELS,
-  nextEmonDateTier,
 } from "@/lib/reward-rules";
 import { isLoggedIn } from "@/lib/session";
 import type {
@@ -62,7 +61,7 @@ const TIER_PLACEHOLDERS: Record<
     place: "Our place",
   },
   date_with_arin: {
-    activity: "Full intimate date night",
+    activity: "Date night together",
     when: "When she's free",
     place: "Somewhere special",
   },
@@ -107,9 +106,9 @@ export function RewardPicker({
   >(null);
   const [treatNote, setTreatNote] = useState("");
   const [wishlist, setWishlist] = useState<WishlistItem[]>([]);
-  const [confirmDate, setConfirmDate] = useState<EmonDateChoice | "date_with_emon" | null>(
-    null,
-  );
+  const [confirmDate, setConfirmDate] = useState<
+    EmonDateChoice | "date_with_emon" | null
+  >(null);
   const [dateActivity, setDateActivity] = useState("Coffee date");
   const [dateWhen, setDateWhen] = useState("");
   const [datePlace, setDatePlace] = useState("");
@@ -230,152 +229,76 @@ export function RewardPicker({
   }
 
   if (role === "emon") {
-    const nextTier = nextEmonDateTier(balance);
-    const nextPct = Math.min(
-      100,
-      Math.round((balance / Math.max(nextTier.cost, 1)) * 100),
-    );
     const claimedSet = new Set(claimedChoicesThisMonth);
-
+    const ready = EMON_DATE_TIERS.filter(
+      (t) => balance >= t.cost && !claimedSet.has(t.choice),
+    ).length;
     return (
-      <section className="space-y-4">
-        <div className="overflow-hidden rounded-[1.35rem] border border-lavender-soft bg-card shadow-card">
-          <CoffeeDate className="h-36 w-full sm:h-40" />
-          <div className="space-y-3 px-5 py-4">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-lavender">
-                Your date ladder
-              </p>
-              <h2 className="mt-1 font-display text-xl text-lavender-deep">
-                Study → unlock dates with Arin
-              </h2>
-              <p className="mt-1 text-sm text-ink-muted">
-                Three tiers. Each once a month. Earn points by finishing your
-                checklist.
-              </p>
-            </div>
-            <div>
-              <div className="mb-1.5 flex items-center justify-between text-xs font-semibold">
-                <span className="text-ink-muted">
-                  Next · {nextTier.title}
-                </span>
-                <span className="tabular-nums text-lavender-deep">
-                  {balance} / {nextTier.cost}
-                </span>
-              </div>
-              <div className="h-2.5 overflow-hidden rounded-full bg-ivory-deep">
-                <div
-                  className="h-full rounded-full bg-lavender transition-[width] duration-500 ease-out"
-                  style={{ width: `${nextPct}%` }}
-                />
-              </div>
-              <p className="mt-1.5 text-[11px] text-ink-muted">
-                {balance >= nextTier.cost
-                  ? `${nextTier.title} is ready to claim`
-                  : `${nextTier.cost - balance} pts to unlock ${nextTier.title}`}
-              </p>
-            </div>
-          </div>
+      <section className="space-y-3" aria-label="Date rewards">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="font-display text-xl">Dates with Arin</h2>
+          <span className="text-xs font-semibold rounded-full bg-leaf/10 text-leaf px-3 py-1">
+            {ready} available
+          </span>
         </div>
-
-        <div className="space-y-3">
-          {EMON_DATE_TIERS.map((tier, index) => {
-            const claimed = claimedSet.has(tier.choice);
-            const affordable = balance >= tier.cost;
-            const ok = !claimed && affordable;
-            const need = Math.max(0, tier.cost - balance);
-            const pct = Math.min(
-              100,
-              Math.round((balance / Math.max(tier.cost, 1)) * 100),
-            );
-            const isTop = index === EMON_DATE_TIERS.length - 1;
-
-            return (
-              <button
-                key={tier.choice}
-                type="button"
-                disabled={!ok}
-                onClick={() => openDateConfirm(tier.choice)}
-                className={[
-                  "w-full overflow-hidden rounded-[1.25rem] text-left shadow-card transition",
-                  ok
-                    ? "bg-card ring-2 ring-lavender hover:bg-lavender-soft/20"
-                    : claimed
-                      ? "bg-leaf/10 ring-1 ring-leaf/40"
-                      : "cursor-not-allowed bg-card/80 opacity-90 ring-1 ring-lavender-soft",
-                ].join(" ")}
-              >
-                <div className="flex items-stretch gap-0">
-                  <div
-                    className={[
-                      "flex w-14 shrink-0 flex-col items-center justify-center px-2 py-4 text-center sm:w-16",
-                      claimed
-                        ? "bg-leaf/20"
-                        : ok
-                          ? "bg-lavender"
-                          : "bg-lavender-soft/70",
-                    ].join(" ")}
-                  >
-                    <span
-                      className={[
-                        "font-display text-2xl tabular-nums sm:text-3xl",
-                        ok || claimed ? "text-white" : "text-lavender-deep",
-                        claimed ? "!text-leaf" : "",
-                      ].join(" ")}
-                    >
-                      {index + 1}
-                    </span>
-                    <span
-                      className={[
-                        "mt-0.5 text-[9px] font-bold uppercase tracking-wide",
-                        ok ? "text-white/90" : claimed ? "text-leaf" : "text-lavender-deep/70",
-                      ].join(" ")}
-                    >
-                      {tier.cost}
-                    </span>
-                  </div>
-                  <div className="min-w-0 flex-1 px-4 py-3.5">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <p className="text-[10px] font-semibold uppercase tracking-wide text-lavender">
-                          {tier.vibe}
-                          {isTop ? " · monthly top" : ""}
-                        </p>
-                        <h3 className="mt-0.5 font-display text-lg text-lavender-deep">
-                          {tier.title}
-                        </h3>
-                      </div>
-                      <span className="shrink-0 rounded-full bg-lavender-soft/80 px-2.5 py-0.5 text-xs font-bold tabular-nums text-lavender-deep">
-                        {tier.cost} pts
-                      </span>
-                    </div>
-                    <p className="mt-1 text-sm text-ink-muted">{tier.blurb}</p>
-                    <p className="mt-2 text-sm font-semibold text-lavender-deep">
-                      {claimed
-                        ? "Claimed this month ✓"
-                        : ok
-                          ? "Ready — claim now"
-                          : `Need ${need} more pts`}
-                    </p>
-                    {!claimed && !ok ? (
-                      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-ivory-deep">
-                        <div
-                          className="h-full rounded-full bg-lavender-mid transition-[width] duration-500"
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-                    ) : null}
-                  </div>
-                </div>
-              </button>
-            );
-          })}
-        </div>
-
-        <p className="px-1 text-center text-xs text-ink-muted">
-          Each tier once per month · finishing every task banks up to 100 pts/day
+        <p className="text-sm text-ink-muted">
+          Each option is available once a month. Choose a plan you both want.
         </p>
-
+        {EMON_DATE_TIERS.map((tier, index) => {
+          const claimed = claimedSet.has(tier.choice);
+          const gap = tier.cost - balance;
+          const ok = !claimed && gap <= 0;
+          return (
+            <button
+              key={tier.choice}
+              type="button"
+              disabled={!ok || busy}
+              onClick={() => openDateConfirm(tier.choice)}
+              className={
+                "block w-full text-left p-4 rounded-2xl bg-card border transition " +
+                (ok
+                  ? "border-lavender-mid hover:bg-lavender-soft/30 shadow-soft"
+                  : "border-lavender-soft")
+              }
+            >
+              <span className="flex items-center gap-3">
+                <span
+                  aria-hidden
+                  className={
+                    "grid place-items-center rounded-xl w-10 h-10 shrink-0 text-lg " +
+                    [
+                      "bg-leaf/10 text-leaf",
+                      "bg-lavender-soft text-lavender-deep",
+                      "bg-gold-soft text-ink",
+                    ][index]
+                  }
+                >
+                  {["☀", "☾", "♡"][index]}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <strong className="block">{tier.title}</strong>
+                  <span className="text-xs text-ink-muted">
+                    {tier.cost.toLocaleString("en-US")} pts
+                  </span>
+                </span>
+                <span
+                  className={
+                    "text-xs text-right font-semibold " +
+                    (ok ? "text-leaf" : "text-ink-muted")
+                  }
+                >
+                  {claimed ? "Claimed" : ok ? "Plan date →" : gap + " pts left"}
+                </span>
+              </span>
+              {ok && (
+                <span className="mt-2 block text-xs text-ink-muted">
+                  Balance after claim ·{" "}
+                  {(balance - tier.cost).toLocaleString("en-US")} pts
+                </span>
+              )}
+            </button>
+          );
+        })}
         {confirmDate && confirmDate !== "date_with_emon" ? (
           <DateConfirmModal
             label={confirmLabel}
@@ -467,13 +390,19 @@ export function RewardPicker({
                     : "cursor-not-allowed bg-card/70 opacity-70 ring-1 ring-lavender-soft/60",
                 ].join(" ")}
               >
-                <TreatArt id={id} className="h-[5.5rem] w-full sm:h-28" animate={ok} />
+                <TreatArt
+                  id={id}
+                  className="h-[5.5rem] w-full sm:h-28"
+                  animate={ok}
+                />
                 <div className="space-y-1 px-3 pb-3 pt-2">
                   <div className="flex items-baseline justify-between gap-1">
                     <span className="font-display text-base text-lavender-deep">
                       {REWARD_LABELS[id]}
                     </span>
-                    <span className="text-xs font-bold text-lavender">{cost}</span>
+                    <span className="text-xs font-bold text-lavender">
+                      {cost}
+                    </span>
                   </div>
                   <p className="text-[11px] text-ink-muted">
                     {ok ? TREAT_BLURB[id] : `Need ${need} more pts`}
@@ -622,10 +551,7 @@ export function RewardPicker({
           onClose={() => !busy && setConfirmDate(null)}
           onConfirm={() => void submitDate()}
           canConfirm={
-            !busy &&
-            arinDateOk &&
-            !!dateActivity.trim() &&
-            !!dateWhen.trim()
+            !busy && arinDateOk && !!dateActivity.trim() && !!dateWhen.trim()
           }
         />
       ) : null}
@@ -684,7 +610,8 @@ export function RewardPicker({
                     value={paymentMethod}
                     onChange={(e) =>
                       setPaymentMethod(
-                        e.target.value as "bkash" | "rocket" | "nagad" | "other",
+                        e.target.value as
+                          "bkash" | "rocket" | "nagad" | "other",
                       )
                     }
                     className="mt-1 block w-full rounded-xl border border-lavender-mid/50 bg-white px-3 py-2.5"
@@ -851,11 +778,7 @@ function DateConfirmModal({
           >
             Cancel
           </Button>
-          <Button
-            className="flex-1"
-            disabled={!canConfirm}
-            onClick={onConfirm}
-          >
+          <Button className="flex-1" disabled={!canConfirm} onClick={onConfirm}>
             Confirm −{cost}
           </Button>
         </div>

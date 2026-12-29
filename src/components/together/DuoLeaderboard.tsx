@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import Image from "next/image";
+import { useCallback, useEffect, useState } from "react";
 import {
   apiGetLeaderboard,
   hasApiBaseUrl,
@@ -27,7 +28,7 @@ const CATEGORIES: Category[] = [
   },
   {
     id: "frog",
-    label: "Frog done",
+    label: "Main Frog",
     hint: "first hard task",
     format: (n) => (n ? "Yes" : "Not yet"),
     valueOf: (p) => (p.today.frogDone ? 1 : 0),
@@ -41,14 +42,14 @@ const CATEGORIES: Category[] = [
   },
   {
     id: "stars",
-    label: "Week stars",
+    label: "Weekly stars",
     hint: "Study Stars this week",
     format: (n) => `${n}`,
     valueOf: (p) => p.weekStars,
   },
   {
     id: "month",
-    label: "Month points",
+    label: "Monthly points",
     hint: "earned this month",
     format: (n) => `${n}`,
     valueOf: (p) => p.monthEarned,
@@ -68,7 +69,7 @@ function demoPeople(): LeaderboardPerson[] {
       role: "arin",
       displayName: myRole === "arin" ? me?.displayName || "Arin" : "Arin Mahi",
       email: "arin@demo",
-      avatarDataUrl: myRole === "arin" ? me?.avatarDataUrl ?? null : null,
+      avatarDataUrl: myRole === "arin" ? (me?.avatarDataUrl ?? null) : null,
       streak: 4,
       weekStars: 2,
       monthEarned: 420,
@@ -89,7 +90,7 @@ function demoPeople(): LeaderboardPerson[] {
       role: "emon",
       displayName: myRole === "emon" ? me?.displayName || "Emon" : "Emon",
       email: "emon@demo",
-      avatarDataUrl: myRole === "emon" ? me?.avatarDataUrl ?? null : null,
+      avatarDataUrl: myRole === "emon" ? (me?.avatarDataUrl ?? null) : null,
       streak: 2,
       weekStars: 1,
       monthEarned: 310,
@@ -149,42 +150,16 @@ export function DuoLeaderboard() {
     };
   }, [load]);
 
-  const rows = useMemo(() => {
-    return CATEGORIES.map((cat) => {
-      const scored = people.map((p) => ({
-        person: p,
-        value: cat.valueOf(p),
-      }));
-      const max = Math.max(0, ...scored.map((s) => s.value));
-      const leaders = scored.filter((s) => s.value === max && max > 0);
-      const winnerRole =
-        leaders.length === 1 ? leaders[0]!.person.role : null;
-      return { cat, scored, winnerRole, tie: leaders.length > 1 && max > 0 };
-    });
-  }, [people]);
-
-  const winCounts = useMemo(() => {
-    const counts: Record<string, number> = { arin: 0, emon: 0 };
-    for (const row of rows) {
-      if (row.winnerRole) counts[row.winnerRole] = (counts[row.winnerRole] ?? 0) + 1;
-    }
-    return counts;
-  }, [rows]);
-
-  const ahead =
-    (winCounts.arin ?? 0) === (winCounts.emon ?? 0)
-      ? null
-      : (winCounts.arin ?? 0) > (winCounts.emon ?? 0)
-        ? people.find((p) => p.role === "arin")
-        : people.find((p) => p.role === "emon");
-
   if (loading) {
     return <p className="text-sm text-ink-muted">Loading board…</p>;
   }
 
   if (error) {
     return (
-      <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800" role="alert">
+      <p
+        className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800"
+        role="alert"
+      >
         {error}
       </p>
     );
@@ -198,129 +173,120 @@ export function DuoLeaderboard() {
     );
   }
 
+  const pair = people.slice(0, 2);
+  const rows = CATEGORIES.map((cat) => {
+    const values = pair.map(cat.valueOf);
+    const winner = values[0] === values[1] ? -1 : values[0] > values[1] ? 0 : 1;
+    return { cat, values, winner };
+  });
+  const wins = pair.map((_, i) => rows.filter((r) => r.winner === i).length);
+  const ahead = wins[0] === wins[1] ? null : pair[wins[0] > wins[1] ? 0 : 1];
   return (
-    <div className="space-y-4">
-      <section className="overflow-hidden rounded-[1.35rem] bg-gradient-to-br from-lavender-soft via-[#f7f0fb] to-gold-soft/50 px-4 py-4 shadow-soft sm:px-5">
-        <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-lavender-deep">
-          Soft leaderboard
+    <section className="overflow-hidden rounded-3xl bg-card shadow-card ring-1 ring-lavender-soft">
+      <div className="bg-gradient-to-br from-lavender-soft via-[#f6effb] to-gold-soft/60 p-4 text-center">
+        <p className="text-xs font-semibold text-lavender-deep">
+          {planDate} · 5 categories
         </p>
-        <h2 className="mt-1 font-display text-xl text-ink sm:text-2xl">
-          {ahead
-            ? `${firstName(ahead)} leads today`
-            : "Neck and neck — keep going"}
+        <h2 className="font-display text-2xl mt-1">
+          {ahead ? firstName(ahead) + " leads" : "Even so far"}
         </h2>
-        <p className="mt-1 text-sm text-ink-muted">
-          Wins across streak, stars, Frog, and today&apos;s plan
-          {planDate ? ` · ${planDate}` : ""}.
-        </p>
-        <div className="mt-4 grid grid-cols-2 gap-2">
-          {people.map((p) => {
-            const wins = winCounts[p.role] ?? 0;
-            const isMe = me?.role === p.role;
-            const leading = ahead?.role === p.role;
-            return (
+        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 mt-4">
+          {pair.map((person, i) => (
+            <div
+              key={person.id}
+              className={
+                "min-w-0 " +
+                (i ? "col-start-3 row-start-1" : "col-start-1 row-start-1")
+              }
+            >
               <div
-                key={p.id}
-                className={[
-                  "rounded-2xl bg-white/80 px-3 py-3 ring-1",
-                  leading
-                    ? "ring-gold shadow-card"
-                    : "ring-lavender-soft/80",
-                ].join(" ")}
+                className={
+                  "mx-auto grid h-12 w-12 place-items-center overflow-hidden rounded-full border-2 border-white font-display text-xl shadow-soft " +
+                  (i ? "bg-leaf text-white" : "bg-lavender-deep text-white")
+                }
               >
-                <div className="flex items-center gap-2">
-                  <span className="relative h-10 w-10 shrink-0 overflow-hidden rounded-full bg-lavender text-sm font-bold text-white">
-                    {p.avatarDataUrl ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={p.avatarDataUrl}
-                        alt=""
-                        className="absolute inset-0 h-full w-full max-w-none object-cover"
-                      />
-                    ) : (
-                      <span className="flex h-full w-full items-center justify-center">
-                        {firstName(p).slice(0, 1)}
-                      </span>
-                    )}
-                  </span>
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-bold text-ink">
-                      {firstName(p)}
-                      {isMe ? " · you" : ""}
-                      {leading ? " · ahead" : ""}
-                    </p>
-                    <p className="text-[11px] font-semibold text-lavender-deep">
-                      {wins} categor{wins === 1 ? "y" : "ies"}
-                    </p>
-                  </div>
-                </div>
+                {person.avatarDataUrl ? (
+                  <Image
+                    unoptimized
+                    width={48}
+                    height={48}
+                    className="w-full h-full object-cover"
+                    alt=""
+                    src={person.avatarDataUrl}
+                  />
+                ) : (
+                  firstName(person)[0]
+                )}
               </div>
-            );
-          })}
-        </div>
-      </section>
-
-      <ul className="space-y-2.5">
-        {rows.map(({ cat, scored, winnerRole, tie }) => (
-          <li
-            key={cat.id}
-            className="rounded-2xl bg-card px-4 py-3 shadow-card ring-1 ring-lavender-soft/80"
-          >
-            <div className="mb-2.5 flex items-baseline justify-between gap-2">
-              <div>
-                <p className="text-sm font-bold text-ink">{cat.label}</p>
-                <p className="text-[11px] text-ink-muted">{cat.hint}</p>
-              </div>
-              <p className="text-[11px] font-semibold text-lavender-deep">
-                {tie
-                  ? "Tie"
-                  : winnerRole
-                    ? `${firstName(people.find((p) => p.role === winnerRole)!)} leads`
-                    : "—"}
+              <p className="mt-1 font-semibold break-words">
+                {firstName(person)}
+                {person.id === me?.id ? " · you" : ""}
               </p>
             </div>
-            <div className="space-y-2">
-              {scored
-                .slice()
-                .sort((a, b) => b.value - a.value)
-                .map(({ person, value }) => {
-                  const max = Math.max(1, ...scored.map((s) => s.value));
-                  const width = Math.round((value / max) * 100);
-                  const lead = winnerRole === person.role && !tie;
-                  return (
-                    <div key={person.id} className="min-w-0">
-                      <div className="mb-0.5 flex items-center justify-between gap-2 text-xs">
-                        <span className="font-semibold text-ink">
-                          {firstName(person)}
-                          {lead ? " ★" : ""}
-                        </span>
-                        <span className="tabular-nums text-ink-muted">
-                          {cat.format(value)}
-                          {cat.id === "today" && person.today.total
-                            ? ` · ${person.today.done}/${person.today.total}`
-                            : ""}
-                        </span>
-                      </div>
-                      <div className="h-2 overflow-hidden rounded-full bg-lavender-soft/80">
-                        <div
-                          className={[
-                            "h-full rounded-full transition-[width] duration-500",
-                            lead ? "bg-lavender" : "bg-lavender-mid/80",
-                          ].join(" ")}
-                          style={{ width: `${width}%` }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
+          ))}
+          <div className="col-start-2 row-start-1">
+            <p className="font-display text-4xl tabular-nums">
+              {wins[0]} – {wins[1]}
+            </p>
+            <p className="text-xs text-ink-muted">Categories won</p>
+          </div>
+        </div>
+      </div>
+      <div className="px-4 divide-y divide-lavender-soft">
+        {rows.map(({ cat, values, winner }) => (
+          <div key={cat.id} className="py-3">
+            <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-1 text-sm">
+              {pair.map((person, i) => (
+                <div
+                  key={person.id}
+                  className={
+                    (i
+                      ? "col-start-3 row-start-1 text-right "
+                      : "col-start-1 row-start-1 ") +
+                    (winner === i
+                      ? "font-bold " + (i ? "text-leaf" : "text-lavender-deep")
+                      : "text-ink-muted")
+                  }
+                >
+                  <span className="sr-only">{firstName(person)} </span>
+                  {cat.id === "today" && !person.today.hasPlan
+                    ? "No plan"
+                    : cat.format(values[i])}
+                  {cat.id === "today" && person.today.hasPlan && (
+                    <span className="block text-xs">
+                      {person.today.done}/{person.today.total} tasks
+                    </span>
+                  )}
+                </div>
+              ))}
+              <span className="col-start-2 row-start-1 font-semibold text-center text-xs">
+                {cat.label}
+              </span>
             </div>
-          </li>
+            <div className="grid grid-cols-2 gap-1 mt-2" aria-hidden>
+              {values.map((v, i) => (
+                <div key={i} className="h-1.5 rounded-full bg-ivory-deep">
+                  <div
+                    className={
+                      "h-full rounded-full " +
+                      (i ? "bg-leaf ml-auto" : "bg-lavender")
+                    }
+                    style={{
+                      width:
+                        (100 * v) /
+                          Math.max(1, ...values, cat.id === "today" ? 100 : 0) +
+                        "%",
+                    }}
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
         ))}
-      </ul>
-
-      <p className="px-1 text-center text-[11px] leading-relaxed text-ink-muted">
-        Soft scoreboard — cheer each other, don&apos;t keep score forever.
+      </div>
+      <p className="text-xs text-ink-muted px-4 pb-4">
+        Each lead counts once. Ties earn neither side a point.
       </p>
-    </div>
+    </section>
   );
 }
