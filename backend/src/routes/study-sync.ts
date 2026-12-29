@@ -25,10 +25,28 @@ const entry = z
     priority: z.boolean().optional(),
   })
   .strict();
+const part = z
+  .object({
+    name: z.enum(["MCQ", "Written", "Practical"]),
+    earned: z.number().nonnegative(),
+    max: z.number().positive().max(500),
+  })
+  .strict()
+  .refine((x) => x.earned <= x.max);
+export const mock = z
+  .object({
+    id: z.string().uuid(),
+    paper: z.string().max(40),
+    date: day,
+    parts: z.array(part).min(1).max(3),
+  })
+  .strict()
+  .refine((m) => new Set(m.parts.map((p) => p.name)).size === m.parts.length);
 const hsc = z
   .object({
     deadline: day,
     confirmed: z.boolean().optional(),
+    mocks: z.array(mock).optional(),
     estimate: z.number().min(0).max(100),
     entries: z.record(z.string().regex(/^[a-zA-Z0-9_-]+-\d+$/), entry),
     extra: z.record(

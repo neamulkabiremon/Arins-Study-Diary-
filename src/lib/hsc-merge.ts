@@ -18,6 +18,14 @@ export function mergeTracker(
     if (local[field] !== old[field])
       Object.assign(out, { [field]: local[field] });
   }
+  if (local.mocks?.length) {
+    const byId = new Map(
+      [...(remote.mocks ?? []), ...local.mocks].map((m) => [m.id, m]),
+    );
+    out.mocks = Array.from(byId.values()).sort((a, b) =>
+      a.date.localeCompare(b.date),
+    );
+  }
   const remap = new Map<string, string>();
   for (const [paper, names] of Object.entries(local.extra)) {
     const offset = papers.find((p) => p.id === paper)?.chapters.length ?? 0;

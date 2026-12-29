@@ -124,7 +124,19 @@ export type Entry = {
   hidden?: boolean;
   priority?: boolean;
 };
+export type MockPart = {
+  name: "MCQ" | "Written" | "Practical";
+  earned: number;
+  max: number;
+};
+export type Mock = {
+  id: string;
+  date: string;
+  paper: string;
+  parts: MockPart[];
+};
 export type Tracker = {
+  mocks?: Mock[];
   confirmed?: boolean;
   deadline: string;
   estimate: number;

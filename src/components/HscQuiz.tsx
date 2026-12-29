@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { libraryKey, type Evidence } from "@/lib/college-practice";
 import { reviewPrompt, reviewed } from "@/lib/study-review";
 import { apiFrogChat } from "@/lib/api";
 import { read, store } from "@/lib/practice";
@@ -58,6 +59,13 @@ export function HscQuiz({
   record: (a: Attempt) => boolean;
 }) {
   const { key: chapter, p, title } = unit;
+  const [sources] = useState(() =>
+    read<Evidence[]>(libraryKey(owner), []).filter(
+      (s) => s.chapter === chapter && s.title === title,
+    ),
+  );
+  const [sourceId, pickSource] = useState("");
+  const source = sources.find((s) => s.id === sourceId);
   const key = pendingKey(owner, chapter);
   const [quiz, setQuiz] = useState<Quiz | null>(null);
   const version = useRef<string | null>(null);
@@ -322,7 +330,15 @@ export function HscQuiz({
               },
             );
             if (abort.signal.aborted || !alive.current) return;
-            items.splice(offset, 5, ...reviewed(batchQuestions, reply, model));
+            const checked = reviewed(batchQuestions, reply, model);
+            if (source)
+              for (const q of checked) {
+                const citation =
+                  source.type + " · " + source.ref + " — " + q.source;
+                if (citation.length > 4000) throw Error("Quote too long");
+                q.source = citation;
+              }
+            items.splice(offset, 5, ...checked);
             verifiedCount = items.length;
             break;
           } catch (err) {
@@ -451,6 +467,31 @@ export function HscQuiz({
             {mode === "Exam" &&
               "The timer continues while away and never auto-submits."}
           </p>
+          {!!sources.length && (
+            <label className="block text-sm">
+              Source for original AI questions
+              <select
+                disabled={busy}
+                className="field w-full"
+                value={sourceId}
+                onChange={(e) => {
+                  const id = e.target.value;
+                  pickSource(id);
+                  offer([]);
+                  edit(sources.find((s) => s.id === id)?.text ?? "");
+                }}
+              >
+                <option value="">General practice or own notes</option>
+                {sources.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.type} · {s.ref}
+                  </option>
+                ))}
+              </select>
+              {source &&
+                "Your reference will appear with the exact supporting quote. Short extracts may not support a full quiz."}
+            </label>
+          )}
           <label className="block text-sm">
             Book excerpt or notes (optional)
             <textarea
@@ -458,6 +499,7 @@ export function HscQuiz({
               maxLength={4000}
               disabled={busy}
               rows={3}
+              readOnly={!!source}
               value={excerpt}
               onChange={(e) => {
                 offer([]);

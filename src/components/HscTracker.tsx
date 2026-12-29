@@ -176,6 +176,8 @@ function TrackerView({
       )}
       {guide && (
         <JanuaryGuide
+          mocks={data.mocks ?? []}
+          saveMock={(m) => save({ ...data, mocks: [...(data.mocks ?? []), m] })}
           owner={owner}
           today={today}
           active={active}

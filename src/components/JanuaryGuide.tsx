@@ -1,4 +1,13 @@
 "use client";
+import { CheckWriting, MockLog, StudySources } from "./ExamPractice";
+import {
+  libraryKey,
+  rankTopics,
+  tomorrowPlan,
+  type Evidence,
+} from "@/lib/college-practice";
+import type { Mock } from "@/lib/hsc";
+import { read } from "@/lib/practice";
 import { WritingCoach } from "./WritingCoach";
 import { useState } from "react";
 import { schedule, examDate, morning } from "@/lib/january";
@@ -8,12 +17,16 @@ import { DraftStep } from "./DraftStep";
 import { Button } from "./ui/Button";
 
 export function JanuaryGuide({
+  mocks,
+  saveMock,
   owner,
   today,
   active,
   open,
   log,
 }: {
+  mocks: Mock[];
+  saveMock: (m: Mock) => boolean;
   owner: string;
   today: string;
   active: Unit[];
@@ -47,20 +60,12 @@ export function JanuaryGuide({
     primary?.e.scores.filter((a) => a.kind === "Recall" && a.ref === marker) ??
     [];
   const last = attempts.at(-1);
-  const retry = topics
-    .map((u) => ({
-      unit: u,
-      score: u.e.scores
-        .filter(
-          (a) => a.kind === "AI" && a.total >= 10 && !a.ref.startsWith("Retry"),
-        )
-        .at(-1),
-    }))
-    .filter((x) => x.score && x.score.points / x.score.total < 0.8)
-    .sort(
-      (a, b) =>
-        a.score!.points / a.score!.total - b.score!.points / b.score!.total,
-    )[0];
+  const [items, set] = useState<Evidence[]>(() => read(libraryKey(owner), []));
+  const units = active.filter((u) => u.p.id === id);
+  const focus = rankTopics(units, items)
+    .filter((r) => r.weight > 20)
+    .slice(0, 3);
+  const tomorrow = tomorrowPlan(today, active, items);
   function mistake() {
     const { key, cards } = getPractice(owner);
     if (cards.some((c) => c.q === item.drill))
@@ -96,6 +101,21 @@ export function JanuaryGuide({
         <span>Goal 50+</span>
       </div>
       <h2 className="font-display text-2xl">আজ কী পড়ব?</h2>
+      {tomorrow && (
+        <div className="rounded-xl bg-ivory p-3 space-y-1">
+          <strong>
+            Tomorrow · {tomorrow.focus.unit.p.subject}{" "}
+            {tomorrow.focus.unit.p.part || ""}
+          </strong>
+          <p>
+            {tomorrow.focus.unit.title} · {tomorrow.focus.reason}
+          </p>
+          <DraftStep
+            title={tomorrow.title}
+            label="Add suggested practice to tomorrow’s draft →"
+          />
+        </div>
+      )}
       <label className="block text-sm font-semibold">
         Choose a paper
         <select
@@ -130,22 +150,29 @@ export function JanuaryGuide({
             exam questions and pass rules are unconfirmed.
           </p>
         </div>
+        <StudySources
+          units={units}
+          items={items}
+          set={set}
+          open={open}
+          owner={owner}
+        />
+        <MockLog id={id} today={today} mocks={mocks} save={saveMock} />
         <WritingCoach id={id} owner={owner} />
         <h3 className="font-semibold">২ · নিজেকে যাচাই করো · 10 min</h3>
         <p className="text-sm">
           Choose a topic for an AI practice quiz. For language papers, use the
           written exercise too.
         </p>
-        {retry?.score && (
+        {focus.map(({ unit, reason }) => (
           <button
-            onClick={() => open(retry.unit)}
-            className="block rounded-xl bg-gold-soft p-3 text-left text-sm"
+            key={unit.key}
+            onClick={() => open(unit)}
+            className="block w-full rounded-xl bg-gold-soft p-3 text-left text-sm"
           >
-            Review first · {retry.unit.title} · {retry.score.points}/
-            {retry.score.total} on your last quiz. Open Review and retry missed
-            questions →
+            Review first · {unit.title} →<span className="block">{reason}</span>
           </button>
-        )}
+        ))}
         {topics.map((u) => (
           <button
             key={u.key}
@@ -174,6 +201,7 @@ export function JanuaryGuide({
         <div className="space-y-3 border-t border-lavender-soft pt-3">
           <h3 className="font-semibold">৩ · লিখে দেখো · 15 min</h3>
           <p className="leading-7">{item.drill}</p>
+          <CheckWriting task={item.drill} solution={item.key} />
           <details className="rounded-xl bg-ivory p-4">
             <summary className="font-semibold cursor-pointer text-lavender-deep">
               Check your answer
