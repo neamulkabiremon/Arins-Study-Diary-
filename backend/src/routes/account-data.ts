@@ -94,7 +94,7 @@ export async function accountData(event: APIGatewayProxyEventV2) {
         throw new Error("Account changed during request");
       await col.updateMany(
         { partnerId: me.id },
-        { $unset: { partnerId: "", pairedAt: "" } },
+        { $unset: { partnerId: "", pairedAt: "", frogAccess: "", "nudgePrefs.shareTasks": "" } },
         { session },
       );
       for (const [name, query] of filters(me.id))

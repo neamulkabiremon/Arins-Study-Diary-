@@ -275,7 +275,7 @@ function Sharing() {
         Partner preview ·{" "}
         {data.shareTasks
           ? "Checklist and focus visible"
-          : "Checklist and focus private"}{" "}
+          : "Focus off · Check separate Frog list approvals in Together"}{" "}
         · {data.shareNotebook ? "Notebook shared" : "Notebook private"}. Save to
         apply.
       </div>

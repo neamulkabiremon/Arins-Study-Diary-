@@ -89,6 +89,7 @@ export interface UserDoc {
   /** Reciprocal duo partner (string ObjectId). Legacy arin/emon may omit and fall back by role. */
   partnerId?: string | null;
   pairedAt?: Date | null;
+  frogAccess?: {id:string;viewer:string;state:"pending"|"shared"};
   createdAt: Date;
   lastActive?: Date | null;
   moodToday?: MoodKind | null;

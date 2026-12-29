@@ -1,8 +1,9 @@
+import {frogAccess} from "./frog-access.js";
 import type { APIGatewayProxyEventV2 } from "aws-lambda";
 import { requireUser } from "../auth.js";
 import { dhakaDateString, monthStartDay, weekStartMonday } from "../dates.js";
 import { json } from "../http.js";
-import { awards, claims, notes, plans, users } from "../mongo.js";
+import { ObjectId, awards, claims, notes, plans, users } from "../mongo.js";
 import {
   EXTRA_DATE_COST,
   isDateChoice,
@@ -139,7 +140,10 @@ export async function handleGetPartnerToday(event: APIGatewayProxyEventV2) {
   const partnerRole = partner.role;
   const { dhakaDateString } = await import("../dates.js");
   const planDate = dhakaDateString();
-  const plan = partner.nudgePrefs?.shareTasks !== true?null:await (await plans()).findOne({
+  const me=await (await users()).findOne({_id:new ObjectId(user.id)});
+  if(!me)return json(403,{error:"Account unavailable"},event);
+  const access={mine:frogAccess(me,partnerId),theirs:frogAccess(partner,user.id)};
+  const plan = access.theirs.state!=="shared"?null:await (await plans()).findOne({
     ownerId: partnerId,
     planDate,
     confirmed: true,
@@ -204,6 +208,7 @@ export async function handleGetPartnerToday(event: APIGatewayProxyEventV2) {
     200,
     {
       planDate,
+      access,
       partner: {
         id: partnerId,
         role: partnerRole,
@@ -223,9 +228,9 @@ export async function handleGetPartnerToday(event: APIGatewayProxyEventV2) {
         ? {
             id: String(plan._id),
             planDate: plan.planDate,
-            photoPath: partner.nudgePrefs?.shareNotebook !== true?null:plan.photoFileId ?? null,
+            photoPath: partner.nudgePrefs?.shareTasks!==true||partner.nudgePrefs?.shareNotebook !== true?null:plan.photoFileId ?? null,
             confirmed: plan.confirmed,
-            tasks: (plan.tasks ?? []).map((t) => ({
+            tasks: (plan.tasks ?? []).map((t) => partner.nudgePrefs?.shareTasks!==true?{id:t.id,title:t.title,completed:t.completed,isFrog:t.isFrog,sortOrder:t.sortOrder,tags:[]}:({
               ...t,
               completedAt: t.completedAt
                 ? t.completedAt instanceof Date
@@ -330,6 +335,10 @@ export async function handleGetLeaderboard(event: APIGatewayProxyEventV2) {
   const people = await Promise.all(
     duo.map((u) => buildBoardPerson(u, today, weekStart, monthStart)),
   );
+  if(partnerDoc&&frogAccess(partnerDoc,user.id).state!=="shared"){
+    const row=people.find(p=>p.id===String(partnerDoc._id));
+    if(row)row.today.frogTitle=null;
+  }
   people.sort((a, b) => a.role.localeCompare(b.role));
 
   return json(

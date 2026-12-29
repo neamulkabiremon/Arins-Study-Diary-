@@ -7,6 +7,7 @@ import { PipMascotGif } from "@/components/illustrations/PipMascot";
 import { DuoLeaderboard } from "@/components/together/DuoLeaderboard";
 import { MemoriesGallery } from "@/components/together/MemoriesGallery";
 import { MemoriesTimeline } from "@/components/together/MemoriesTimeline";
+import { FrogAccess } from "./FrogAccess";
 import { StudyPresence } from "@/components/together/StudyPresence";
 import { UsWeekDigest } from "@/components/together/UsWeekDigest";
 import { PartnerInviteCard } from "@/components/together/PartnerInviteCard";
@@ -106,6 +107,7 @@ function TogetherInner() {
     try {
       const session=await apiGetPartnerToday();setData(session?.partner?.displayName?session:null);
     } catch (err) {
+      setData(null);
       setError(err instanceof Error ? err.message : "Could not load partner");
     } finally {
       setLoading(false);
@@ -121,7 +123,7 @@ function TogetherInner() {
     window.addEventListener("focus", onVis);
     const poll = window.setInterval(() => {
       if (document.visibilityState === "visible") void load();
-    }, 60_000);
+    }, 30_000);
     return () => {
       document.removeEventListener("visibilitychange", onVis);
       window.removeEventListener("focus", onVis);
@@ -301,6 +303,7 @@ function TogetherInner() {
         </div>
       ) : (
         <>
+          {data?.access && <FrogAccess key={data.partner.id} name={partnerName} partner={data.partner.id} access={data.access} reload={load} />}
           {data ? (
             <StudyPresence
               partnerName={partnerName}
@@ -378,7 +381,7 @@ function TogetherInner() {
                 ) : null}
               </section>
 
-              <section>
+              {data.access?.theirs.state==="shared" && <section>
                 <div className="mb-3 flex items-baseline justify-between gap-2">
                   <h2 className="font-display text-lg text-ink">
                     Today&apos;s list
@@ -448,7 +451,7 @@ function TogetherInner() {
                       ))}
                   </ul>
                 )}
-              </section>
+              </section>}
 
               <p className="text-center text-sm text-ink-muted">
                 Cheer them on in{" "}

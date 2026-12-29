@@ -23,7 +23,9 @@ export default function Privacy() {
       <h2 className="font-display text-xl">Sharing</h2>
       <p>
         Only accept invitations from someone you trust. Linked partners can see
-        shared activity and content in Together. Reward fulfillment may require
+        shared activity and content in Together. Approving a Frog list request shares
+        the current day’s confirmed task titles, main Frog and completion status
+        until you stop sharing in Together. Each person approves separately. Reward fulfillment may require
         a payment number that is available to the administrator. Sign out before
         sharing your device.
       </p>

@@ -1060,13 +1060,24 @@ export async function apiGetWeekProgress() {
   };
 }
 
+export type FrogPermission = {state:"private"|"pending"|"shared"; id:string|null};
+export type FrogAction = "request"|"approve"|"decline"|"stop"|"cancel";
+export async function apiChangeFrogAccess(action:FrogAction,partner:string,id:string|null){
+  const res = await fetch(`${apiBase()}/partner/frog-access`,{
+    method:"POST",headers:{"Content-Type":"application/json",...authHeader()},
+    body:JSON.stringify({action,partner,id}),
+  });
+  if(!res.ok)throw Error((await res.json()).error||"Could not update sharing");
+}
+
 export async function apiGetPartnerToday() {
   const res = await fetch(`${apiBase()}/partner/today`, {
-    headers: { ...authHeader() },
+    cache:"no-store",headers: { ...authHeader() },
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error ?? "Could not load partner");
   return data as {
+    access?:{mine:FrogPermission;theirs:FrogPermission};
     planDate: string;
     partner: {
       id: string;

@@ -1,3 +1,4 @@
+import {changeFrogAccess} from "./routes/frog-access.js";
 import {hscQuiz} from "./routes/hsc-quiz.js";
 import {studySync} from "./routes/study-sync.js";
 import {accountData} from "./routes/account-data.js";
@@ -307,6 +308,7 @@ async function route(event: APIGatewayProxyEventV2) {
   if (method === "GET" && path === "/emon/dashboard") {
     return handleGetEmonDashboard(event);
   }
+  if (method === "POST" && path === "/partner/frog-access") return changeFrogAccess(event);
   if (method === "GET" && path === "/partner/today") {
     return handleGetPartnerToday(event);
   }

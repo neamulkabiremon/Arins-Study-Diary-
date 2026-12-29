@@ -223,12 +223,12 @@ export async function handleUnlinkPartner(event: APIGatewayProxyEventV2) {
   const userCol = await users();
   await userCol.updateOne(
     { _id: new ObjectId(user.id) },
-    { $unset: { partnerId: "", pairedAt: "" } },
+    { $unset: { partnerId: "", pairedAt: "", frogAccess: "", "nudgePrefs.shareTasks": "" } },
   );
   if (partner) {
     await userCol.updateOne(
       { _id: new ObjectId(partner.id) },
-      { $unset: { partnerId: "", pairedAt: "" } },
+      { $unset: { partnerId: "", pairedAt: "", frogAccess: "", "nudgePrefs.shareTasks": "" } },
     );
   }
   return json(200, { ok: true }, event);
