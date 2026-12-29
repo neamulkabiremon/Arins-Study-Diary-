@@ -29,7 +29,7 @@ export async function handlePhotoGallery(event: APIGatewayProxyEventV2) {
       return json(404, { error: "Partner not found" }, event);
     }
     const doc=await (await users()).findOne({_id:new ObjectId(partner.id)});
-    if(!doc||doc.nudgePrefs?.shareNotebook===false)return json(200,{month,items:[]},event);
+    if(!doc||doc.nudgePrefs?.shareNotebook !== true)return json(200,{month,items:[]},event);
     ownerId = partner.id;
   }
 
@@ -70,7 +70,7 @@ async function assertCanViewOwner(user: AuthUser, ownerId: string | undefined,fi
   const partner = await getPartner(user.id, user.role);
   if(!partner||partner.id!==ownerId)return false;
   const owner=await (await users()).findOne({_id:new ObjectId(ownerId)});
-  if(!owner||owner.nudgePrefs?.shareNotebook===false)return false;
+  if(!owner||owner.nudgePrefs?.shareNotebook !== true)return false;
   return !!await (await plans()).findOne({ownerId,confirmed:true,photoFileId:fileId},{projection:{_id:1}});
 }
 

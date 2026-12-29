@@ -100,7 +100,7 @@ export interface UserDoc {
    * partnerNudgeOptIn default false — never spam partner without consent.
    */
   nudgePrefs?: {
-    quietStart?:string; quietEnd?:string;
+    pauseTaskUntil?:string; quietStart?:string; quietEnd?:string;
     penalties?: boolean; taskEmail?:boolean; shareTasks?:boolean; shareNotebook?:boolean;
 
     /** Email me if tomorrow’s plan isn’t confirmed (default true when diary on). */

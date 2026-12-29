@@ -1,4 +1,5 @@
 "use client";
+import {useStudyLanguage} from "@/lib/study-language";
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { getSessionUser } from "@/lib/session";
@@ -74,6 +75,7 @@ export function TaskDraftEditor({
   tasks: Row[];
   onChange: (rows: Row[]) => void;
 }) {
+  const {t:tr}=useStudyLanguage();
   const group = useId();
   const work = getSessionUser()?.role === "emon";
   const [selecting, setSelecting] = useState(false);
@@ -105,9 +107,9 @@ export function TaskDraftEditor({
   return (
     <section className="rounded-3xl border border-lavender-soft bg-card p-3 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-1">
-        <h2 className="font-display text-lg">Editable checklist</h2>
+        <h2 className="font-display text-lg">{tr("Editable checklist")}</h2>
         <Button variant="ghost" disabled={tasks.length >= 30} onClick={add}>
-          + Add task
+          + {tr("Add task")}
         </Button>
       </div>
       <p className="mb-3 text-sm text-ink-muted">

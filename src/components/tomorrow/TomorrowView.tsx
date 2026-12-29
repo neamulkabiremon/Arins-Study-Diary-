@@ -1,4 +1,5 @@
 "use client";
+import {useStudyLanguage} from "@/lib/study-language";
 
 import { minutes } from "@/components/today/StudyStart";
 import { StudySync } from "@/components/StudySync";
@@ -389,14 +390,32 @@ function DayEditor({
   }
 
   useEffect(() => {
-    if(!tomorrow){
- const sample=sessionStorage.getItem("frogo:sample");
- if(sample&&!plan?.confirmed){sessionStorage.removeItem("frogo:sample");change(v=>({...v,tasks:mergeRows(v.tasks,[{clientId:crypto.randomUUID(),title:sample.slice(0,200),tags:["HSC"],isFrog:true,uncertain:false}])}));setStatus("Your sample is ready to edit. Confirm to add it to Today.")}
- return;
- }
+    if (!tomorrow) {
+      const sample = sessionStorage.getItem("frogo:sample");
+      if (sample && !plan?.confirmed) {
+        sessionStorage.removeItem("frogo:sample");
+        change((v) => ({
+          ...v,
+          tasks: mergeRows(v.tasks, [
+            {
+              clientId: crypto.randomUUID(),
+              title: sample.slice(0, 200),
+              tags: ["HSC"],
+              isFrog: true,
+              uncertain: false,
+            },
+          ]),
+        }));
+        setStatus("Your sample is ready to edit. Confirm to add it to Today.");
+      }
+      return;
+    }
     const pending = "frogo:ai:" + owner + ":" + targetDate;
     const step = "frogo:step:" + owner + ":" + targetDate;
-    const raw = [pending,step].flatMap(k=>JSON.parse(sessionStorage.getItem(k)??"[]") as ExtractedTaskDraft[]);
+    const raw = [pending, step].flatMap(
+      (k) =>
+        JSON.parse(sessionStorage.getItem(k) ?? "[]") as ExtractedTaskDraft[],
+    );
     if (!raw.length) return;
     const proposals = raw;
     sessionStorage.removeItem(pending);
@@ -452,7 +471,13 @@ function DayEditor({
       change((v) => ({
         ...v,
         exam: result.exam,
-        tasks: mergeRows(v.tasks, [...extra.filter(t=>!t.title.includes("Optional ·")), ...result.tasks,...extra.filter(t=>t.title.includes("Optional ·")).map(t=>({...t,isFrog:false}))]),
+        tasks: mergeRows(v.tasks, [
+          ...extra.filter((t) => !t.title.includes("Optional ·")),
+          ...result.tasks,
+          ...extra
+            .filter((t) => t.title.includes("Optional ·"))
+            .map((t) => ({ ...t, isFrog: false })),
+        ]),
       }));
       setStatus(
         result.exam
@@ -519,7 +544,7 @@ function DayEditor({
   }
   const optional = "3:00 PM–4:00 PM · Private lesson";
   return (
-    <fieldset disabled={busy} className="min-w-0 space-y-4">
+    <fieldset disabled={busy} className="min-w-0 space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
         <span className="font-semibold text-ink-muted">
           {formatDhakaLong(targetDate)} · Dhaka
@@ -533,10 +558,9 @@ function DayEditor({
       {suggest && !plan?.confirmed && (
         <section
           id="suggest"
-          className="scroll-mt-24 rounded-2xl bg-lavender-soft p-4"
+          className="scroll-mt-24 rounded-2xl bg-lavender-soft p-2"
         >
-          <h2 className="font-display text-lg">Draft tomorrow’s plan</h2>
-          <p className="my-2 text-sm">
+          <p className="mb-1 text-sm">
             Review before confirming. Today stays unchanged.
           </p>
           <Button variant="secondary" onClick={suggestions}>
@@ -562,25 +586,55 @@ function DayEditor({
           )}
         </section>
       )}
-      {owner && (
-        <StudySync
-          owner={owner}
-          resource={targetDate}
-          value={dirty ? draft : null}
-          apply={(v) => {
-            setDraft((v as BufferState | null) ?? initial(plan));
-            setDirty(!!v);
-            setSaved(false);
-            setDraftPhoto(null);
-            if (!v) localStorage.removeItem(key);
-          }}
-        />
-      )}
       {status && <p role="status">{status}</p>}
       <div className="grid items-start gap-4 lg:grid-cols-[1fr_20rem]">
         <div className="min-w-0 space-y-3">
           {rows.length > 0 && (
-            <details className="panel">
+            <details className="mb-2">
+              <summary className="text-sm text-lavender-deep">
+                Adjust my day
+              </summary>
+              <p className="text-sm">
+                Choose a lighter time budget to preview shorter blocks. Confirm
+                only after checking the changes.
+              </p>
+              {[15, 25, 45, 90].map((n) => (
+                <button
+                  className="tool"
+                  key={n}
+                  onClick={() => {
+                    setCapacity(String(n));
+                    const panel = document.getElementById(
+                      "budget-" + targetDate,
+                    ) as HTMLDetailsElement | null;
+                    if (panel) {
+                      panel.open = true;
+                      panel.scrollIntoView({ block: "center" });
+                    }
+                  }}
+                >
+                  {n} min
+                </button>
+              ))}
+            </details>
+          )}
+          <TaskDraftEditor tasks={rows} onChange={setDraftTasks} />
+          {owner && (
+            <StudySync
+              owner={owner}
+              resource={targetDate}
+              value={dirty ? draft : null}
+              apply={(v) => {
+                setDraft((v as BufferState | null) ?? initial(plan));
+                setDirty(!!v);
+                setSaved(false);
+                setDraftPhoto(null);
+                if (!v) localStorage.removeItem(key);
+              }}
+            />
+          )}
+          {rows.length > 0 && (
+            <details id={"budget-" + targetDate} className="panel">
               <summary>
                 Time budget · {load} min booked ·{" "}
                 {timed.filter((t) => !minutes(t.title)).length} untimed
@@ -610,12 +664,43 @@ function DayEditor({
               <p className="text-sm">
                 Includes timed lessons. Keep sleep and breaks free.
               </p>
-              {capacity&&load>Number(capacity)&&timed.map(t=>{
- if(plan?.tasks.some(x=>x.id===t.clientId&&x.completed)||/private|tutor|lesson|class|coaching|exam|প্রাইভেট|ক্লাস/i.test(t.title))return null;
- const title=shorterBlock(t.title,load-Number(capacity));return title?<button className="tool text-left" key={t.clientId} onClick={()=>setDraftTasks(rows.map(row=>row===t?{...row,title}:row))}>Shorten to {title}</button>:null;
- })}
+              {capacity &&
+                load > Number(capacity) &&
+                timed.map((t) => {
+                  if (
+                    plan?.tasks.some(
+                      (x) => x.id === t.clientId && x.completed,
+                    ) ||
+                    /private|tutor|lesson|class|coaching|exam|প্রাইভেট|ক্লাস/i.test(
+                      t.title,
+                    )
+                  )
+                    return null;
+                  const title = shorterBlock(t.title, load - Number(capacity));
+                  return title ? (
+                    <button
+                      className="tool text-left"
+                      key={t.clientId}
+                      onClick={() =>
+                        setDraftTasks(
+                          rows.map((row) =>
+                            row === t ? { ...row, title } : row,
+                          ),
+                        )
+                      }
+                    >
+                      Shorten to {title}
+                    </button>
+                  ) : null;
+                })}
               {rows
-                .filter((t) => t.title.includes("Optional ·")&&!plan?.tasks.some(x=>x.id===t.clientId&&x.completed))
+                .filter(
+                  (t) =>
+                    t.title.includes("Optional ·") &&
+                    !plan?.tasks.some(
+                      (x) => x.id === t.clientId && x.completed,
+                    ),
+                )
                 .map((t) => (
                   <button
                     className="tool"
@@ -634,7 +719,6 @@ function DayEditor({
                 ))}
             </details>
           )}
-          <TaskDraftEditor tasks={rows} onChange={setDraftTasks} />
           {dirty && (
             <p className="text-sm text-ink-muted">
               {memoryOnly
@@ -646,7 +730,7 @@ function DayEditor({
         <div className="min-w-0 space-y-3 lg:sticky lg:top-24">
           <details className="panel" open={!!preview || !!uploadProgress}>
             <summary>Scan a notebook</summary>
-            <p className="my-2 text-sm">
+            <p className="mb-1 text-sm">
               Uploads the photo for AI extraction. New tasks merge with your
               edits.
             </p>
@@ -687,13 +771,19 @@ function DayEditor({
       )}
       {saved && !dirty ? (
         <div role="status" className="panel">
-          Confirmed for {formatDhakaLong(targetDate)} · {rows.length} {rows.length===1?"task":"tasks"}.{" "}
+          Confirmed for {formatDhakaLong(targetDate)} · {rows.length}{" "}
+          {rows.length === 1 ? "task" : "tasks"}.{" "}
           <Link className="underline" href="/today">
             Open Today
           </Link>
         </div>
       ) : (
-        <div className="sticky bottom-[calc(5rem+env(safe-area-inset-bottom))] z-20 rounded-2xl bg-ivory/95 py-2 lg:bottom-2">
+        <div
+          className={
+            (dirty && rows.length ? "sticky " : "") +
+            "bottom-[calc(5rem+env(safe-area-inset-bottom))] z-20 rounded-2xl bg-ivory/95 py-2 lg:bottom-2"
+          }
+        >
           {(issue || stale) && (
             <p className="mb-2 text-sm text-danger" role="alert">
               {stale
@@ -723,9 +813,22 @@ function DayEditor({
   );
 }
 
-function ExamSync({owner}:{owner:string}){
- const [exams,setExams]=useState(()=>readExams(owner));
- return <details className="text-sm text-ink-muted"><summary>Exam sync</summary><StudySync owner={owner} resource="exams" value={exams} apply={v=>{localStorage.setItem("frogo-exams-"+owner,JSON.stringify(v??[]));setExams(readExams(owner))}}/></details>
+function ExamSync({ owner }: { owner: string }) {
+  const [exams, setExams] = useState(() => readExams(owner));
+  return (
+    <details className="text-sm text-ink-muted">
+      <summary>Exam sync</summary>
+      <StudySync
+        owner={owner}
+        resource="exams"
+        value={exams}
+        apply={(v) => {
+          localStorage.setItem("frogo-exams-" + owner, JSON.stringify(v ?? []));
+          setExams(readExams(owner));
+        }}
+      />
+    </details>
+  );
 }
 export function TomorrowView() {
   const {
@@ -736,6 +839,7 @@ export function TomorrowView() {
     hydrated,
     demoMode,
   } = useDiary();
+  const {t:tr}=useStudyLanguage();
   const [target, setTarget] = useState<PlanTarget>(() =>
     typeof window !== "undefined" &&
     /review=ai|day=tomorrow/.test(location.search)
@@ -753,9 +857,9 @@ export function TomorrowView() {
   const today = target === "today";
   const confirmed = tomorrowDraft.confirmedPlan;
   return (
-    <div className="mx-auto max-w-5xl space-y-5">
+    <div className="mx-auto max-w-5xl space-y-3">
       <header className="space-y-3">
-        <h1 className="font-display text-3xl">Plan {target}</h1>
+        <h1 className="font-display text-3xl">{tr("Plan "+target)}</h1>
         <div className="flex rounded-2xl bg-lavender-soft p-1">
           {(["today", "tomorrow"] as const).map((day) => (
             <button
@@ -764,7 +868,7 @@ export function TomorrowView() {
               aria-pressed={target === day}
               onClick={() => selectDay(day)}
             >
-              {day}
+              {tr(day==="today"?"Today":"Tomorrow")}
             </button>
           ))}
         </div>
@@ -774,12 +878,6 @@ export function TomorrowView() {
           </button>
         )}
       </header>
-      <StudyTimeline
-        owner={owner}
-        today={todayDate}
-        plans={[todayPlan, confirmed]}
-      />
-      {!demoMode&&<ExamSync key={owner} owner={owner}/>}
       <div hidden={!today}>
         <DayEditor
           key={owner + todayDate}
@@ -809,6 +907,12 @@ export function TomorrowView() {
           suggest={true}
         />
       </div>
+      <StudyTimeline
+        owner={owner}
+        today={todayDate}
+        plans={[todayPlan, confirmed]}
+      />
+      {!demoMode && <ExamSync key={owner} owner={owner} />}
     </div>
   );
 }

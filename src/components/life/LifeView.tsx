@@ -49,8 +49,8 @@ export function LifeView() {
     try {
       if (live) {
         const [h, g] = await Promise.all([apiListHabits(), apiListGoals()]);
-        setHabits(h.habits);
-        setGoals(g.goals);
+        setHabits(h.habits??[]);
+        setGoals(g.goals??[]);
         return;
       }
       try {

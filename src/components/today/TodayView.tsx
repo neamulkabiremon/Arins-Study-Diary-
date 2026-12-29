@@ -118,8 +118,8 @@ export function TodayView() {
     !allDone &&
     wouldApplyLowCompletionPenalty(todayPlan?.tasks ?? []);
   /** Only 6pm–11pm BD — penalty locks at 11pm, don't nag all day. */
-  const [penalties,setPenalties]=useState(demoMode);
-  useEffect(()=>{if(!demoMode)void apiGetNudgePrefs().then(({prefs})=>setPenalties(prefs.penalties!==false)).catch(()=>{})},[demoMode]);
+  const [penalties,setPenalties]=useState(false);
+  useEffect(()=>{if(!demoMode)void apiGetNudgePrefs().then(({prefs})=>setPenalties(prefs.penalties===true)).catch(()=>{})},[demoMode]);
   const showLowCompletionWarn = penalties && lowCompletionRisk && warnWindow;
 
   useEffect(() => {
@@ -201,7 +201,7 @@ export function TodayView() {
               {streak}-day
             </p>
           ) : null}
-          <p className="rounded-full bg-lavender-soft/80 px-2.5 py-1 text-[11px] font-bold text-lavender-deep">
+          <p className="lg:hidden rounded-full bg-lavender-soft/80 px-2.5 py-1 text-[11px] font-bold text-lavender-deep">
             {walletReady || walletPts > 0 ? `${walletPts} pts` : "… pts"}
           </p>
           {todayPlan ? (
@@ -336,7 +336,7 @@ export function TodayView() {
                 onSetCompleted={setTaskCompleted}
               />}
             </div>
-            <StudyChecklist tasks={others} onSetCompleted={setTaskCompleted} />
+            {(!frog?.completed||others.length>1||others[0]?.completed)&&<StudyChecklist tasks={frog?.completed?others.filter(t=>t.id!==others.find(r=>!r.completed)?.id):others} onSetCompleted={setTaskCompleted}/> }
             <QuickAddTask />
             <FrogAiEntryButton
               className="w-full sm:w-auto"
@@ -409,6 +409,7 @@ export function TodayView() {
         <MotivationalBanner dateStr={todayDate} />
       </div>
 
+      <Link className="panel flex justify-between gap-2 text-leaf" href="/practice">Practice cards &amp; mistakes <span>My garden →</span></Link>
       {!demoMode ? <EveningCloseRitual /> : null}
 
       <DayCompleteModal

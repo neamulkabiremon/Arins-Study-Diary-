@@ -6,7 +6,7 @@ import { nudgePrefsSchema } from "../schema.js";
 
 export function resolveNudgePrefs(
   raw?: {
-    quietStart?: string;
+    pauseTaskUntil?:string; quietStart?: string;
     quietEnd?: string;
     penalties?: boolean; taskEmail?: boolean;
     shareTasks?: boolean;
@@ -18,12 +18,13 @@ export function resolveNudgePrefs(
   } | null,
 ) {
   return {
+    pauseTaskUntil: raw?.pauseTaskUntil ?? "",
     quietStart: raw?.quietStart ?? "",
     quietEnd: raw?.quietEnd ?? "",
-    penalties:raw?.penalties!==false,
+    penalties:raw?.penalties === true,
     taskEmail: raw?.taskEmail !== false,
-    shareTasks: raw?.shareTasks !== false,
-    shareNotebook: raw?.shareNotebook !== false,
+    shareTasks: raw?.shareTasks === true,
+    shareNotebook: raw?.shareNotebook === true,
     planConfirmEmail: raw?.planConfirmEmail !== false,
     partnerNudgeOptIn: raw?.partnerNudgeOptIn === true,
     dayPartEmail: raw?.dayPartEmail !== false,

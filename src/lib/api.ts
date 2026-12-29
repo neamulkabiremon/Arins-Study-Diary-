@@ -865,7 +865,7 @@ export async function apiGetNudgePrefs() {
   if (!res.ok) throw new Error(data.error ?? "Could not load nudge prefs");
   return data as {
     prefs: {
-    quietStart?:string; quietEnd?:string;
+    pauseTaskUntil?:string; quietStart?:string; quietEnd?:string;
     penalties?: boolean; taskEmail?:boolean; shareTasks?:boolean; shareNotebook?:boolean;
       planConfirmEmail: boolean;
       partnerNudgeOptIn: boolean;
@@ -892,7 +892,7 @@ export async function apiHumanize(body: {
 }
 
 export async function apiSetNudgePrefs(prefs: {
-    quietStart?:string; quietEnd?:string;
+    pauseTaskUntil?:string; quietStart?:string; quietEnd?:string;
     penalties?: boolean; taskEmail?:boolean; shareTasks?:boolean; shareNotebook?:boolean;
 
   planConfirmEmail?: boolean;
@@ -912,7 +912,7 @@ export async function apiSetNudgePrefs(prefs: {
   return data as {
     ok: boolean;
     prefs: {
-    quietStart?:string; quietEnd?:string;
+    pauseTaskUntil?:string; quietStart?:string; quietEnd?:string;
     penalties?: boolean; taskEmail?:boolean; shareTasks?:boolean; shareNotebook?:boolean;
       planConfirmEmail: boolean;
       partnerNudgeOptIn: boolean;
@@ -1012,7 +1012,13 @@ export async function apiCreateNote(body: string) {
   };
 }
 
-export async function apiListNotes() {
+const pendingNotes=new Map<string,Promise<{notes:EncouragementNote[]}>>();
+export function apiListNotes(){
+const key=getToken()??"";
+const pending=pendingNotes.get(key);if(pending)return pending;
+const request=fetchNotes().finally(()=>pendingNotes.delete(key));pendingNotes.set(key,request);return request;
+}
+async function fetchNotes() {
   const res = await fetch(`${apiBase()}/encouragement`, {
     headers: { ...authHeader() },
   });

@@ -4,7 +4,13 @@ import type { StudyTaskDoc } from "./types.js";
 export const LOW_COMPLETION_MIN_TASKS = 3;
 export const LOW_COMPLETION_PENALTY = 50;
 
+export function countsForStudy(task:{title:string}) {
+ const name=(task.title??"").replace(/^\s*\d{1,2}:\d\d\s*(?:am|pm)?\s*[–—-]\s*\d{1,2}:\d\d\s*(?:am|pm)?\s*[·•:]?\s*/i,"").trim();
+ return !/^(?:(?:sleep|nap|break|rest|breakfast|lunch|dinner|meal|tea break|short break|sleep prep|ঘুম|বিরতি|বিশ্রাম|নাস্তা)(?:$|\s*[/·,+&-])|(?:break|rest) for \d)/i.test(name);
+}
+
 export function computeScore(tasks: StudyTaskDoc[]) {
+  tasks = tasks.filter(countsForStudy);
   const totalCount = tasks.length;
   if (totalCount === 0) {
     return {
@@ -41,7 +47,7 @@ export function computeScore(tasks: StudyTaskDoc[]) {
  * Nightly / closed-day score. If the plan had ≥3 tasks and fewer than 3
  * were completed → −50 points (applies to Arin & Emon).
  */
-export function computeEndOfDayScore(tasks: StudyTaskDoc[],penalties=true) {
+export function computeEndOfDayScore(tasks: StudyTaskDoc[],penalties=false) {
   const base = computeScore(tasks);
   const applies =
     base.totalCount >= LOW_COMPLETION_MIN_TASKS &&

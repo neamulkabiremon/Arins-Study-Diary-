@@ -1,3 +1,4 @@
+import {countsForStudy} from "../scoring.js";
 import { formatInTimeZone } from "date-fns-tz";
 import { ObjectId, type Collection, type Document } from "mongodb";
 import {
@@ -456,7 +457,7 @@ async function sendTimedReminders(now: Date): Promise<{
     const planDate=plan.planDate;
     const quote=quoteForDate(planDate);
     const profile = await ownerProfile(plan.ownerId);
-    if(!profile?.prefs.taskEmail||inQuietHours(clock,profile.prefs.quietStart,profile.prefs.quietEnd))continue;
+    if(!profile?.prefs.taskEmail||profile.prefs.pauseTaskUntil>=dhakaDateString(now)||inQuietHours(clock,profile.prefs.quietStart,profile.prefs.quietEnd))continue;
     if (!profile || !profile.diaryEnabled) continue;
     const dayTasks = asDayTasks(plan.tasks ?? []);
 
@@ -633,7 +634,7 @@ async function sendLowCompletionSoftNudges(
     const profile = await ownerProfile(plan.ownerId);
     if (!profile || !profile.diaryEnabled) continue;
 
-    const dayTasks = asDayTasks(plan.tasks ?? []);
+    const dayTasks = asDayTasks((plan.tasks ?? []).filter(countsForStudy));
     const done = dayTasks.filter((t) => t.completed).length;
     if (
       !profile.prefs.penalties || dayTasks.length < LOW_COMPLETION_MIN_TASKS ||
@@ -743,7 +744,7 @@ async function sendNightlyDigests(now: Date): Promise<{ sent: number }> {
     });
     if (!reserved) continue;
 
-    const dayTasks = asDayTasks(plan.tasks ?? []);
+    const dayTasks = asDayTasks((plan.tasks ?? []).filter(countsForStudy));
     const done = dayTasks.filter((t) => t.completed).length;
     const frog = dayTasks.find((t) => t.isFrog);
     const missed = dayTasks.filter((t) => !t.completed).map((t) => t.title);

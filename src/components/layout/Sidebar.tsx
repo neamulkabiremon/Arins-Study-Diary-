@@ -1,4 +1,5 @@
 "use client";
+import {useStudyLanguage} from "@/lib/study-language";
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -14,6 +15,7 @@ import { filterNavItems, NAV_ITEMS } from "./nav";
 import { NavIconSvg } from "./NavIcons";
 
 export function Sidebar() {
+  const {t:tr}=useStudyLanguage();
   const pathname = usePathname();
   const [session, setSessionState] = useState<SessionUser | null>(null);
 
@@ -40,7 +42,7 @@ export function Sidebar() {
       </div>
 
       <nav aria-label="Main" className="flex flex-1 flex-col gap-1.5">
-        {items.map((item) => {
+        {items.filter(item=>!["/date","/plugins","/humanize","/money","/rewards"].includes(item.href)||pathname===item.href).map((item) => {
           const active =
             pathname === item.href || pathname.startsWith(`${item.href}/`);
           return (
@@ -56,11 +58,11 @@ export function Sidebar() {
               aria-current={active ? "page" : undefined}
             >
               <NavIconSvg name={item.icon} />
-              {item.label}
+              {tr(item.label)}
             </Link>
           );
         })}
-        <Link href="/more" className="tool">More &amp; preferences</Link>
+        <Link href="/more" className="tool">{tr("More")} · {tr("Preferences")}</Link>
       </nav>
 
       <div className="mt-auto px-1 pt-8 opacity-95">

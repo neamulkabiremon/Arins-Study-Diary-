@@ -724,10 +724,11 @@ export function DiaryProvider({
   // Sync when returning to the app (iPad / iPhone / Android / Mac)
   useEffect(() => {
     if (demoMode || !hydrated) return;
+    let last=0;
     const onVis = () => {
-      if (document.visibilityState === "visible") void refreshLive();
+      if (document.visibilityState === "visible"&&Date.now()-last>1000){last=Date.now();void refreshLive();}
     };
-    const onFocus = () => void refreshLive();
+    const onFocus = onVis;
     document.addEventListener("visibilitychange", onVis);
     window.addEventListener("focus", onFocus);
     return () => {

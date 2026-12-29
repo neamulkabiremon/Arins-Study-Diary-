@@ -46,6 +46,8 @@ export const NAV_ITEMS = [
     feature: "rewards" as const satisfies NavFeature,
   },
   {
+    href:"/practice",label:"Practice",short:"Practice",icon:"review" as const,moreOnly:true,feature:"diary" as const,
+  },{
     href: "/exam",label:"Exam studio",short:"Exams",icon:"calendar" as const,moreOnly:true,feature:"diary" as const,
   },
   {

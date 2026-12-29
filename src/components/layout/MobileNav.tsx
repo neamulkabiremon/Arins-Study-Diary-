@@ -1,4 +1,5 @@
 "use client";
+import {useStudyLanguage} from "@/lib/study-language";
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -12,6 +13,7 @@ import { filterNavItems, NAV_ITEMS } from "./nav";
 import { NavIconSvg } from "./NavIcons";
 
 export function MobileNav() {
+  const {t:tr}=useStudyLanguage();
   const pathname = usePathname();
   const [pin,setPin]=useState("/together");
   const [session, setSessionState] = useState<SessionUser | null>(null);
@@ -41,7 +43,7 @@ export function MobileNav() {
       className="fixed inset-x-0 bottom-0 z-40 border-t border-lavender-soft/90 bg-ivory/95 shadow-[0_-8px_30px_rgba(92,61,130,0.06)] backdrop-blur-md lg:hidden"
     >
       <ul className="mx-auto flex max-w-lg items-stretch justify-around px-1 pb-[env(safe-area-inset-bottom)] sm:px-2">
-        {items.map((item) => {
+        {items.filter(item=>!["/date","/plugins","/humanize","/money","/rewards"].includes(item.href)||pathname===item.href).map((item) => {
           const active =
             pathname === item.href || pathname.startsWith(`${item.href}/`);
           return (
@@ -64,12 +66,12 @@ export function MobileNav() {
                 >
                   <NavIconSvg name={item.icon} className="h-5 w-5" />
                 </span>
-                {item.short}
+                {tr(item.short)}
               </Link>
             </li>
           );
         })}
-        <li className="flex-1"><Link href="/more" className="flex flex-col items-center gap-1 py-3 text-xs font-semibold" aria-current={pathname==="/more"?"page":undefined}><span className="grid h-9 w-9 place-items-center text-lg" aria-hidden>•••</span>More</Link></li>
+        <li className="flex-1"><Link href="/more" className="flex flex-col items-center gap-1 py-3 text-xs font-semibold" aria-current={pathname==="/more"?"page":undefined}><span className="grid h-9 w-9 place-items-center text-lg" aria-hidden>•••</span>{tr("More")}</Link></li>
       </ul>
     </nav>
   );

@@ -116,3 +116,17 @@ assert.equal(
 import {shorterBlock} from "../src/lib/schedule";
 assert.equal(shorterBlock(blockTitle("Motion","23:30","00:30"),45),"11:30 PM–11:45 PM · Motion");
 assert.equal(shorterBlock(blockTitle("Short","17:00","17:10"),5),null);
+import {resolveNudgePrefs} from "../backend/src/routes/nudge-prefs";
+import {computeScore as browserScore} from "../src/lib/scoring";
+const defaults=resolveNudgePrefs();
+assert(!defaults.shareTasks&&!defaults.shareNotebook&&!defaults.penalties);
+assert.equal(computeEndOfDayScore(undone).penalty,0);
+const gentle=[{...undone[0],title:"Study",isFrog:true,completed:true},{...undone[1],title:"2:00 PM–9:00 PM · Sleep",completed:false,isFrog:false},{...undone[2],title:"Break",completed:false,isFrog:false}];
+assert.equal(computeEndOfDayScore(gentle,true).total,100);
+assert.equal(browserScore(gentle).total,100);
+console.log("Sharing defaults and recovery scoring passed");
+import {rate,after,type Card} from "../src/lib/practice";
+const practice:Card={id:"test",q:"test",a:"a",source:"",subject:"Test",attempts:0,due:after(0),wins:0,mistake:false};
+const missed=rate(practice,false);
+assert.equal(missed.due,after(1));assert(missed.mistake);
+assert.equal(rate(rate(missed,true),true).mistake,false);

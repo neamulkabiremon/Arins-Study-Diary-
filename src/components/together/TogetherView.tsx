@@ -104,7 +104,7 @@ function TogetherInner() {
       return;
     }
     try {
-      setData(await apiGetPartnerToday());
+      const session=await apiGetPartnerToday();setData(session?.partner?.displayName?session:null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load partner");
     } finally {

@@ -1,15 +1,18 @@
 "use client";
+import {useStudyLanguage} from "@/lib/study-language";
 import { AccountData } from "@/components/AccountData";
 import { GoogleButton } from "@/components/GoogleButton";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { SESSION_UPDATED_EVENT, getSessionUser } from "@/lib/session";
+import { clearSession } from "@/lib/session";
 import { PartnerInviteCard } from "@/components/together/PartnerInviteCard";
 import { accountMail, apiGetNudgePrefs, apiSetNudgePrefs } from "@/lib/api";
 import { useDiary } from "@/lib/diary-store";
 import { NAV_ITEMS, filterNavItems } from "@/components/layout/nav";
 import { NavIconSvg } from "@/components/layout/NavIcons";
 export default function More() {
+  const {t:tr,bn,changeLanguage}=useStudyLanguage();
   const session = getSessionUser();
   const { demoMode } = useDiary();
   const [theme, setTheme] = useState("day"),
@@ -24,9 +27,9 @@ export default function More() {
   }, [demoMode]);
   return (
     <div className="mx-auto max-w-3xl space-y-6">
-      <h1 className="font-display text-3xl">More</h1>
+      <h1 className="font-display text-3xl">{tr("More")}</h1>
       {Object.entries({
-        Study: ["/exam", "/review", "/life"],
+        Study: ["/practice", "/exam", "/review", "/life"],
         Together: ["/together", "/date", "/rewards"],
         Tools: ["/money", "/plugins", "/humanize", "/emon"],
       }).map(([title, links]) => {
@@ -37,7 +40,7 @@ export default function More() {
         if (!visible.length) return null;
         return (
           <section key={title}>
-            <h2 className="mb-2 font-display text-lg">{title}</h2>
+            <h2 className="mb-2 font-display text-lg">{tr(title)}</h2>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
               {visible.map((i) => (
                 <Link
@@ -46,7 +49,7 @@ export default function More() {
                   key={i.href}
                 >
                   <NavIconSvg name={i.icon} />
-                  {i.label}
+                  {tr(i.label)}
                 </Link>
               ))}
             </div>
@@ -54,7 +57,50 @@ export default function More() {
         );
       })}
       <section className="panel space-y-3">
-        <h2 className="font-display text-xl">Preferences</h2>
+        <h2 className="font-display text-xl">{tr("Preferences")}</h2><label className="block">Navigation &amp; study labels · ভাষা<select className="field" value={bn?"bn":"en"} onChange={e=>changeLanguage(e.target.value==="bn")}><option value="en">English</option><option value="bn">বাংলা</option></select></label>
+        {session && (
+          <details>
+            <summary className="tool">
+              Shared device &amp; local storage
+            </summary>
+            <p className="text-sm">
+              Clearing removes drafts, exams, focus history and practice cards
+              from this browser, including unsynced edits. Cloud copies stay in
+              your account. Export your data first.
+            </p>
+            <label className="block py-3">
+              <input
+                type="checkbox"
+                defaultChecked={
+                  localStorage.getItem("shared:" + session.id) === "yes"
+                }
+                onChange={(e) =>
+                  localStorage.setItem(
+                    "shared:" + session.id,
+                    e.target.checked ? "yes" : "no",
+                  )
+                }
+              />{" "}
+              Clear this study data whenever I sign out
+            </label>
+            <button
+              className="tool"
+              onClick={() => {
+                if (
+                  confirm(
+                    "Remove local study data, including unsynced edits, and sign out?",
+                  )
+                ) {
+                  localStorage.setItem("shared:" + session.id, "yes");
+                  clearSession();
+                  location.replace("/login");
+                }
+              }}
+            >
+              Clear local study data &amp; sign out
+            </button>
+          </details>
+        )}
         {!demoMode && session && (
           <label className="flex gap-2">
             <input
@@ -96,13 +142,18 @@ export default function More() {
               flags: session?.features,
             })
               .filter((i) =>
-                ["/together", "/review", "/rewards", "/exam", "/life"].includes(
-                  i.href,
-                ),
+                [
+                  "/practice",
+                  "/together",
+                  "/review",
+                  "/rewards",
+                  "/exam",
+                  "/life",
+                ].includes(i.href),
               )
               .map((i) => (
                 <option value={i.href} key={i.href}>
-                  {i.label}
+                  {tr(i.label)}
                 </option>
               ))}
           </select>
@@ -186,6 +237,7 @@ function Sharing() {
             shareTasks: data.shareTasks,
             taskEmail: data.taskEmail,
             penalties: data.penalties,
+            pauseTaskUntil: data.pauseTaskUntil,
             quietStart: data.quietStart,
             quietEnd: data.quietEnd,
           });
@@ -213,12 +265,29 @@ function Sharing() {
           <input
             type="checkbox"
             className="h-5 w-5 accent-lavender"
-            checked={data[key] !== false}
+            checked={data[key] === true}
             onChange={(e) => setData({ ...data, [key]: e.target.checked })}
           />
           {label}
         </label>
       ))}
+      <div className="rounded-xl bg-ivory p-3 text-sm">
+        Partner preview ·{" "}
+        {data.shareTasks
+          ? "Checklist and focus visible"
+          : "Checklist and focus private"}{" "}
+        · {data.shareNotebook ? "Notebook shared" : "Notebook private"}. Save to
+        apply.
+      </div>
+      <label className="block">
+        Pause timed task emails through (Dhaka)
+        <input
+          className="field"
+          type="date"
+          value={data.pauseTaskUntil || ""}
+          onChange={(e) => setData({ ...data, pauseTaskUntil: e.target.value })}
+        />
+      </label>
       <p className="text-sm">
         Quiet hours for timed task emails in Dhaka. Leave both empty to disable.
         Other notifications have separate settings in your account menu.

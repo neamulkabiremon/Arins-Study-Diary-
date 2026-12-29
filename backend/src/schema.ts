@@ -165,7 +165,7 @@ export const frogMemorySchema = z.object({
 
 const quietTime=z.string().regex(/^(?:([01]\d|2[0-3]):[0-5]\d)?$/).optional();
 export const nudgePrefsSchema = z.object({
-  quietStart:quietTime,quietEnd:quietTime,penalties:z.boolean().optional(),taskEmail:z.boolean().optional(),shareTasks:z.boolean().optional(),shareNotebook:z.boolean().optional(),
+  pauseTaskUntil:z.union([z.literal(""),z.string().date()]).optional(),quietStart:quietTime,quietEnd:quietTime,penalties:z.boolean().optional(),taskEmail:z.boolean().optional(),shareTasks:z.boolean().optional(),shareNotebook:z.boolean().optional(),
   planConfirmEmail: z.boolean().optional(),
   partnerNudgeOptIn: z.boolean().optional(),
   /** Good morning (~7) + good night (~22) Duo-feel mails (default on). */

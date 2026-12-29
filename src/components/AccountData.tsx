@@ -37,14 +37,14 @@ export function AccountData() {
         throw new Error(data.error || "Could not complete your request.");
       if (credentials) {
         if (!data.deleted) throw new Error("Could not confirm deletion.");
-        localStorage.removeItem("frogo-exams-" + id);
+        localStorage.setItem("shared:"+id,"yes");localStorage.removeItem("frogo-exams-" + id);
         for(const key of Object.keys(localStorage))if(key.startsWith("study-sync:"+id+":")||key.startsWith("frogo:plan:"+id+":")||key==="study-cloud:"+id||key==="frogo-goals-"+id)localStorage.removeItem(key);
         clearSession();
         location.replace("/");
       } else {
         downloadTextFile(
           "frogoday.json",
-          JSON.stringify({ ...data, deviceExams: readExams(id) }, null, 2),
+          JSON.stringify({ ...data, deviceExams: readExams(id),devicePractice:Object.fromEntries(Object.keys(localStorage).filter(k=>k.startsWith("practice:"+id+":")).map(k=>[k,JSON.parse(localStorage.getItem(k)||"null")])) }, null, 2),
           "application/json",
         );
         setStatus("Download prepared.");

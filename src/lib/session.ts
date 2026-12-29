@@ -57,6 +57,10 @@ export function setSession(token: string, user: SessionUser) {
 }
 
 export function clearSession() {
+ const id=getSessionUser()?.id;
+ if(id&&localStorage.getItem("shared:"+id)==="yes"){
+ for(const key of Object.keys(localStorage))if(["study-sync:","practice:","frogo:plan:"].some(prefix=>key.startsWith(prefix+id+":"))||["frogo-exams-","study-cloud:","frogo-goals-"].some(prefix=>key===prefix+id))localStorage.removeItem(key)
+ }
   for(const key of Object.keys(sessionStorage))if(key.startsWith("frogo:")||key==="arin-frog-focus-v1"||key==="arin-study-diary-wallet-v1")sessionStorage.removeItem(key);
   localStorage.removeItem(TOKEN_KEY);
   localStorage.removeItem(USER_KEY);

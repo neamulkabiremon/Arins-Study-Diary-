@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { PipMascotGif } from "@/components/illustrations/PipMascot";
 
@@ -32,8 +33,7 @@ export function FrogodayMark({
   const s = SIZES[size];
   const inner = (
     <>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
+      <Image
         src="/brand/frogoday-icon.jpg"
         alt=""
         width={72}

@@ -24,7 +24,7 @@ export function WeeklyReviewView() {
     setError(null);
     try {
       if (!demoMode && hasApiBaseUrl() && isLoggedIn()) {
-        setData(await apiWeeklyReview());
+        const result=await apiWeeklyReview();if(!result?.totals||!Array.isArray(result.days)||!result.wins||!result.topAvoided)throw Error("Your week could not be loaded. Please retry.");setData(result);
       } else {
         const start = weekStartMonday(dhakaDateString());
         setData({
@@ -110,6 +110,7 @@ export function WeeklyReviewView() {
 
           {data.days.length>0&&<section className="panel"><h2 className="font-display text-lg">Study activity</h2><div className="grid grid-cols-7 gap-1">{data.days.map(d=><div key={d.date} className="text-center text-xs"><p>{new Date(d.date+"T12:00Z").toLocaleDateString("en",{weekday:"short",timeZone:"UTC"})}</p><div className={"rounded-lg py-3 "+(d.doneCount&&d.doneCount===d.taskCount?"bg-leaf text-white":d.doneCount?"bg-lavender-soft":"bg-ivory")}>{d.doneCount}/{d.taskCount}</div></div>)}</div>
 <p className="mt-3">{data.days.filter(d=>d.studyStar).length} star days · {data.totals.frogDone} priorities finished</p></section>}
+          <Link className="tool" href="/practice">See focus minutes, recall and garden →</Link>
           {data.wins.length > 0 ? (
             <section className="rounded-[1.25rem] border border-lavender-soft/80 bg-card px-4 py-3">
               <p className="text-[11px] font-semibold uppercase tracking-wide text-lavender-deep">

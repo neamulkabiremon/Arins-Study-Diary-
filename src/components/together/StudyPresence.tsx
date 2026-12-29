@@ -90,6 +90,7 @@ export function StudyPresence({
             ? ` · ${partnerFocus.note || partnerFocus.taskTitle}`
             : ""}{" "}
           · {remainingLabel(partnerFocus.endsAt)}
+          <button className="tool" onClick={()=>window.dispatchEvent(new CustomEvent("frogo-start-session",{detail:{task:{id:"partner-session",title:"Study together"},n:10,partnerEnd:Date.parse(partnerFocus.endsAt)}}))}>Match end time privately</button>
         </p>
       ) : (
         <p className="mt-2 text-sm text-ink-muted">

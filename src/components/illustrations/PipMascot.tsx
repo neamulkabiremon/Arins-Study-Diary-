@@ -1,4 +1,5 @@
 "use client";
+import Image from "next/image";
 
 /**
  * Pip mascot — SVG for tiny chrome, GIF for small icons, MP4 for hero moments.
@@ -123,6 +124,7 @@ export function PipMascotGif({
   const videoSrc = PIP_VIDEO[mood] || PIP_VIDEO.happy;
   const poster = PIP_POSTER[mood];
 
+  if (mood==="wave"&&poster)return <Image alt="" src={poster} width={px} height={px} className={dim+" rounded-full object-cover "+className}/>;
   if (useVideo) {
     return (
       <video

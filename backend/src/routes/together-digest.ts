@@ -167,9 +167,9 @@ export async function handleWeekDigest(event: APIGatewayProxyEventV2) {
   const people = await Promise.all(
     duo.map((u) => personWeek(u, today, weekStart, monthStart)),
   );
-  if(partnerDoc?.nudgePrefs?.shareTasks===false)people[duo.findIndex(u=>String(u._id)===String(partnerDoc._id))].topTasks=[];
+  if(partnerDoc&&partnerDoc.nudgePrefs?.shareTasks !== true)people[duo.findIndex(u=>String(u._id)===String(partnerDoc._id))].topTasks=[];
   people.sort((a, b) => a.role.localeCompare(b.role));
-  const ownerIds = duo.filter(u=>String(u._id)===user.id||u.nudgePrefs?.shareNotebook!==false).map((u) => String(u._id));
+  const ownerIds = duo.filter(u=>String(u._id)===user.id||u.nudgePrefs?.shareNotebook === true).map((u) => String(u._id));
   const photoPlans = await (await plans())
     .find({
       ownerId: { $in: ownerIds },
@@ -228,7 +228,7 @@ export async function handleTogetherTimeline(event: APIGatewayProxyEventV2) {
   const ownerIds = await duoOwnerIds(user.id, user.role);
   const other=ownerIds.find(id=>id!==user.id);
   const peer=other?await (await users()).findOne({_id:new ObjectId(other)}):null;
-  const photoOwners=peer?.nudgePrefs?.shareNotebook===false?[user.id]:ownerIds;
+  const photoOwners=peer?.nudgePrefs?.shareNotebook !== true?[user.id]:ownerIds;
 
   const photoPlans = await (await plans())
     .find({

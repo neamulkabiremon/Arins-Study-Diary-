@@ -10,6 +10,7 @@ import { NavProgress } from "./NavProgress";
 import { OfflineBanner } from "./OfflineBanner";
 import { PageTransition } from "./PageTransition";
 import { PullToRefresh } from "./PullToRefresh";
+import {FocusRoom} from "@/components/today/FocusRoom";
 import { Sidebar } from "./Sidebar";
 
 export function AppShell({
@@ -61,12 +62,6 @@ export function AppShell({
         Skip to content
       </a>
       <NavProgress />
-      <div
-        className="pointer-events-none absolute right-0 top-0 z-0 opacity-80"
-        aria-hidden
-      >
-        <LeafCorner className="h-28 w-28 sm:h-36 sm:w-36" />
-      </div>
       <Sidebar />
       <div className="relative z-10 flex min-w-0 max-w-full flex-1 flex-col">
         <OfflineBanner />
@@ -83,7 +78,7 @@ export function AppShell({
             <div className="min-w-0 lg:invisible">
               <FrogodayMark size="sm" tagline={null} href="/today" />
             </div>
-            <AccountMenu />
+            <FocusRoom/><AccountMenu />
           </div>
         </header>
         <main

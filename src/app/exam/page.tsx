@@ -40,6 +40,7 @@ function Studio({ owner, today }: { owner: string; today: string }) {
   return (
     <div className="mx-auto max-w-3xl space-y-5">
       <h1 className="font-display text-3xl">Exam studio</h1>
+<Link className="tool" href="/practice">Practice cards · Mock exam · Mistakes →</Link>
       <p className="text-ink-muted">
         Saved on this device. Weak chapters and scheduled lessons appear in{" "}
         <Link href="/tomorrow?day=tomorrow" className="underline">
@@ -134,6 +135,7 @@ function Studio({ owner, today }: { owner: string; today: string }) {
               <p>
                 {ex.start} → {ex.date} · {done}/{ex.chapters.length} revised
               </p>
+              <p className="text-sm text-ink-muted">{ex.chapters.filter(c=>c.state==="Weak").length} weak · {ex.chapters.filter(c=>c.review&&c.review<=today).length} due · {ex.mistakes.length} open mistakes · {ex.scores.length?"Last test "+ex.scores.at(-1)+"%":"No test results yet"}</p>
               <progress
                 aria-label="Syllabus progress"
                 className="w-full accent-leaf"

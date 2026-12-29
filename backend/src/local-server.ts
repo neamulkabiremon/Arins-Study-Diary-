@@ -152,7 +152,7 @@ const server = createServer(async (req: IncomingMessage, res: ServerResponse) =>
   }
 });
 
-server.listen(PORT, () => {
+server.listen(PORT, process.env.API_HOST || "127.0.0.1", () => {
   console.log(`API listening on http://localhost:${PORT}`);
   console.log(`Health: http://localhost:${PORT}/health`);
 

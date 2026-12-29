@@ -21,7 +21,7 @@ export default function Error({
       </p>
       <h1 className="mt-2 font-display text-3xl text-ink">Couldn&apos;t open this page</h1>
       <p className="mt-3 text-sm text-ink-muted">
-        {error.message || "An unexpected error happened. Try again."}
+        We couldn’t load this view. Check your connection and try again.
       </p>
       <Button className="mt-6" onClick={reset}>
         Try again

@@ -64,7 +64,12 @@ export function StudySync({
     if (!enabled || conflict) return;
     let stop = false;
     async function run() {
-      if (stop || getSessionUser()?.id !== owner || localStorage.getItem("study-cloud:"+owner)!=="yes") return;
+      if (
+        stop ||
+        getSessionUser()?.id !== owner ||
+        localStorage.getItem("study-cloud:" + owner) !== "yes"
+      )
+        return;
       if (busy.current) {
         timer = setTimeout(run, 300);
         return;
@@ -170,9 +175,41 @@ export function StudySync({
     <div className="text-sm text-ink-muted" role="status">
       {conflict ? (
         <div className="panel">
-          Another device saved changes. Choose which copy to keep.
+          Another device saved changes. Compare both versions before choosing.
+          <details>
+            <summary>Preview this device</summary>
+            <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-all">
+              {JSON.stringify(value, null, 2)}
+            </pre>
+          </details>
+          <button
+            className="tool"
+            onClick={() => {
+              const link = document.createElement("a");
+              link.href = URL.createObjectURL(
+                new Blob(
+                  [
+                    JSON.stringify(
+                      { local: value, cloud: conflict.value },
+                      null,
+                      2,
+                    ),
+                  ],
+                  { type: "application/json" },
+                ),
+              );
+              link.download = "frogo-backup-" + resource + ".json";
+              link.click();
+              setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+            }}
+          >
+            Download both versions
+          </button>
           <details>
             <summary>Preview cloud copy</summary>
+            <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-all">
+              {JSON.stringify(conflict.value, null, 2)}
+            </pre>
             <ul>
               {(Array.isArray(conflict.value)
                 ? conflict.value

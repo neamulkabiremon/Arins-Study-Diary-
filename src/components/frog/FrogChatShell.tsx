@@ -83,7 +83,7 @@ export function FrogChatShell({
   const [messages, setMessages] = useState<LocalMessage[]>([]);
   const [title, setTitle] = useState("Frog AI");
   const [draft, setDraft] = useState("");
- useEffect(()=>{if(location.pathname!=="/frog")return;const key="frogo:coach:"+(getSessionUser()?.id??"demo");const text=sessionStorage.getItem(key);if(text){setDraft(text);sessionStorage.removeItem(key)}},[]);
+ useEffect(()=>{if(location.pathname!=="/frog")return;const key="frogo:coach:"+(getSessionUser()?.id??"demo");const text=sessionStorage.getItem(key);if(text){setChatMode("study");setDraft(text);sessionStorage.removeItem(key)}},[]);
   const [historyOpen, setHistoryOpen] = useState(openHistoryOnMount);
   const [loadingList, setLoadingList] = useState(true);
   const [sending, setSending] = useState(false);
@@ -287,8 +287,8 @@ export function FrogChatShell({
           apiListFrogConversations({ archived: showArchived }),
           apiListFrogProjects(),
         ]);
-      setConversations(rows);
-      setProjects(projectRows);
+      setConversations(rows??[]);
+      setProjects(projectRows??[]);
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load chats");
@@ -1592,7 +1592,7 @@ export function FrogChatShell({
         </header>
 
         <div className="shrink-0 border-b border-lavender-soft/40 px-3 py-2 sm:px-4">
-          <FrogMemoryPanel />
+          <details><summary className="cursor-pointer text-sm text-lavender-deep">Memory settings</summary><FrogMemoryPanel /></details>
         </div>
 
         <div className="flex shrink-0 gap-1.5 overflow-x-auto border-b border-lavender-soft/40 px-3 py-2 sm:px-4">
@@ -1666,7 +1666,7 @@ export function FrogChatShell({
                   ].join(" ")}
                 >
                   {m.role === "assistant" ? (
-                    <FrogAssistantMessage
+                    <><FrogAssistantMessage
                       content={m.content}
                       pending={m.pending}
                       generatingImage={m.generatingImage}
@@ -1679,6 +1679,7 @@ export function FrogChatShell({
                           : null
                       }
                     />
+                    {!m.pending&&m.content&&<button className="tool" onClick={()=>{sessionStorage.setItem("frogo:extract:"+getSessionUser()?.id,m.content.slice(0,5000));location.assign("/practice")}}>Make practice cards →</button>}</>
                   ) : (
                     <>
                       {m.content}
