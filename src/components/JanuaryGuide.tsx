@@ -1,4 +1,5 @@
 "use client";
+import { WritingCoach } from "./WritingCoach";
 import { useState } from "react";
 import { schedule, examDate, morning } from "@/lib/january";
 import { papers, type Unit, type Attempt } from "@/lib/hsc";
@@ -129,6 +130,7 @@ export function JanuaryGuide({
             exam questions and pass rules are unconfirmed.
           </p>
         </div>
+        <WritingCoach id={id} owner={owner} />
         <h3 className="font-semibold">২ · নিজেকে যাচাই করো · 10 min</h3>
         <p className="text-sm">
           Choose a topic for an AI practice quiz. For language papers, use the

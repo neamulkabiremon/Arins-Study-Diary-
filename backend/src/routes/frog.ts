@@ -354,6 +354,13 @@ async function prepareChat(
   return prepareChatForUser(user, body);
 }
 
+// The original Max profile is legacy. Limit this override to temporary study work.
+function studyModel(tier: FrogModelTier, mode: FrogMode, temporary: boolean, fallback: string) {
+  return temporary && mode === "study" && tier === "max"
+    ? process.env.BEDROCK_STUDY_REVIEW_ID || "global.anthropic.claude-opus-4-6-v1"
+    : fallback;
+}
+
 async function prepareChatForUser(
   user: AuthUser,
   body: z.infer<typeof chatBodySchema>,
@@ -370,7 +377,8 @@ async function prepareChatForUser(
   const diaryContext =
     body.useDiaryContext && body.diaryContext ? body.diaryContext : null;
   const { loadFrogMemoryContext } = await import("./frog-memory.js");
-  const memoryContext = await loadFrogMemoryContext(user.id);
+  const memoryContext = body.temporary && mode === "study" && !body.useDiaryContext
+    ? null : await loadFrogMemoryContext(user.id);
   const temporary = Boolean(body.temporary);
   const now = new Date();
   const displayContent =
@@ -407,7 +415,7 @@ async function prepareChatForUser(
     return {
       modelRequested,
       modelTier: resolved,
-      modelId: resolveFrogModelId(resolved),
+      modelId: studyModel(resolved, mode, temporary, resolveFrogModelId(resolved)),
       modelFamily: info.family,
       modelLabel: info.label,
       modelCostLabel: info.costLabel,
@@ -756,7 +764,7 @@ async function finishReply(
   }
   const { applied: actions, imageMarkdown } = await runFrogActions(
     prepared.userId,
-    actionsJson,
+    prepared.temporary && prepared.mode === "study" ? null : actionsJson,
   );
   if (imageMarkdown.length) {
     display = `${display.trim()}\n\n${imageMarkdown.join("\n\n")}`.trim();
@@ -803,6 +811,7 @@ function frogReplyOpts(prepared: PreparedChat) {
     projectName: prepared.projectName,
     projectInstructions: prepared.projectInstructions,
     modelId: prepared.modelId,
+    temperature: prepared.temporary && prepared.mode === "study" ? 0.2 : 0.7,
     maxTokens,
   };
 }
@@ -813,7 +822,7 @@ function applyModelTier(
 ) {
   const info = frogModelPublicInfo(tier);
   prepared.modelTier = tier;
-  prepared.modelId = info.modelId;
+  prepared.modelId = studyModel(tier, prepared.mode, prepared.temporary, info.modelId);
   prepared.modelFamily = info.family;
   prepared.modelLabel = info.label;
   prepared.modelCostLabel = info.costLabel;

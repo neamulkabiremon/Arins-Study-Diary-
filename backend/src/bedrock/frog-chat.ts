@@ -202,6 +202,7 @@ export async function completeFrogReply(
     memoryContext?: string | null;
     modelId?: string | null;
     maxTokens?: number;
+    temperature?: number;
   } = {},
 ): Promise<string> {
   const client = new BedrockRuntimeClient({});
@@ -213,7 +214,7 @@ export async function completeFrogReply(
       body: JSON.stringify({
         anthropic_version: "bedrock-2023-05-31",
         max_tokens: opts.maxTokens ?? 4096,
-        temperature: 0.7,
+        temperature: opts.temperature ?? 0.7,
         system: buildFrogSystem(opts),
         messages: toAnthropicMessages(history),
       }),
@@ -241,6 +242,7 @@ export async function* streamFrogReply(
     memoryContext?: string | null;
     modelId?: string | null;
     maxTokens?: number;
+    temperature?: number;
   } = {},
 ): AsyncGenerator<string> {
   const client = new BedrockRuntimeClient({});
@@ -252,7 +254,7 @@ export async function* streamFrogReply(
       body: JSON.stringify({
         anthropic_version: "bedrock-2023-05-31",
         max_tokens: opts.maxTokens ?? 4096,
-        temperature: 0.7,
+        temperature: opts.temperature ?? 0.7,
         system: buildFrogSystem(opts),
         messages: toAnthropicMessages(history),
       }),
