@@ -18,6 +18,7 @@ import {
   type Tracker,
   type Unit,
 } from "@/lib/hsc";
+import { JanuaryGuide } from "./JanuaryGuide";
 import { HscAssessment } from "./HscAssessment";
 import { DraftStep } from "./DraftStep";
 import { Button } from "./ui/Button";
@@ -61,6 +62,13 @@ function TrackerView({
       {error && <p>{error}</p>}
     </div>
   );
+  const [guide, toggleGuide] = useState(
+    () =>
+      personal &&
+      typeof window !== "undefined" &&
+      new URLSearchParams(window.location.search).get("guide") === "1",
+  );
+  const [fromGuide, setFromGuide] = useState(false);
   const anchor = useRef<HTMLDivElement>(null);
   useEffect(() => {
     function resumePending() {
@@ -138,6 +146,7 @@ function TrackerView({
     );
   }
   function choose(id: string) {
+    setFromGuide(false);
     pick(papers.find((p) => p.id === id)!);
     search("All");
     editing(false);
@@ -154,6 +163,30 @@ function TrackerView({
   return (
     <section aria-label="HSC tracker" className="space-y-4">
       {indicator}
+      {personal && (
+        <button
+          className="tool"
+          aria-expanded={guide}
+          onClick={() => toggleGuide(!guide)}
+        >
+          {guide
+            ? "Hide January guide"
+            : "January test · Teacher suggestions →"}
+        </button>
+      )}
+      {guide && (
+        <JanuaryGuide
+          owner={owner}
+          today={today}
+          active={active}
+          open={(u) => {
+            choose(u.p.id);
+            setFromGuide(true);
+            open(u);
+          }}
+          log={(u, a) => patch(u, { scores: [...u.e.scores, a] })}
+        />
+      )}
       <div className="rounded-3xl bg-lavender-soft p-5 space-y-4">
         <div className="flex flex-wrap justify-between items-center gap-2">
           <span className="text-sm font-semibold text-lavender-deep">
@@ -385,11 +418,19 @@ function TrackerView({
       <div className="scroll-mt-24" ref={anchor}>
         {current ? (
           <HscAssessment
-            key={current.key}
+            key={current.key + String(fromGuide)}
+            fromGuide={fromGuide}
             unit={current}
             owner={owner}
             date={today}
-            close={() => assess("")}
+            close={() => {
+              assess("");
+              setFromGuide(false);
+              if (fromGuide)
+                requestAnimationFrame(() =>
+                  document.getElementById("guide")?.scrollIntoView(),
+                );
+            }}
             record={(a) => patch(current, { scores: [...current.e.scores, a] })}
           />
         ) : (

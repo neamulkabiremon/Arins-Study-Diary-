@@ -76,6 +76,7 @@ export function HscQuiz({
   const [loading, load] = useState(true);
   async function refresh() {
     const result = await quizApi(owner, chapter);
+    if (!Array.isArray(result.history)) throw Error("Invalid attempt history");
     list(result.history);
   }
   async function sync() {

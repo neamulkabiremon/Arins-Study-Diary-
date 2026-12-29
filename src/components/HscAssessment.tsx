@@ -13,12 +13,14 @@ const label = (kind: Attempt["kind"]) =>
       ? "AI practice"
       : "Recall · self-rated";
 export function HscAssessment({
+  fromGuide,
   unit,
   owner,
   date,
   record,
   close,
 }: {
+  fromGuide?: boolean;
   unit: Unit;
   owner: string;
   date: string;
@@ -30,7 +32,7 @@ export function HscAssessment({
   const [work, setWork] = useState<PaperWork>(() =>
     read(base, { ref: "", question: "", answer: "" }),
   );
-  const [mode, select] = useState<Attempt["kind"]>("Paper");
+  const [mode, select] = useState<Attempt["kind"]>(fromGuide ? "AI" : "Paper");
   const [status, msg] = useState("");
   const [checks, rate] = useState<number[]>([]);
   const subject = p.subject + (p.part ? " " + p.part : "");
@@ -62,7 +64,7 @@ export function HscAssessment({
       <div className="flex items-center justify-between gap-2">
         <strong className="text-leaf">{subject} · Chapter check</strong>
         <button className="tool" onClick={close}>
-          Back to book
+          {fromGuide ? "Back to guide" : "Back to book"}
         </button>
       </div>
       <h2 className="font-display text-xl break-words">{title}</h2>
