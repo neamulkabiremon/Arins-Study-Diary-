@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { useHscSync } from "./useHscSync";
 import { useDiary } from "@/lib/diary-store";
 import { getSessionUser } from "@/lib/session";
 import { read, store } from "@/lib/practice";
@@ -50,6 +51,15 @@ function TrackerView({
     [edit, editing] = useState(false),
     [target, assess] = useState(""),
     [error, warn] = useState("");
+  const { status: syncStatus, retry } = useHscSync(owner, key, set);
+  const indicator = (
+    <div role="status" className="text-sm text-ink-muted">
+      <button onClick={retry} className="py-2">
+        {syncStatus}
+      </button>
+      {error && <p>{error}</p>}
+    </div>
+  );
   const anchor = useRef<HTMLDivElement>(null);
   useEffect(() => {
     function sync(e: StorageEvent) {
@@ -67,6 +77,7 @@ function TrackerView({
     }
     warn("");
     set(next);
+    retry();
     return true;
   }
   if (!data)
@@ -80,7 +91,9 @@ function TrackerView({
           Track your books, three revision rounds and chapter assessments across
           seven subjects.
         </p>
+        {indicator}
         <Button
+          disabled={syncStatus === "Checking account…"}
           onClick={() =>
             save({ ...initialTracker(), estimate: personal ? 60 : 0 })
           }
@@ -126,6 +139,7 @@ function TrackerView({
   }
   return (
     <section aria-label="HSC tracker" className="space-y-4">
+      {indicator}
       <div className="rounded-3xl bg-lavender-soft p-5 space-y-4">
         <div className="flex flex-wrap justify-between items-center gap-2">
           <span className="text-sm font-semibold text-lavender-deep">
@@ -551,10 +565,10 @@ function TrackerView({
           </>
         )}
       </div>
-      <p className="text-sm text-ink-muted">
-        Saved on this device, under this account. Export before clearing local
-        data. Each included chapter or skill counts equally.
-      </p>
+      <div className="text-sm text-ink-muted">
+        {indicator}
+        Each included chapter or skill counts equally.
+      </div>
     </section>
   );
 }

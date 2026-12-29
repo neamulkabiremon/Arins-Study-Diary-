@@ -6,6 +6,37 @@ import { getDb } from "../mongo.js";
 import { json, parseJsonBody } from "../http.js";
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const attempt = z
+  .object({
+    date: day,
+    kind: z.enum(["Paper", "AI", "Recall"]),
+    points: z.number().nonnegative(),
+    total: z.number().positive(),
+    ref: z.string(),
+  })
+  .strict();
+const entry = z
+  .object({
+    done: day.optional(),
+    reviews: z.array(day).max(3),
+    scores: z.array(attempt),
+    name: z.string().optional(),
+    hidden: z.boolean().optional(),
+    priority: z.boolean().optional(),
+  })
+  .strict();
+const hsc = z
+  .object({
+    deadline: day,
+    confirmed: z.boolean().optional(),
+    estimate: z.number().min(0).max(100),
+    entries: z.record(z.string().regex(/^[a-zA-Z0-9_-]+-\d+$/), entry),
+    extra: z.record(
+      z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/),
+      z.array(z.string()),
+    ),
+  })
+  .strict();
 const slot = z.object({
   lesson: z.string(),
   from: z.string(),
@@ -54,7 +85,7 @@ const draft = z.object({
 export async function studySync(event: APIGatewayProxyEventV2) {
   const { id: ownerId } = await requireUser(event);
   const key = event.queryStringParameters?.key || "";
-  if (key !== "exams" && !day.safeParse(key).success)
+  if (key !== "hsc2027" && key !== "exams" && !day.safeParse(key).success)
     return json(400, { error: "Invalid study key" }, event);
   const col = (await getDb()).collection<{
     _id: string;
@@ -74,7 +105,8 @@ export async function studySync(event: APIGatewayProxyEventV2) {
   const parsed = z
     .object({
       version: z.string().uuid().nullable(),
-      value: (key === "exams" ? exams : draft).nullable(),
+      value:
+        key === "hsc2027" ? hsc : (key === "exams" ? exams : draft).nullable(),
     })
     .safeParse(parseJsonBody(event));
   if (!parsed.success) return json(400, { error: "Invalid study file" }, event);
