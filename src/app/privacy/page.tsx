@@ -11,7 +11,7 @@ export default function Privacy() {
         Confirmed tasks and notebook uploads are stored on the service. Photos
         upload when selected, even before you confirm a checklist. Discarding
         edits does not delete uploaded files. The editor keeps unconfirmed text
-        and exam progress on this device. If you enable private cloud sync, your drafts and exam records are also saved to your account. HSC readiness automatically syncs existing and new chapter checks, revisions, settings and assessments to your signed-in account and keeps a local copy. Local copies can remain after signing out. Practice cards, recall attempts, session history and stopping notes stay on this device. Clear them in More or enable shared-device cleanup. Generating AI flashcards sends the selected text to Frog AI. Appearance settings stay on this device.
+        and exam progress on this device. If you enable private cloud sync, your drafts and exam records are also saved to your account. HSC readiness automatically syncs existing and new chapter checks, revisions, settings and assessments (including unfinished MCQs, selections, flags and supporting quotes) to your signed-in account and keeps a local copy. Local copies can remain after signing out. Practice cards, recall attempts, session history and stopping notes stay on this device. Clear them in More or enable shared-device cleanup. Generating AI flashcards sends the selected text to Frog AI. Appearance settings stay on this device.
       </p>
       <h2 className="font-display text-xl">AI and reminders</h2>
       <p>

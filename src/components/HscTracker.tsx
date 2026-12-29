@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { flushQuiz, pendingKey } from "@/lib/hsc-quiz";
 import { useHscSync } from "./useHscSync";
 import { useDiary } from "@/lib/diary-store";
 import { getSessionUser } from "@/lib/session";
@@ -61,6 +62,19 @@ function TrackerView({
     </div>
   );
   const anchor = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    function resumePending() {
+      const prefix = pendingKey(owner, "");
+      for (const k of Object.keys(localStorage))
+        if (k.startsWith(prefix))
+          void flushQuiz(owner, k.slice(prefix.length)).catch(() => {
+            /* Keep pending answers for retry. */
+          });
+    }
+    resumePending();
+    window.addEventListener("online", resumePending);
+    return () => window.removeEventListener("online", resumePending);
+  }, [owner]);
   useEffect(() => {
     function sync(e: StorageEvent) {
       if (e.key === key) set(read(key, null));
