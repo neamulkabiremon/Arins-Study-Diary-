@@ -428,6 +428,8 @@ export const featureFlagsSchema = z.object({
   money: z.boolean(),
   rewards: z.boolean(),
   diary: z.boolean(),
+  interview: z.boolean().optional(),
+  awsExam: z.boolean().optional(),
 });
 
 export const adminFeatureFlagsSchema = z.object({

@@ -4,18 +4,23 @@ export const DEFAULT_FEATURE_FLAGS: UserFeatureFlags = {
   money: true,
   rewards: true,
   diary: true,
+  interview: false,
+  awsExam: false,
 };
 
 export function resolveFeatureFlags(
   flags?: Partial<UserFeatureFlags> | null,
 ): UserFeatureFlags {
   return {
+    interview: flags?.interview ?? false,
+    awsExam: flags?.awsExam ?? false,
     money: flags?.money ?? DEFAULT_FEATURE_FLAGS.money,
     rewards: flags?.rewards ?? DEFAULT_FEATURE_FLAGS.rewards,
     diary: flags?.diary ?? DEFAULT_FEATURE_FLAGS.diary,
   };
 }
 
-export function flagsFromUser(user: Pick<UserDoc, "featureFlags">): UserFeatureFlags {
-  return resolveFeatureFlags(user.featureFlags);
+export function flagsFromUser(user: Pick<UserDoc, "featureFlags"> & Partial<Pick<UserDoc,"role">>): UserFeatureFlags {
+  const duo = user.role === "arin" || user.role === "emon";
+  return resolveFeatureFlags({interview:duo,awsExam:duo,...user.featureFlags});
 }

@@ -71,6 +71,8 @@ export interface UserFeatureFlags {
   rewards: boolean;
   /** Today + Plan Tomorrow diary. */
   diary: boolean;
+  interview: boolean;
+  awsExam: boolean;
 }
 
 export interface UserDoc {

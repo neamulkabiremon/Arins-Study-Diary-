@@ -49,6 +49,7 @@ const chatBodySchema = z.object({
   message: z.string().max(12_000).default(""),
   attachments: z.array(attachmentSchema).max(4).optional(),
   temporary: z.boolean().optional(),
+  interviewPractice:z.boolean().optional(),
   regenerate: z.boolean().optional(),
   editMessageId: z.string().optional().nullable(),
   mode: z.enum(["general", "study", "french", "code"]).optional(),
@@ -365,6 +366,7 @@ async function prepareChatForUser(
   user: AuthUser,
   body: z.infer<typeof chatBodySchema>,
 ): Promise<PreparedChat> {
+  if(body.interviewPractice && !user.features.interview)throw Object.assign(new Error("Interview practice disabled"),{statusCode:403});
   const message = (body.message ?? "").trim();
   const attachments = (body.attachments ?? []) as FrogAttachment[];
   if (!message && attachments.length === 0 && !body.regenerate) {

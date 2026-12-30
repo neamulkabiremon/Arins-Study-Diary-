@@ -6,6 +6,8 @@ export type SessionFeatureFlags = {
   money: boolean;
   rewards: boolean;
   diary: boolean;
+    interview?: boolean;
+    awsExam?: boolean;
 };
 
 export interface SessionPartner {

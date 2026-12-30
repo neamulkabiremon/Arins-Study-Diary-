@@ -1,6 +1,6 @@
 import type { APIGatewayProxyEventV2 } from "aws-lambda";
 import { requireRole } from "../auth.js";
-import { resolveFeatureFlags } from "../feature-flags.js";
+import { flagsFromUser, resolveFeatureFlags } from "../feature-flags.js";
 import { json, parseJsonBody } from "../http.js";
 import { ObjectId, users } from "../mongo.js";
 import { adminFeatureFlagsSchema } from "../schema.js";
@@ -22,7 +22,7 @@ export async function handleSetFeatureFlags(event: APIGatewayProxyEventV2) {
     return json(404, { error: "User not found." }, event);
   }
 
-  const features = resolveFeatureFlags(body.features);
+  const features = resolveFeatureFlags({...flagsFromUser(existing),...body.features});
   await col.updateOne({ _id }, { $set: { featureFlags: features } });
 
   return json(

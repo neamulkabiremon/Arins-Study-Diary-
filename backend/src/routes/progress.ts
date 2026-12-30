@@ -402,6 +402,8 @@ export async function handleGetEmonDashboard(event: APIGatewayProxyEventV2) {
           money: u.featureFlags?.money ?? true,
           rewards: u.featureFlags?.rewards ?? true,
           diary: u.featureFlags?.diary ?? true,
+          interview: u.featureFlags?.interview ?? true,
+          awsExam: u.featureFlags?.awsExam ?? true,
         },
         today: {
           hasPlan: board.today.hasPlan,

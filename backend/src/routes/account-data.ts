@@ -9,6 +9,7 @@ import { mediaBucket } from "../media/config.js";
 
 const owned = [
   "study_snapshots",
+  "practice_tracks",
   "daily_plans",
   "daily_awards",
   "reward_claims",

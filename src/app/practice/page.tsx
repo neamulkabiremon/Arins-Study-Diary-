@@ -1,4 +1,5 @@
 "use client";
+import { CareerLinks } from "@/components/CareerPractice";
 import {useStudyLanguage} from "@/lib/study-language";
 import { useState, useEffect } from "react";
 import Link from "next/link";
@@ -200,6 +201,7 @@ function Desk({ owner }: { owner: string }) {
         <strong className="block text-xl">আজ কী পড়ব? →</strong>
         Teacher suggestions, MCQs and written practice for 13 papers
       </Link>}
+      {!test && owner !== "demo" && <CareerLinks />}
       {!test&&<Link href="/practice/hsc" className="block rounded-2xl bg-lavender-soft p-4 text-lavender-deep"><strong className="block text-lg">HSC 2027 · Science →</strong>Jashore Board · Chapter tracker, 3 revisions &amp; assessments</Link>}
       {error && <p role="alert">{error}</p>}
       {test ? (

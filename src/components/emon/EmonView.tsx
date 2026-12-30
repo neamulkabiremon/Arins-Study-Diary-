@@ -68,7 +68,7 @@ function PersonCard({
   person: EmonDashboardPerson;
   onToggleFeature: (
     userId: string,
-    key: "money" | "rewards" | "diary",
+    key: "money" | "rewards" | "diary" | "interview" | "awsExam",
     value: boolean,
   ) => void;
   toggling: boolean;
@@ -81,6 +81,8 @@ function PersonCard({
     money: person.features?.money ?? true,
     rewards: person.features?.rewards ?? true,
     diary: person.features?.diary ?? true,
+    interview:person.features?.interview??true,
+    awsExam:person.features?.awsExam??true,
   };
   return (
     <article className="rounded-2xl bg-card p-5 shadow-card">
@@ -126,6 +128,8 @@ function PersonCard({
               ["money", "Money tracker"],
               ["rewards", "Rewards"],
               ["diary", "Diary / Plan"],
+              ["interview","France interview practice"],
+              ["awsExam","AWS GenAI exam practice"],
             ] as const
           ).map(([key, label]) => (
             <label
@@ -425,7 +429,7 @@ export function EmonView() {
 
   async function toggleFeature(
     userId: string,
-    key: "money" | "rewards" | "diary",
+    key: "money" | "rewards" | "diary" | "interview" | "awsExam",
     value: boolean,
   ) {
     if (featureBusy || !data) return;
@@ -435,6 +439,8 @@ export function EmonView() {
       money: person.features?.money ?? true,
       rewards: person.features?.rewards ?? true,
       diary: person.features?.diary ?? true,
+    interview:person.features?.interview??true,
+    awsExam:person.features?.awsExam??true,
       [key]: value,
     };
     setFeatureBusy(true);
