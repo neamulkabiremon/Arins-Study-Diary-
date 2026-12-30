@@ -1,5 +1,5 @@
 "use client";
-import { usePracticeFlags } from "@/components/CareerPractice";
+import { usePracticeFlags } from "@/components/PracticeLinks";
 import { useDiary } from "@/lib/diary-store";
 import Link from "next/link";
 import { HscTracker } from "@/components/HscTracker";

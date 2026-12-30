@@ -1,5 +1,6 @@
 "use client";
-import { useState, useEffect } from "react";
+import { request, titles } from "./PracticeLinks";
+import { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { essentials, interviewOrder, coreAnswers } from "@/lib/interview-plan";
 import { DomainLessons } from "./DomainLessons";
@@ -47,10 +48,6 @@ type Draft = {
     feedback?: string;
   })[];
 };
-const titles = {
-  interview: "France interviews",
-  awsExam: "AWS GenAI Developer Pro",
-};
 const domains = [
   "Foundation models, data & compliance",
   "Implementation & integration",
@@ -63,105 +60,6 @@ const panel =
 const row = "flex flex-wrap items-center gap-2";
 const field = "w-full rounded-xl border border-lavender-mid bg-white p-3";
 const label = "text-xs tracking-widest uppercase font-bold text-lavender-deep";
-async function request(track?: Track, attempt?: Attempt) {
-  const res = await fetch(
-    resolveApiBase() + "/practice-tracks" + (track ? "?track=" + track : ""),
-    {
-      cache: "no-store",
-      method: attempt ? "POST" : "GET",
-      headers: {
-        Authorization: "Bearer " + getToken(),
-        ...(attempt ? { "Content-Type": "application/json" } : {}),
-      },
-      body: attempt ? JSON.stringify(attempt) : undefined,
-    },
-  );
-  if (!res.ok)
-    throw Error(
-      res.status === 403
-        ? "This track is turned off for your account."
-        : "Couldn’t connect. Check your connection and try again.",
-    );
-  return res.json();
-}
-export function usePracticeFlags(demo = false) {
-  const [flags, set] = useState<
-    Partial<Record<Track | "hsc" | "french", boolean>>
-  >({});
-  const [error, fail] = useState(false);
-  useEffect(() => {
-    if (demo) return;
-    const load = () =>
-      request()
-        .then((v) => {
-          set(v);
-          fail(false);
-        })
-        .catch(() => fail(true));
-    load();
-    window.addEventListener("focus", load);
-    return () => window.removeEventListener("focus", load);
-  }, [demo]);
-  return { flags, error };
-}
-export function CareerLinks({
-  flags,
-  error,
-}: ReturnType<typeof usePracticeFlags>) {
-  if (error)
-    return (
-      <p>
-        Career practice unavailable.{" "}
-        <button className="underline" onClick={() => location.reload()}>
-          Retry
-        </button>
-      </p>
-    );
-  if (!flags.interview && !flags.awsExam && !flags.french) return null;
-  return (
-    <div className="grid gap-3 sm:grid-cols-2">
-      {flags.french && (
-        <Link
-          href="/practice/french"
-          className="rounded-2xl bg-blue-50 p-5 text-blue-950 sm:col-span-2"
-        >
-          <span className="text-xs uppercase tracking-widest">
-            DELF A1 · 180 days
-          </span>
-          <strong className="block text-xl my-2">French language →</strong>Read,
-          listen, speak and write every day
-        </Link>
-      )}
-      {(["interview", "awsExam"] as const).map(
-        (t) =>
-          flags[t] && (
-            <Link
-              key={t}
-              href={"/practice/" + t}
-              className={
-                "rounded-2xl p-5 space-y-2 transition hover:shadow-soft " +
-                (t === "interview"
-                  ? "bg-lavender-soft text-lavender-deep"
-                  : "bg-slate-800 text-white")
-              }
-            >
-              <span className="text-xs uppercase tracking-widest">
-                {t === "interview"
-                  ? "20 days · 200 prompts"
-                  : "AIP-C01 · 75 questions"}
-              </span>
-              <strong className="block text-xl">{titles[t]} →</strong>
-              <span className="block text-sm">
-                {t === "interview"
-                  ? "Campus France, university & visa"
-                  : "Theory, drills & a timed mock"}
-              </span>
-            </Link>
-          ),
-      )}
-    </div>
-  );
-}
 export function CareerTrack({ owner, track }: { owner: string; track: Track }) {
   const [data, set] = useState<Data>(),
     [error, fail] = useState("");
@@ -250,6 +148,8 @@ function Studio({
     [balance, setBalance] = useState(""),
     [paused, setPaused] = useState<Draft[]>(() => read(key + ":paused", [])),
     [logStatus, setLogStatus] = useState("");
+  const [page, setPage] = useState(0),
+    [logLimit, setLogLimit] = useState(10);
   async function openLog(a: Attempt) {
     if (aws) {
       show(a);
@@ -283,21 +183,32 @@ function Studio({
       window.scrollTo(0, 0);
     } else fail("Storage full. Finish or save this session first.");
   }
-  const latest = new Map<number, Result>(),
-    due: number[] = [];
-  for (const a of data.history)
-    for (const r of a.results)
-      if (!latest.has(r.index)) {
-        latest.set(r.index, r);
-        const count = data.history.filter((h) =>
-          h.results.some((v) => v.index === r.index && v.score >= 8),
-        ).length;
-        if (
-          now - Date.parse(a.date) >=
-          [1, 3, 7, 14][Math.min(3, Math.max(0, count - 1))] * 86400000
-        )
-          due.push(r.index);
+  const { latest, due } = useMemo(() => {
+    const latest = new Map<number, Result>(),
+      dates = new Map<number, number>(),
+      passes = new Map<number, Set<string>>();
+    for (const a of data.history) {
+      for (const r of a.results) {
+        if (!latest.has(r.index)) {
+          latest.set(r.index, r);
+          dates.set(r.index, Date.parse(a.date));
+        }
+        if (r.score >= 8) {
+          const days = passes.get(r.index) ?? new Set<string>();
+          days.add(a.date.slice(0, 10));
+          passes.set(r.index, days);
+        }
       }
+    }
+    const due = [...latest.keys()].filter((i) => {
+      const streak = latest.get(i)!.score < 8 ? 0 : (passes.get(i)?.size ?? 0);
+      return (
+        Date.now() - dates.get(i)! >=
+        [1, 3, 7, 14][Math.min(3, Math.max(0, streak - 1))] * 86400000
+      );
+    });
+    return { latest, due };
+  }, [data.history]);
   const weak = ids.filter((i) => (latest.get(i)?.score ?? 10) < 8);
   const current = draft?.rows[draft.pos],
     q = current && bank[current.index],
@@ -310,6 +221,7 @@ function Studio({
   }
   function start(list: number[], mode: string) {
     if (!list.length) return;
+    tick(Date.now());
     update({
       id: crypto.randomUUID(),
       mode,
@@ -950,6 +862,7 @@ function Studio({
           filter) &&
       bank[i].q.toLowerCase().includes(search.toLowerCase()),
   );
+  const visible = filtered.slice(page * 10, page * 10 + 10);
   return (
     <>
       <section className={panel}>
@@ -1189,7 +1102,10 @@ function Studio({
           className={field}
           aria-label="Topic"
           value={filter}
-          onChange={(e) => choose(e.target.value)}
+          onChange={(e) => {
+            setPage(0);
+            choose(e.target.value);
+          }}
         >
           <option value="">All topics</option>
           {groups.map((g) => (
@@ -1198,18 +1114,59 @@ function Studio({
         </select>
         <input
           className={field}
+          type="search"
+          aria-label="Search all questions"
           placeholder="Search questions"
           value={search}
-          onChange={(e) => find(e.target.value)}
+          onChange={(e) => {
+            setPage(0);
+            find(e.target.value);
+          }}
         />
-        <B
-          disabled={!filtered.length}
-          onClick={() => start(filtered.slice(0, 10), "Topic drill")}
-        >
-          Practise first {Math.min(10, filtered.length)}
-        </B>
-        <div className="max-h-80 overflow-auto">
-          {filtered.map((i) => (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <B
+            variant="secondary"
+            disabled={!page}
+            onClick={() => setPage(page - 1)}
+          >
+            Previous
+          </B>
+          <span role="status" className="text-center text-sm">
+            {visible.length
+              ? page * 10 +
+                1 +
+                "–" +
+                (page * 10 + visible.length) +
+                " of " +
+                filtered.length
+              : "No matches"}
+          </span>
+          <B
+            variant="secondary"
+            disabled={(page + 1) * 10 >= filtered.length}
+            onClick={() => setPage(page + 1)}
+          >
+            Next
+          </B>
+        </div>
+        {visible.length ? (
+          <B fullWidth onClick={() => start(visible, "Topic drill")}>
+            Practise this set · {visible.length}
+          </B>
+        ) : (
+          <button
+            className="underline"
+            onClick={() => {
+              choose("");
+              find("");
+              setPage(0);
+            }}
+          >
+            Clear search and topic
+          </button>
+        )}
+        <div key={page + ":" + filter} className="max-h-80 overflow-auto">
+          {visible.map((i) => (
             <button
               key={i}
               className="block w-full border-t py-3 text-left"
@@ -1231,7 +1188,7 @@ function Studio({
               : "Grade a response to see your first log here."}
           </p>
         )}
-        {data.history.map((a) => (
+        {data.history.slice(0, logLimit).map((a) => (
           <button
             key={a.id}
             className="flex w-full justify-between border-t py-3"
@@ -1250,6 +1207,11 @@ function Studio({
             <strong>{percent(a)}% →</strong>
           </button>
         ))}
+        {data.history.length > logLimit && (
+          <B variant="secondary" onClick={() => setLogLimit(logLimit + 10)}>
+            Show older attempts · {data.history.length - logLimit} more
+          </B>
+        )}
       </section>
     </>
   );

@@ -1,5 +1,5 @@
 "use client";
-import { CareerLinks,usePracticeFlags } from "@/components/CareerPractice";
+import { CareerLinks,usePracticeFlags } from "@/components/PracticeLinks";
 import {useStudyLanguage} from "@/lib/study-language";
 import { useState, useEffect } from "react";
 import Link from "next/link";

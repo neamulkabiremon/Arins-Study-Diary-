@@ -10,7 +10,7 @@ import { read, store } from "@/lib/practice";
 import { useDiary } from "@/lib/diary-store";
 
 const card =
-  "rounded-3xl border border-blue-100 bg-white p-5 space-y-3 shadow-soft";
+  "scroll-mt-28 rounded-3xl border border-blue-100 bg-white p-5 space-y-3 shadow-soft";
 const skills = ["reading", "listening", "speaking", "writing"] as const;
 type Lesson = Record<(typeof skills)[number], boolean> & {
   day: number;
@@ -270,6 +270,7 @@ function Study({
     };
     speechSynthesis.speak(utterance);
   }
+  const missing = skills.filter((s) => !lesson[s]);
   const saving = status === "Saving…";
   return (
     <>
@@ -283,7 +284,7 @@ function Study({
             <a
               href={"#" + s}
               className={
-                "text-center rounded-lg text-xs py-2 capitalize " +
+                "flex items-center justify-center min-h-11 text-center rounded-lg text-xs py-2 capitalize " +
                 (lesson[s] ? "bg-green-100" : "bg-blue-50")
               }
               key={s}
@@ -293,14 +294,20 @@ function Study({
             </a>
           ))}
         </div>
+        <div className="flex items-center justify-between gap-2 text-sm text-ink-muted">
+          <span>{4 - missing.length}/4 complete</span>
+          <a className="py-2 underline text-lavender-deep" href="#save-lesson">
+            Save options ↓
+          </a>
+        </div>
         <aside className="rounded-xl p-4 bg-blue-50 leading-relaxed">
           {unit.rule}
         </aside>
       </header>
-      <fieldset disabled={saving} className="space-y-4">
+      <fieldset disabled={saving} className="min-w-0 space-y-4">
         <section id="reading" className={card}>
           <h2 className="font-bold">01 · Read</h2>
-          <p className="text-2xl font-semibold" lang="fr">
+          <p className="text-2xl font-semibold break-words" lang="fr">
             {sentence}
           </p>
           <Choice
@@ -440,7 +447,21 @@ function Study({
           )}
         </section>
       </fieldset>
-      <div className="sticky bottom-20 rounded-2xl border bg-white shadow-soft p-3">
+      <div
+        id="save-lesson"
+        className="scroll-mt-28 rounded-2xl border border-blue-100 bg-white p-4 space-y-3"
+      >
+        <div className="flex flex-wrap gap-2 items-center justify-between">
+          <strong>{4 - missing.length} of 4 skills complete</strong>
+          {missing.length > 0 && (
+            <a
+              className="text-lavender-deep font-semibold underline py-2"
+              href={"#" + missing[0]}
+            >
+              Continue {missing[0]} ↑
+            </a>
+          )}
+        </div>
         <p role="status" className="text-sm mb-2">
           {status || "Save progress to continue on another device."}
         </p>
@@ -482,7 +503,7 @@ function WritingCheck({
   done: boolean;
   mark: () => void;
 }) {
-  const [wrong, set] = useState(false);
+  const [wrong, set] = useState("");
   if (done)
     return <p className="text-green-800">✓ Matches the model sentence.</p>;
   return (
@@ -490,12 +511,12 @@ function WritingCheck({
       <B
         disabled={!value.trim()}
         onClick={() =>
-          normalize(value) === normalize(expected) ? mark() : set(true)
+          normalize(value) === normalize(expected) ? mark() : set(value)
         }
       >
         Check writing
       </B>
-      {wrong && (
+      {wrong && wrong === value && (
         <p className="rounded-xl bg-red-50 p-3 text-red-900">
           Compare spelling and accents with the model. Other translations may be
           valid. <strong>{expected}</strong>
@@ -533,13 +554,17 @@ function Choice({
             "rounded-xl text-left border p-3 " +
             (complete && i === right
               ? "bg-green-50 text-green-900"
-              : miss === i
+              : !complete && miss === i
                 ? "bg-red-50 text-red-900"
                 : "bg-white")
           }
           onClick={() => (i === right ? mark() : set(i))}
         >
-          {complete && i === right ? "✓ " : miss === i ? "Try again · " : ""}
+          {complete && i === right
+            ? "✓ "
+            : !complete && miss === i
+              ? "Try again · "
+              : ""}
           {options[i]}
         </button>
       ))}
