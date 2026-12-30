@@ -27,6 +27,7 @@ async function encode(blob: Blob) {
 export function SpokenAnswer({
   answer,
   onChange,
+  onSubmit,
   french,
   limit,
   onRecording,
@@ -34,6 +35,7 @@ export function SpokenAnswer({
   owner,
 }: {
   answer: string;
+  onSubmit?: (text: string, stats: Delivery) => void;
   onChange: (s: string, d?: Delivery) => void;
   french: boolean;
   limit: number;
@@ -171,7 +173,11 @@ export function SpokenAnswer({
       const { text, ...details } = data;
       measure(details);
       edit(text);
-      set("confirm");
+      if (onSubmit && text.trim() && text.length <= limit) {
+        set("idle");
+        onRecording(false);
+        onSubmit(text, details);
+      } else set("confirm");
     } catch (e) {
       set("review");
       fail(e instanceof Error ? e.message : "Please retry.");
@@ -216,7 +222,17 @@ export function SpokenAnswer({
       )}
       {url && <audio ref={player} controls className="w-full" src={url} />}
       {state === "review" && (
-        <Button onClick={transcribe}>Transcribe recording</Button>
+        <div className="space-y-2">
+          <Button onClick={transcribe}>
+            {onSubmit ? "Submit & grade" : "Transcribe recording"}
+          </Button>
+          {onSubmit && (
+            <p className="text-sm">
+              Frog AI will grade your transcript using your profile and notes.
+              You can edit it and grade again.
+            </p>
+          )}
+        </div>
       )}
       <p className="text-xs">
         Playback stays here until you leave this question. Transcribing sends
@@ -270,12 +286,13 @@ export function SpokenAnswer({
         <Button
           disabled={!text.trim() || text.length > limit}
           onClick={() => {
-            onChange(text, stats);
+            if (onSubmit && stats) onSubmit(text, stats);
+            else onChange(text, stats);
             onRecording(false);
             set("idle");
           }}
         >
-          Confirm transcript
+          {onSubmit ? "Submit & grade" : "Confirm transcript"}
         </Button>
       )}
       {state === "idle" && (
