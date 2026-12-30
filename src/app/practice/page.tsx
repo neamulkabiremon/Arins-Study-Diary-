@@ -1,4 +1,7 @@
 "use client";
+import dynamic from "next/dynamic";
+import {StudySync} from "@/components/StudySync";
+const DailyPractice=dynamic(()=>import("@/components/DailyPractice"),{ssr:false});
 import { CareerLinks,usePracticeFlags } from "@/components/PracticeLinks";
 import {useStudyLanguage} from "@/lib/study-language";
 import { useState, useEffect } from "react";
@@ -198,6 +201,8 @@ function Desk({ owner }: { owner: string }) {
           {due.length} due · {mistakes.length} {mistakes.length===1?"mistake":"mistakes"} · {cards.length} {cards.length===1?"card":"cards"}
         </p>
       </header>
+      {!test&&owner!=="demo"&&<DailyPractice owner={owner} flags={access.flags} due={due.length} onReview={()=>begin(due.slice(0,5))}/>}
+      <StudySync owner={owner} resource="cards" value={cards} apply={v=>{if(Array.isArray(v))save(v as Card[])}}/>
       {!test&&hsc&&getSessionUser()?.role==="arin"&&<Link href="/practice/hsc?guide=1" className="block rounded-2xl bg-ivory border border-lavender-soft p-4">
         <span className="text-sm font-semibold text-leaf">JANUARY TEST · GOAL 50+</span>
         <strong className="block text-xl">আজ কী পড়ব? →</strong>
@@ -463,7 +468,7 @@ function Desk({ owner }: { owner: string }) {
         )}
       </section>
       <p className="text-sm text-ink-muted">
-        Practice and session history stay on this device. Mock results are
+        Flashcard review history and focus sessions stay on this device. Card schedules can sync separately. Recall results are
         self-rated.{" "}
         <Link className="underline" href="/exam">
           Exam studio

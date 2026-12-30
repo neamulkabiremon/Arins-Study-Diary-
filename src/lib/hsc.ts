@@ -215,3 +215,48 @@ export function queue(rows: Unit[]) {
     )
     .sort((a, b) => rank(a) - rank(b));
 }
+
+export function dailyChapters(rows: Unit[], deadline: string, today: string) {
+  const days = until(deadline, today),
+    urgent = deadline >= today && days <= 7;
+  return rows
+    .filter((u) => !u.e.hidden)
+    .map((u) => {
+      const e = u.e,
+        paper = latest(e, "Paper"),
+        last = e.scores.at(-1);
+      const ratio = (s?: Attempt) => (s && s.total ? s.points / s.total : 1);
+      const weak = ratio(last) < 0.8 || ratio(paper) < 0.8;
+      const gap = [1, 3, 7][e.reviews.length] ?? 14;
+      const since = e.reviews.at(-1) ?? e.done;
+      const elapsed = since ? until(today, since) : 0;
+      const due =
+        !!since &&
+        e.reviews.length < 3 &&
+        elapsed >=
+          (urgent ? Math.min(gap, Math.max(1, Math.floor(days / 3))) : gap);
+      const score =
+        (e.priority ? 40 : 0) +
+        (weak ? 60 : 0) +
+        (due ? 35 : 0) +
+        (!e.done ? 18 : !paper ? 15 : 0) +
+        (urgent && e.done && !paper ? 10 : 0) -
+        (last?.date === today ? 30 : 0) -
+        (since === today ? 18 : 0);
+      const reason = weak
+        ? "Retry missed concepts · " +
+          Math.round(100 * Math.min(ratio(last), ratio(paper))) +
+          "%"
+        : !e.done
+          ? "First reading"
+          : due
+            ? "Revision " + (e.reviews.length + 1) + " due"
+            : !paper
+              ? "Try a paper"
+              : "Recall";
+      return { u, score, reason };
+    })
+    .filter((r) => r.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 3);
+}

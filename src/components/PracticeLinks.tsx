@@ -8,9 +8,11 @@ export const titles = {
   interview: "France interviews",
   awsExam: "AWS GenAI Developer Pro",
 };
-export async function request(track?: Track, attempt?: unknown) {
+export async function request(track?: Track, attempt?: unknown, offset = 0) {
   const res = await fetch(
-    resolveApiBase() + "/practice-tracks" + (track ? "?track=" + track : ""),
+    resolveApiBase() +
+      "/practice-tracks" +
+      (track ? "?v=2&track=" + track + "&offset=" + offset : ""),
     {
       cache: "no-store",
       method: attempt ? "POST" : "GET",
@@ -102,7 +104,7 @@ export function CareerLinks({
               <span className="text-xs uppercase tracking-widest">
                 {t === "interview"
                   ? "20 days · 200 prompts"
-                  : "AIP-C01 · 75 questions"}
+                  : "AIP-C01 · 75 drills + 75 mock"}
               </span>
               <strong className="block text-xl">{titles[t]} →</strong>
               <span className="block text-sm">

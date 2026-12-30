@@ -1,13 +1,21 @@
 "use client";
 import { request, titles } from "./PracticeLinks";
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import Link from "next/link";
 import { essentials, interviewOrder, coreAnswers } from "@/lib/interview-plan";
-import { DomainLessons } from "./DomainLessons";
-import { SpokenAnswer, type Delivery } from "./SpokenAnswer";
+import dynamic from "next/dynamic";
+const DomainLessons = dynamic(() =>
+  import("./DomainLessons").then((m) => m.DomainLessons),
+);
+const CompareAnswers = dynamic(() => import("./CompareAnswers"));
+
+import type { Delivery } from "./SpokenAnswer";
+const SpokenAnswer = dynamic(
+  () => import("./SpokenAnswer").then((m) => m.SpokenAnswer),
+  { ssr: false },
+);
 import { AnswerReview } from "./AnswerReview";
-import remarkGfm from "remark-gfm";
-import Markdown from "react-markdown";
+const CoachText = dynamic(() => import("./CoachText"));
 import { Button as B } from "@/components/ui/Button";
 import { getToken, getSessionUser } from "@/lib/session";
 import { resolveApiBase } from "@/lib/api-base";
@@ -32,6 +40,15 @@ type Result = {
 type Attempt = { date: string; mode: string; id: string; results: Result[] };
 type Data = {
   questions: Question[];
+  more?: boolean;
+  drillCount?: number;
+  progress?: {
+    _id: number;
+    score: number;
+    date: string;
+    days: string[];
+    firstScore: number;
+  }[];
   history: Attempt[];
   profile?: string;
   intro?: string;
@@ -94,6 +111,22 @@ export function CareerTrack({ owner, track }: { owner: string; track: Track }) {
       ) : data ? (
         <Studio
           {...{ data, track, owner }}
+          loadMore={async () => {
+            const page = await request(track, undefined, data.history.length);
+            set(
+              (old) =>
+                old && {
+                  ...old,
+                  more: page.more,
+                  history: [
+                    ...old.history,
+                    ...page.history.filter(
+                      (a: Attempt) => !old.history.some((v) => a.id === v.id),
+                    ),
+                  ],
+                },
+            );
+          }}
           onSave={(a) =>
             set(
               (d) =>
@@ -126,16 +159,20 @@ function Studio({
   track,
   owner,
   onSave,
+  loadMore,
 }: {
   data: Data;
   track: Track;
   owner: string;
+  loadMore: () => Promise<void>;
   onSave: (a: Attempt) => void;
 }) {
   const aws = track === "awsExam",
     key = "practice:" + owner + ":" + track,
     bank = data.questions,
-    ids = bank.map((_, i) => i);
+    split = aws ? (data.drillCount ?? 75) : bank.length,
+    ids = Array.from({ length: split }, (_, i) => i),
+    mock = bank.slice(split).map((_, i) => i + split);
   const [draft, change] = useState<Draft | null>(() => read(key, null)),
     [review, show] = useState<Attempt>(),
     [busy, wait] = useState(false),
@@ -200,6 +237,13 @@ function Studio({
         }
       }
     }
+    for (const p of data.progress || []) {
+      if (!latest.has(p._id)) {
+        latest.set(p._id, { index: p._id, score: p.score });
+        dates.set(p._id, Date.parse(p.date));
+      }
+      passes.set(p._id, new Set([...(passes.get(p._id) || []), ...p.days]));
+    }
     const due = [...latest.keys()].filter((i) => {
       const streak = latest.get(i)!.score < 8 ? 0 : (passes.get(i)?.size ?? 0);
       return (
@@ -208,8 +252,20 @@ function Studio({
       );
     });
     return { latest, due };
-  }, [data.history]);
+  }, [data.history, data.progress]);
   const weak = ids.filter((i) => (latest.get(i)?.score ?? 10) < 8);
+  const [logFilter, filterLogs] = useState(""),
+    [loadBusy, loading] = useState(false);
+  const logs = data.history.filter(
+    (a) => !logFilter || a.results.some((r) => String(r.index) === logFilter),
+  );
+  const first = new Map(
+    (data.progress || []).map((r) => [r._id, r.firstScore]),
+  );
+  for (const a of [...data.history].reverse())
+    for (const r of a.results)
+      if (!first.has(r.index)) first.set(r.index, r.score);
+  const seenMock = mock.filter((n) => first.has(n));
   const current = draft?.rows[draft.pos],
     q = current && bank[current.index],
     simulation = draft?.mode === "Simulation";
@@ -238,6 +294,36 @@ function Studio({
     show(undefined);
     window.scrollTo(0, 0);
   }
+  useEffect(() => {
+    store(key + ":summary", { weak: weak.length, next: latest.size });
+  }, [key, weak.length, latest.size]);
+  const launch = useMemo(
+    () =>
+      typeof location !== "undefined" &&
+      new URLSearchParams(location.search).has("daily"),
+    [],
+  );
+  const launched = useRef(false);
+  const editor = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    if (!launch || launched.current) return;
+    launched.current = true;
+    window.history.replaceState(window.history.state, "", location.pathname);
+    if (draft) return;
+    if (weak.length) start(weak.slice(0, 10), "Daily retry");
+    else if (aws)
+      start(
+        mix([...ids])
+          .sort((a, b) => Number(latest.has(a)) - Number(latest.has(b)))
+          .slice(0, 10),
+        "Daily drill",
+      );
+    else
+      start(
+        [interviewOrder(ids).find((i) => !latest.has(i)) ?? 0],
+        "Daily interview",
+      );
+  });
   function patch(p: Partial<Draft["rows"][number]>) {
     if (draft)
       update({
@@ -314,6 +400,7 @@ function Studio({
   async function coach(
     kind: "grade" | "report",
     submitted?: { answer: string; delivery: Delivery },
+    audio?: Blob,
   ) {
     if (!draft || !current || getSessionUser()?.id !== owner) return;
     wait(true);
@@ -414,6 +501,14 @@ function Studio({
           await request("interview", log);
           onSave(log);
           setLogStatus("Answer and feedback saved to your account.");
+          if (audio && getSessionUser()?.id === owner)
+            try {
+              const { voiceClip } = await import("@/lib/voice-clips");
+              await voiceClip(owner, log.id, audio);
+              setLogStatus("Answer synced · Audio saved only on this device.");
+            } catch {
+              setLogStatus("Answer synced. Local audio could not be saved.");
+            }
         } catch {
           fail("Grade kept in this draft. Submit the session to sync it.");
         }
@@ -566,6 +661,7 @@ function Studio({
                 </label>
               )}
               <SpokenAnswer
+                editor={editor}
                 key={current.index}
                 french={q.category === "French A1"}
                 answer={current.answer}
@@ -574,10 +670,10 @@ function Studio({
                 onSubmit={
                   simulation
                     ? undefined
-                    : (answer, delivery) => {
+                    : (answer, delivery, audio) => {
                         const submitted = { answer, delivery };
                         patch({ ...submitted, score: -1, feedback: undefined });
-                        void coach("grade", submitted);
+                        void coach("grade", submitted, audio);
                       }
                 }
                 delivery={current.delivery}
@@ -625,6 +721,26 @@ function Studio({
                         </>
                       ) : null}
                     </div>
+                    {current.feedback && current.delivery && (
+                      <aside className="rounded-xl bg-amber-50 p-3">
+                        <strong>Check before relying on your score</strong>
+                        <p className="break-words">
+                          {[
+                            ...new Set([
+                              ...current.delivery.uncertain,
+                              ...(current.answer.match(
+                                /\b(?:[A-Z][a-zA-Z]{2,}|[0-9][0-9,.]*)\b/g,
+                              ) || []),
+                            ]),
+                          ]
+                            .slice(0, 20)
+                            .join(" · ") || "Review any names and figures."}
+                        </p>
+                        <button type="button" className="underline font-semibold" onClick={() => editor.current?.()}>
+                          Correct transcript for regrading
+                        </button>
+                      </aside>
+                    )}
                     {current.feedback && logStatus && (
                       <p role="status" className="text-green-800">
                         {logStatus}
@@ -762,7 +878,7 @@ function Studio({
         <p className="text-xs">
           {aws
             ? "Draft on this device · Selections sync after submission."
-            : "Graded transcripts, timing and feedback save to your account. Audio stays off the log."}
+            : "Graded transcripts, timing and feedback save to your account. Keeping audio on this device is optional."}
         </p>
         {!aws && (
           <B variant="secondary" disabled={busy || recording} onClick={pause}>
@@ -843,6 +959,12 @@ function Studio({
                     {r.delivery.seconds}s · {r.delivery.wpm} words/min
                   </p>
                 )}
+                <CompareAnswers
+                  owner={owner}
+                  current={review}
+                  index={r.index}
+                  history={data.history}
+                />
                 {r.feedback && <CoachText>{r.feedback}</CoachText>}
                 <B onClick={() => start([r.index], "Retry")}>Retry question</B>
               </div>
@@ -905,17 +1027,34 @@ function Studio({
         {aws ? (
           <>
             <p>
-              One 75-question set shared across drills and mock. Multiple
+              75 drill questions and a separate 75-question timed mock. Multiple
               responses require an exact match. Raw practice scores differ from
               AWS scaled scores.
             </p>
             <div className={row}>
-              <B onClick={() => start(mix(ids).slice(0, 10), "Quick drill")}>
+              <p className="w-full rounded-xl bg-blue-50 p-3">
+                First mock attempts ·{" "}
+                {seenMock.length
+                  ? Math.round(
+                      (100 *
+                        seenMock.filter((n) => first.get(n) === 10).length) /
+                        seenMock.length,
+                    ) +
+                    "% on " +
+                    seenMock.length +
+                    " questions"
+                  : "No results yet"}{" "}
+                · {mock.length - seenMock.length} unseen
+              </p>
+              <B
+                onClick={() => start(mix([...ids]).slice(0, 10), "Quick drill")}
+              >
                 Quick 10
               </B>
               <B
                 variant="secondary"
-                onClick={() => start(mix(ids), "Timed mock")}
+                disabled={!mock.length}
+                onClick={() => start(mix(mock), "Timed mock")}
               >
                 Full mock · 180 min
               </B>
@@ -1188,7 +1327,28 @@ function Studio({
               : "Grade a response to see your first log here."}
           </p>
         )}
-        {data.history.slice(0, logLimit).map((a) => (
+        {!aws && (
+          <select
+            className={field}
+            aria-label="Filter practice log by question"
+            value={logFilter}
+            onChange={(e) => {
+              filterLogs(e.target.value);
+              setLogLimit(10);
+            }}
+          >
+            <option value="">All questions</option>
+            {[...latest.keys()].map((i) => (
+              <option value={i} key={i}>
+                {bank[i].q}
+              </option>
+            ))}
+          </select>
+        )}
+        {logFilter && logs.length === 0 && (
+          <p>Load older entries to find this question.</p>
+        )}
+        {logs.slice(0, logLimit).map((a) => (
           <button
             key={a.id}
             className="flex w-full justify-between border-t py-3"
@@ -1207,9 +1367,27 @@ function Studio({
             <strong>{percent(a)}% →</strong>
           </button>
         ))}
-        {data.history.length > logLimit && (
+        {logs.length > logLimit && (
           <B variant="secondary" onClick={() => setLogLimit(logLimit + 10)}>
-            Show older attempts · {data.history.length - logLimit} more
+            Show older attempts · {logs.length - logLimit} more
+          </B>
+        )}
+        {data.more && logs.length <= logLimit && (
+          <B
+            disabled={loadBusy}
+            onClick={async () => {
+              loading(true);
+              try {
+                await loadMore();
+                setLogLimit((n) => n + 40);
+              } catch {
+                fail("Unable to load entries. Retry.");
+              } finally {
+                loading(false);
+              }
+            }}
+          >
+            Load older entries
           </B>
         )}
       </section>
@@ -1234,6 +1412,17 @@ function Reasons({
             ? "Review your answer"
             : "Unanswered"}
       </p>
+      {r.score < 10 && q.task && (
+        <details className="p-3 bg-lavender-soft rounded-xl">
+          <summary className="py-2 font-semibold cursor-pointer">
+            Review theory · Task {q.task}
+          </summary>
+          <DomainLessons
+            index={Number(q.task.split(".")[0]) - 1}
+            task={q.task}
+          />
+        </details>
+      )}
       {(order || q.options!.map((_, i) => i)).map((i) => (
         <AnswerReview
           key={i}
@@ -1246,29 +1435,6 @@ function Reasons({
     </div>
   );
 }
-function CoachText({ children }: { children: string }) {
-  return (
-    <div className="min-w-0 max-w-full space-y-3 leading-relaxed [overflow-wrap:anywhere] [&_h1]:text-xl [&_h2]:text-lg [&_h3]:text-base [&_h1]:font-bold [&_h2]:font-bold [&_h3]:font-bold [&_h2]:text-lavender-deep [&_h2]:pt-3 [&_ul]:list-disc [&_ol]:list-decimal [&_ul]:pl-5 [&_ol]:pl-5 [&_li]:mb-2 [&_pre]:whitespace-pre-wrap [&_blockquote]:rounded-xl [&_blockquote]:bg-lavender-soft [&_blockquote]:p-4">
-      <Markdown
-        remarkPlugins={[remarkGfm]}
-        disallowedElements={["img", "a"]}
-        unwrapDisallowed
-        components={{
-          table: ({ children }) => (
-            <div className="rounded-xl border overflow-auto">
-              <table className="table-fixed w-full text-left text-sm [&_th]:bg-lavender-soft [&_th]:p-2 [&_td]:border-t [&_td]:p-2 [&_td]:align-top">
-                {children}
-              </table>
-            </div>
-          ),
-        }}
-      >
-        {children}
-      </Markdown>
-    </div>
-  );
-}
-
 function PracticeExample({
   index,
   q,

@@ -15,21 +15,22 @@ export function StudySync({
   value: unknown;
   apply: (v: unknown) => void;
 }) {
+  const permission =
+    resource === "cards"
+      ? "practice:" + owner + ":sync-cards"
+      : "study-cloud:" + owner;
   const key = "study-sync:" + owner + ":" + resource;
   const [enabled, enable] = useState(
-    () =>
-      owner !== "demo" &&
-      localStorage.getItem("study-cloud:" + owner) === "yes",
+    () => owner !== "demo" && localStorage.getItem(permission) === "yes",
   );
   const [message, set] = useState("Checking saved copy…"),
     [conflict, choose] = useState<Snapshot | null>(null),
     [tick, retry] = useState(0);
   useEffect(() => {
-    const sync = () =>
-      enable(localStorage.getItem("study-cloud:" + owner) === "yes");
+    const sync = () => enable(localStorage.getItem(permission) === "yes");
     window.addEventListener("study-sync", sync);
     return () => window.removeEventListener("study-sync", sync);
-  }, [owner]);
+  }, [owner, permission]);
   const serialized = JSON.stringify(value);
   const current = useRef({ serialized, apply });
   current.current = { serialized, apply };
@@ -67,7 +68,7 @@ export function StudySync({
       if (
         stop ||
         getSessionUser()?.id !== owner ||
-        localStorage.getItem("study-cloud:" + owner) !== "yes"
+        localStorage.getItem(permission) !== "yes"
       )
         return;
       if (busy.current) {
@@ -79,7 +80,7 @@ export function StudySync({
         const base: Snapshot = baseline.current ??
           JSON.parse(localStorage.getItem(key) || "null") ?? {
             version: null,
-            value: resource === "exams" ? [] : null,
+            value: resource === "exams" || resource === "cards" ? [] : null,
           };
         baseline.current = base;
         const changed = JSON.stringify(base.value) !== serialized;
@@ -143,6 +144,7 @@ export function StudySync({
     };
   }, [
     serialized,
+    permission,
     enabled,
     tick,
     conflict,
@@ -160,19 +162,38 @@ export function StudySync({
         onClick={() => {
           if (
             confirm(
-              "Sync your exam records and unconfirmed drafts privately to your FrogoDay account on this device?",
+              resource === "cards"
+                ? "Sync flashcards, mistakes and review schedules privately to your account?"
+                : "Sync your exam records and unconfirmed drafts privately to your FrogoDay account on this device?",
             )
           ) {
-            localStorage.setItem("study-cloud:" + owner, "yes");
+            localStorage.setItem(permission, "yes");
             window.dispatchEvent(new Event("study-sync"));
           }
         }}
       >
-        Enable private cloud sync
+        {resource === "cards"
+          ? "Sync my flashcards across devices"
+          : "Enable private cloud sync"}
       </button>
     );
   return (
     <div className="text-sm text-ink-muted" role="status">
+      {resource === "cards" && (
+        <div className="flex items-center gap-3">
+          <strong>Flashcard sync</strong>
+          <button
+            className="underline"
+            onClick={() => {
+              localStorage.removeItem(permission);
+              enable(false);
+              window.dispatchEvent(new Event("study-sync"));
+            }}
+          >
+            Stop syncing this device
+          </button>
+        </div>
+      )}
       {conflict ? (
         <div className="panel">
           Another device saved changes. Compare both versions before choosing.
@@ -216,7 +237,9 @@ export function StudySync({
                 : ((conflict.value as { tasks?: { title: string }[] } | null)
                     ?.tasks ?? [])
               ).map((x, i) => (
-                <li key={i}>{x.name || x.title}</li>
+                <li key={i}>
+                  {x.name || x.title || ("q" in x ? String(x.q) : "")}
+                </li>
               ))}
             </ul>
           </details>

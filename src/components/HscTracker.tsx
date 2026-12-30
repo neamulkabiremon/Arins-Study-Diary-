@@ -6,7 +6,7 @@ import { useDiary } from "@/lib/diary-store";
 import { getSessionUser } from "@/lib/session";
 import { read, store } from "@/lib/practice";
 import {
-  chapters,
+  dailyChapters,chapters,
   initialTracker,
   latest,
   papers,
@@ -54,6 +54,13 @@ function TrackerView({
     [target, assess] = useState(""),
     [error, warn] = useState("");
   const { status: syncStatus, retry } = useHscSync(owner, key, set);
+  const [jump,setJump]=useState(()=>typeof window==="undefined"?null:new URLSearchParams(location.search).get("chapter"));
+  useEffect(()=>{
+    if(!jump||!data)return;
+    const match=papers.flatMap(p=>chapters(data,p)).find(u=>u.key===jump&&!u.e.hidden);
+    if(match){pick(match.p);assess(match.key);requestAnimationFrame(()=>anchor.current?.scrollIntoView({block:"start"}))}
+    setJump(null)
+  },[jump,data]);
   const indicator = (
     <div role="status" className="text-sm text-ink-muted">
       <button onClick={retry} className="py-2">
@@ -163,6 +170,11 @@ function TrackerView({
   return (
     <section aria-label="HSC tracker" className="space-y-4">
       {indicator}
+      <section className="panel space-y-2">
+        <h2 className="text-xl font-bold">Today’s chapter plan</h2>
+        <p className="text-sm">Weak scores, starred chapters and spaced reviews · {days&&data.deadline>=today?days+" days to your test":"Check your next milestone"}</p>
+        {dailyChapters(active,data.deadline,today).map(({u,reason})=><button className="block w-full p-3 rounded-xl bg-lavender-soft text-left" key={u.key} onClick={()=>{choose(u.p.id);open(u)}}><strong className="block">{u.p.subject} {u.p.part} · {u.title}</strong>{reason} →</button>)}
+      </section>
       {personal && (
         <button
           className="tool"
@@ -343,7 +355,7 @@ function TrackerView({
         </p>
         <p className="text-sm text-ink-muted">
           Latest self-marked paper per chapter, weighted by marks. Untested
-          chapters, AI quizzes and recall are excluded. 80% is a practice
+          dailyChapters,chapters, AI quizzes and recall are excluded. 80% is a practice
           target, not a GPA prediction.
         </p>
         {next && (data.confirmed || next.e.priority) && (

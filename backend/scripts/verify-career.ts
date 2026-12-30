@@ -31,3 +31,11 @@ for (const role of ["arin", "emon"] as const) {
     assert(flags.interview && flags.awsExam);
   }
 }
+import { mockBank } from "../src/aws-mock.js";
+assert.equal(mockBank.length, 75);
+assert.equal(new Set([...awsBank, ...mockBank].map((v) => v.q)).size, 150);
+for (const item of mockBank) {
+  assert.equal(item.options.length, 4);
+  assert.equal(item.options.filter((o) => o.correct).length, 1);
+  assert(item.options.every((o) => o.text && o.why));
+}

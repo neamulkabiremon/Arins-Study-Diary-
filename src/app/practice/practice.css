@@ -1,0 +1,33 @@
+.practice-space :is(a, summary, button, select, input, textarea):focus-visible {
+  outline: 3px solid #70509c;
+  outline-offset: 3px;
+}
+.practice-space :is(button, summary, select) {
+  min-height: 44px;
+}
+.practice-space summary {
+  cursor: pointer;
+  padding-block: 0.6rem;
+}
+.practice-space :is(input, textarea, select) {
+  max-width: 100%;
+}
+.practice-space :is(button, details, p, summary) {
+  overflow-wrap: anywhere;
+}
+.practice-space :is(button, a, input, select, textarea, summary) {
+  scroll-margin-block: 7rem;
+}
+.practice-space :is(input[type="checkbox"], input[type="radio"]) {
+  min-height: 20px;
+  min-width: 20px;
+  accent-color: #4f356d;
+}
+@media (max-width: 480px) {
+  .practice-space :is(input, textarea, select) {
+    font-size: 16px;
+  }
+  .practice-space fieldset {
+    min-width: 0;
+  }
+}

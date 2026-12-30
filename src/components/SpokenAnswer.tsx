@@ -26,6 +26,7 @@ async function encode(blob: Blob) {
 }
 export function SpokenAnswer({
   answer,
+  editor,
   onChange,
   onSubmit,
   course = false,
@@ -36,8 +37,9 @@ export function SpokenAnswer({
   owner,
 }: {
   answer: string;
+  editor?: React.MutableRefObject<(() => void) | null>;
   course?: boolean;
-  onSubmit?: (text: string, stats: Delivery) => void;
+  onSubmit?: (text: string, stats: Delivery, clip?: Blob) => void;
   onChange: (s: string, d?: Delivery) => void;
   french: boolean;
   limit: number;
@@ -57,7 +59,17 @@ export function SpokenAnswer({
     [url, link] = useState(""),
     [text, edit] = useState(answer),
     [stats, measure] = useState(delivery),
-    [manual, type] = useState(false);
+    [manual, type] = useState(false),
+    [retain, keep] = useState(false);
+  const field = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (!editor) return;
+    editor.current = () => {
+      type(true);
+      requestAnimationFrame(() => field.current?.focus());
+    };
+    return () => { editor.current = null; };
+  }, [editor]);
   useEffect(() => {
     alive.current = true;
     return () => {
@@ -137,6 +149,7 @@ export function SpokenAnswer({
         r.stream.getTracks().forEach((t) => t.stop());
         fail("Recording interrupted. Check your microphone.");
       };
+      keep(false);
       r.start();
       tick(0);
       save(undefined);
@@ -178,7 +191,7 @@ export function SpokenAnswer({
       if (onSubmit && text.trim() && text.length <= limit) {
         set("idle");
         onRecording(false);
-        onSubmit(text, details);
+        onSubmit(text, details, retain ? clip : undefined);
       } else set("confirm");
     } catch (e) {
       set("review");
@@ -225,6 +238,16 @@ export function SpokenAnswer({
       {url && <audio ref={player} controls className="w-full" src={url} />}
       {state === "review" && (
         <div className="space-y-2">
+          {onSubmit && localStorage.getItem("shared:" + owner) !== "yes" && (
+            <label className="block p-2 text-sm">
+              <input
+                type="checkbox"
+                checked={retain}
+                onChange={(e) => keep(e.target.checked)}
+              />{" "}
+              Keep this recording on this device for comparison after grading
+            </label>
+          )}
           <Button onClick={transcribe}>
             {onSubmit ? "Submit & grade" : "Transcribe recording"}
           </Button>
@@ -237,8 +260,9 @@ export function SpokenAnswer({
         </div>
       )}
       <p className="text-xs">
-        Playback stays here until you leave this question. Transcribing sends
-        audio to Amazon Transcribe in Mumbai. FrogoDay stores no audio file.
+        Unless you choose to keep it, playback ends when you leave. Transcribing
+        sends audio to Amazon Transcribe in Mumbai. Audio is never added to your
+        cloud log.
       </p>
       {error && (
         <p role="alert" className="text-red-800">
@@ -270,6 +294,7 @@ export function SpokenAnswer({
       {(state === "confirm" || manual) && (
         <>
           <textarea
+            ref={field}
             className="w-full rounded-xl border p-3 bg-white"
             rows={6}
             aria-label="Your answer"
@@ -288,7 +313,8 @@ export function SpokenAnswer({
         <Button
           disabled={!text.trim() || text.length > limit}
           onClick={() => {
-            if (onSubmit && stats) onSubmit(text, stats);
+            if (onSubmit && stats)
+              onSubmit(text, stats, retain ? clip : undefined);
             else onChange(text, stats);
             onRecording(false);
             set("idle");

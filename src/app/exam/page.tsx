@@ -42,7 +42,7 @@ function Studio({ owner, today }: { owner: string; today: string }) {
       <h1 className="font-display text-3xl">Exam studio</h1>
 <Link className="tool" href="/practice">Practice cards · Mock exam · Mistakes →</Link>
       <p className="text-ink-muted">
-        Saved on this device. Weak chapters and scheduled lessons appear in{" "}
+        Exam plans save locally. Use the sync control below for your account. Weak chapters and scheduled lessons appear in{" "}
         <Link href="/tomorrow?day=tomorrow" className="underline">
           tomorrow’s suggestions
         </Link>{" "}

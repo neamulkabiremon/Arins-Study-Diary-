@@ -150,30 +150,38 @@ const units = [
     ],
   ],
 ];
-export function DomainLessons({ index }: { index: number }) {
+export function DomainLessons({
+  index,
+  task,
+}: {
+  index: number;
+  task?: string;
+}) {
   return (
     <div className="my-4 space-y-6 text-base leading-7">
-      {units[index].map(([name, body, example, question, answer], i) => (
-        <article className="space-y-3 border-t pt-4" key={name}>
-          <h3 className="text-lg font-bold text-lavender-deep">
-            {index + 1}.{i + 1} · {name}
-          </h3>
-          <p>{body}</p>
-          <aside className="rounded-xl bg-lavender-soft p-4">
-            <strong className="block">Worked example</strong>
-            {example}
-          </aside>
-          <details className="rounded-xl border p-3">
-            <summary className="cursor-pointer font-semibold">
-              <span className="block text-xs uppercase text-lavender-deep">
-                Self-check · Reveal answer
-              </span>
-              {question}
-            </summary>
-            <p className="mt-2 text-green-900">{answer}</p>
-          </details>
-        </article>
-      ))}
+      {units[index].map(([name, body, example, question, answer], i) =>
+        task && task !== String(index + 1) + "." + String(i + 1) ? null : (
+          <article className="space-y-3 border-t pt-4" key={name}>
+            <h3 className="text-lg font-bold text-lavender-deep">
+              {index + 1}.{i + 1} · {name}
+            </h3>
+            <p>{body}</p>
+            <aside className="rounded-xl bg-lavender-soft p-4">
+              <strong className="block">Worked example</strong>
+              {example}
+            </aside>
+            <details className="rounded-xl border p-3">
+              <summary className="cursor-pointer font-semibold">
+                <span className="block text-xs uppercase text-lavender-deep">
+                  Self-check · Reveal answer
+                </span>
+                {question}
+              </summary>
+              <p className="mt-2 text-green-900">{answer}</p>
+            </details>
+          </article>
+        ),
+      )}
     </div>
   );
 }

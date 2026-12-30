@@ -82,6 +82,7 @@ const exams = z.array(
     lessons: z.array(slot).optional(),
   }),
 );
+const cards=z.array(z.object({id:z.string().max(100),subject:z.string(),q:z.string(),a:z.string(),source:z.string(),due:day,wins:z.number().int().nonnegative(),attempts:z.number().int().nonnegative(),mistake:z.boolean(),last:day.optional()})).max(3000);
 const draft = z.object({
   revision: z.string().nullable(),
   photo: z.string().nullable(),
@@ -104,7 +105,7 @@ export async function studySync(event: APIGatewayProxyEventV2) {
   const { id: ownerId, features } = await requireUser(event);
   if (event.queryStringParameters?.key === "hsc2027" && !features.hsc) return json(403,{error:"HSC disabled"},event);
   const key = event.queryStringParameters?.key || "";
-  if (key !== "hsc2027" && key !== "exams" && !day.safeParse(key).success)
+  if (key !== "hsc2027" && key !== "cards" && key !== "exams" && !day.safeParse(key).success)
     return json(400, { error: "Invalid study key" }, event);
   const col = (await getDb()).collection<{
     _id: string;
@@ -125,7 +126,7 @@ export async function studySync(event: APIGatewayProxyEventV2) {
     .object({
       version: z.string().uuid().nullable(),
       value:
-        key === "hsc2027" ? hsc : (key === "exams" ? exams : draft).nullable(),
+        key==="cards"?cards:key === "hsc2027" ? hsc : (key === "exams" ? exams : draft).nullable(),
     })
     .safeParse(parseJsonBody(event));
   if (!parsed.success) return json(400, { error: "Invalid study file" }, event);

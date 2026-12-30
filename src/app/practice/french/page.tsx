@@ -1,22 +1,25 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { Button as B } from "@/components/ui/Button";
 import { SpokenAnswer } from "@/components/SpokenAnswer";
 import { units } from "@/lib/french-a1";
-import { resolveApiBase } from "@/lib/api-base";
-import { getSessionUser, getToken } from "@/lib/session";
+import {
+  flush,
+  frenchRequest,
+  cacheKey,
+  frenchKey,
+  Conflict,
+  type Lesson,
+} from "@/lib/french-sync";
+import { FrenchLab, Checkpoints, WritingHelp } from "@/components/FrenchLab";
+import { getSessionUser } from "@/lib/session";
 import { read, store } from "@/lib/practice";
 import { useDiary } from "@/lib/diary-store";
 
 const card =
   "scroll-mt-28 rounded-3xl border border-blue-100 bg-white p-5 space-y-3 shadow-soft";
 const skills = ["reading", "listening", "speaking", "writing"] as const;
-type Lesson = Record<(typeof skills)[number], boolean> & {
-  day: number;
-  written: string;
-  spoken: string;
-};
 function empty(day: number): Lesson {
   return {
     day,
@@ -29,25 +32,6 @@ function empty(day: number): Lesson {
   };
 }
 const done = (l?: Lesson) => !!l && skills.every((k) => l[k]);
-async function sync(owner: string, item?: Lesson) {
-  if (owner !== getSessionUser()?.id) throw Error("Sign in again.");
-  const res = await fetch(resolveApiBase() + "/practice-tracks?track=french", {
-    method: item ? "POST" : "GET",
-    headers: {
-      Authorization: "Bearer " + getToken(),
-      ...(item ? { "Content-Type": "application/json" } : {}),
-    },
-    cache: "no-store",
-    body: item ? JSON.stringify(item) : undefined,
-  });
-  if (!res.ok)
-    throw Error(
-      res.status === 403
-        ? "French language is disabled for your account."
-        : "Connection failed. Retry to sync.",
-    );
-  return res.json();
-}
 export default function French() {
   const { demoMode } = useDiary(),
     owner = !demoMode && getSessionUser()?.id;
@@ -60,28 +44,67 @@ function Course({ owner }: { owner: string }) {
     [month, select] = useState(0);
   useEffect(() => {
     let active = true;
-    sync(owner)
+    frenchRequest(owner)
       .then(({ lessons }: { lessons: Lesson[] }) => {
         if (active) {
           set(lessons);
+          store(cacheKey(owner), lessons);
           const next =
             Array.from({ length: 180 }, (_, i) => i + 1).find(
               (n) => !done(lessons.find((l) => l.day === n)),
             ) || 180;
           select(Math.floor((next - 1) / 30));
+          if (new URLSearchParams(location.search).has("resume")) go(next);
         }
       })
-      .catch((e) => fail(e.message));
+      .catch((e) => {
+        const cached = read<Lesson[] | null>(cacheKey(owner), null);
+        if (cached && !navigator.onLine) set(cached);
+        else fail(e.message);
+      });
     return () => {
       active = false;
     };
   }, [owner]);
+  const [conflicts, conflict] = useState<Record<number, Lesson>>({}),
+    [syncNote, note] = useState("");
+  const [pending, refresh] = useState(0);
+  const loaded = !!lessons;
+  useEffect(() => {
+    if (!loaded) return;
+    let active = true;
+    const run = async () => {
+      const queued = Array.from({ length: 180 }, (_, i) => i + 1).filter(
+        (n) => n !== day && read(frenchKey(owner, n), null),
+      );
+      for (const n of queued) {
+        if (!active) return;
+        try {
+          const saved = await flush(owner, n);
+          if (active && saved) {
+            set((old) => [saved, ...(old || []).filter((v) => v.day !== n)]);
+            note("Synced day " + n);
+          }
+        } catch (e) {
+          if (active && e instanceof Conflict)
+            conflict((old) => ({ ...old, [n]: e.remote }));
+          else if (active) note("Offline draft · Retry sync when connected");
+        }
+      }
+    };
+    void run();
+    window.addEventListener("online", run);
+    return () => {
+      active = false;
+      window.removeEventListener("online", run);
+    };
+  }, [loaded, day, owner, pending]);
   const lookup = (n: number) => lessons?.find((l) => l.day === n);
   const next =
     Array.from({ length: 180 }, (_, i) => i + 1).find(
       (n) => !done(lookup(n)),
     ) || 180;
-  const count = lessons?.filter(done).length || 0;
+  const count = lessons?.filter((l) => l.day <= 180 && done(l)).length || 0;
   function open(n: number) {
     window.speechSynthesis?.cancel();
     go(n);
@@ -120,6 +143,18 @@ function Course({ owner }: { owner: string }) {
         />
       ) : (
         <>
+          {syncNote && (
+            <button className="tool" onClick={() => refresh((n) => n + 1)}>
+              {syncNote} · Retry
+            </button>
+          )}
+          {Object.keys(conflicts)
+            .filter((n) => read(frenchKey(owner, +n), null))
+            .map((n) => (
+              <B key={n} onClick={() => open(+n)}>
+                Compare copies · day {n}
+              </B>
+            ))}
           <section className="rounded-3xl bg-blue-950 text-white p-6 space-y-4">
             <span className="uppercase tracking-widest text-sm">
               DELF A1 · Six months
@@ -140,6 +175,7 @@ function Course({ owner }: { owner: string }) {
               {units[Math.floor((next - 1) / 6)].name} →
             </B>
           </section>
+          <Checkpoints owner={owner} lessons={lessons} />
           <div className="grid grid-cols-3 gap-2">
             {Array.from({ length: 6 }, (_, i) => (
               <button
@@ -221,6 +257,8 @@ function Study({
     [status, set] = useState(""),
     [recording, record] = useState(false),
     [audioError, audioFail] = useState(false);
+  const [remote, compare] = useState<Lesson>(),
+    [again, retry] = useState(0);
   const pos = (day - 1) % 6,
     unit = units[Math.floor((day - 1) / 6)],
     review = pos === 5;
@@ -230,27 +268,65 @@ function Study({
     sound = unit.pairs[hear][0];
   const wordCount = lesson.written.trim().split(/\s+/).filter(Boolean).length;
   const target = review && day >= 150 ? 40 : review ? 10 : 1;
+  const receipt = useRef<Lesson | undefined>(undefined);
   function patch(v: Partial<Lesson>) {
-    const updated = { ...lesson, ...v };
+    const revision = receipt.current?.revision ?? lesson.revision;
+    const updated = { ...lesson, revision, ...v };
     change(updated);
     set(
       store(key, updated)
-        ? "Draft on this device · Save to sync"
-        : "Keep this page open and save to sync.",
+        ? "Draft saved · Sync pending"
+        : "Storage full. Keep this page open.",
     );
   }
+  const [sending, send] = useState(false);
   async function save(advance: boolean) {
-    set("Saving…");
+    if (remote || sending) return;
+    if (!read(key, null) && !store(key, lesson)) {
+      set("Storage full. Keep this lesson open.");
+      return;
+    }
+    send(true);
     try {
-      await sync(owner, lesson);
-      store(key, null);
-      onSave(lesson);
+      const saved = await flush(owner, day);
+      if (!saved) return;
+      receipt.current = saved;
+      onSave(saved);
+      change(read<Lesson | null>(key, null) ?? saved);
       set("Saved to account");
       if (advance) open(day === 180 ? 0 : day + 1);
     } catch (e) {
-      set((e as Error).message);
+      if (e instanceof Conflict) compare(e.remote);
+      set("Draft on this device · Retry sync");
+    } finally {
+      send(false);
     }
   }
+  useEffect(() => {
+    const online = () => retry((i) => i + 1);
+    window.addEventListener("online", online);
+    let active = true;
+    const timer = setTimeout(async () => {
+      if (remote || sending || !read(key, null)) return;
+      try {
+        const saved = await flush(owner, day);
+        if (saved) receipt.current = saved;
+        if (!saved || !active) return;
+        onSave(saved);
+        change(read<Lesson | null>(key, null) ?? saved);
+        set("Saved to account");
+      } catch (e) {
+        if (!active) return;
+        if (e instanceof Conflict) compare(e.remote);
+        set("Draft on this device · Retry sync");
+      }
+    }, 900);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      window.removeEventListener("online", online);
+    };
+  }, [owner, day, lesson, key, again, remote, sending, onSave]);
   useEffect(() => () => window.speechSynthesis?.cancel(), []);
   function play(text: string, rate: number) {
     if (!window.speechSynthesis) {
@@ -271,7 +347,7 @@ function Study({
     speechSynthesis.speak(utterance);
   }
   const missing = skills.filter((s) => !lesson[s]);
-  const saving = status === "Saving…";
+  const saving = sending || !!remote;
   return (
     <>
       <header className="space-y-2">
@@ -304,6 +380,40 @@ function Study({
           {unit.rule}
         </aside>
       </header>
+      {remote && (
+        <section className={card} role="alert">
+          <strong>Another device saved day {day}</strong>
+          {[lesson, remote].map((v, i) => (
+            <p key={i} className="break-words">
+              {i ? "Account" : "Device"} ·{" "}
+              {skills.filter((k) => v[k]).join(", ") || "No skills checked"} ·{" "}
+              {v.written} · {v.spoken}
+            </p>
+          ))}
+          <B
+            onClick={() => {
+              store(key + ":backup", lesson);
+              store(key, null);
+              onSave(remote);
+              receipt.current = remote; change(remote);
+              compare(undefined);
+              set("Using account copy");
+            }}
+          >
+            Use account
+          </B>
+          <B
+            variant="secondary"
+            onClick={() => {
+              store(key + ":backup", remote);
+              compare(undefined);
+              patch({ revision: remote.revision });
+            }}
+          >
+            Keep device
+          </B>
+        </section>
+      )}
       <fieldset disabled={saving} className="min-w-0 space-y-4">
         <section id="reading" className={card}>
           <h2 className="font-bold">01 · Read</h2>
@@ -400,6 +510,12 @@ function Study({
             I practised aloud and checked my response.
           </label>
         </section>
+        <FrenchLab
+          day={day}
+          model={sentence}
+          spoken={lesson.spoken}
+          disabled={recording}
+        />
         <section id="writing" className={card}>
           <h2 className="font-bold">04 · Write</h2>
           <p>
@@ -445,6 +561,12 @@ function Study({
               mark={() => patch({ writing: true })}
             />
           )}
+          <WritingHelp
+            day={day}
+            value={lesson.written}
+            model={sentence}
+            task={review ? unit.task : meaning}
+          />
         </section>
       </fieldset>
       <div
@@ -463,7 +585,7 @@ function Study({
           )}
         </div>
         <p role="status" className="text-sm mb-2">
-          {status || "Save progress to continue on another device."}
+          {status || "Changes sync automatically when online."}
         </p>
         <div className="flex gap-2">
           <B
@@ -492,6 +614,21 @@ function normalize(s: string) {
     .trim()
     .replace(/\s+/g, " ");
 }
+function matches(value: string, expected: string) {
+  const alternate: Record<string, string[]> = {
+    "Comment vous appelez-vous ?": ["Vous vous appelez comment ?"],
+    "Comment allez-vous ?": ["Vous allez comment ?"],
+    "C’est combien ?": ["Combien ça coûte ?"],
+    "Je voudrais un café.": ["J’aimerais un café."],
+    "Où est la gare ?": ["Où se trouve la gare ?"],
+    "Quelle heure est-il ?": ["Il est quelle heure ?"],
+    "Je voudrais prendre rendez-vous.": ["J’aimerais prendre rendez-vous."],
+    "Quel âge avez-vous ?": ["Vous avez quel âge ?"],
+  };
+  return [expected, ...(alternate[expected] || [])].some(
+    (v) => normalize(value) === normalize(v),
+  );
+}
 function WritingCheck({
   value,
   expected,
@@ -510,9 +647,7 @@ function WritingCheck({
     <>
       <B
         disabled={!value.trim()}
-        onClick={() =>
-          normalize(value) === normalize(expected) ? mark() : set(value)
-        }
+        onClick={() => (matches(value, expected) ? mark() : set(value))}
       >
         Check writing
       </B>
