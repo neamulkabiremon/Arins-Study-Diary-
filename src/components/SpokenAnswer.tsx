@@ -28,6 +28,7 @@ export function SpokenAnswer({
   answer,
   onChange,
   onSubmit,
+  course = false,
   french,
   limit,
   onRecording,
@@ -35,6 +36,7 @@ export function SpokenAnswer({
   owner,
 }: {
   answer: string;
+  course?: boolean;
   onSubmit?: (text: string, stats: Delivery) => void;
   onChange: (s: string, d?: Delivery) => void;
   french: boolean;
@@ -162,7 +164,7 @@ export function SpokenAnswer({
           Authorization: "Bearer " + getToken(),
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ pcm, french }),
+        body: JSON.stringify({ pcm, french, course }),
         signal: AbortSignal.timeout(45000),
       });
       const data = await r.json();

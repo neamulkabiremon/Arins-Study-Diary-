@@ -14,6 +14,16 @@ const attempt = z.object({
       z.object({
         index: z.number().int().nonnegative(),
         score: z.number().int().min(0).max(10),
+        answer: z.string().max(3000).optional(),
+        feedback: z.string().max(12000).optional(),
+        delivery: z
+          .object({
+            seconds: z.number(),
+            wpm: z.number(),
+            pauses: z.number(),
+            uncertain: z.array(z.string().max(150)).max(20),
+          })
+          .optional(),
         selected: z.array(z.number().int().min(0).max(3)).max(4).optional(),
       }),
     )
@@ -26,9 +36,19 @@ export async function practiceTracks(event: APIGatewayProxyEventV2) {
   if (!track)
     return json(
       200,
-      { hsc:user.features.hsc, interview: user.features.interview, awsExam: user.features.awsExam },
+      {
+        french: user.features.french,
+        hsc: user.features.hsc,
+        interview: user.features.interview,
+        awsExam: user.features.awsExam,
+      },
       event,
     );
+  if (track === "french") {
+    if (!user.features.french)
+      return json(403, { error: "French practice disabled" }, event);
+    return frenchProgress(event, user.id);
+  }
   if ((track !== "interview" && track !== "awsExam") || !user.features[track])
     return json(403, { error: "Practice disabled" }, event);
   const ownerId = user.id;
@@ -42,8 +62,28 @@ export async function practiceTracks(event: APIGatewayProxyEventV2) {
   }>("practice_tracks");
   const questions = track === "interview" ? interviewBank : awsBank;
   if (event.requestContext.http.method === "GET") {
+    const requested = event.queryStringParameters?.entry;
+    if (requested) {
+      const log = await db.findOne({
+        _id: ownerId + ":" + track + ":" + requested,
+        ownerId,
+        track,
+      });
+      return log
+        ? json(200, log.attempt, event)
+        : json(404, { error: "No matching entry" }, event);
+    }
     const docs = await db
-      .find({ ownerId, track })
+      .find(
+        { ownerId, track },
+        {
+          projection: {
+            "attempt.results.answer": 0,
+            "attempt.results.feedback": 0,
+            "attempt.results.delivery": 0,
+          },
+        },
+      )
       .sort({ "attempt.date": -1 })
       .limit(500)
       .toArray();
@@ -79,6 +119,13 @@ export async function practiceTracks(event: APIGatewayProxyEventV2) {
   )
     return json(400, { error: "Invalid attempt" }, event);
   const data = parsed.data;
+  if (
+    (track === "interview" && data.results.length > 20) ||
+    (track === "awsExam" &&
+      data.results.some((r) => r.answer || r.feedback || r.delivery)) ||
+    JSON.stringify(data).length > 150000
+  )
+    return json(400, { error: "Invalid log" }, event);
   if (track === "awsExam")
     for (const r of data.results) {
       const selected = new Set(r.selected);
@@ -92,6 +139,43 @@ export async function practiceTracks(event: APIGatewayProxyEventV2) {
   await db.updateOne(
     filter,
     { $setOnInsert: { attempt: data } },
+    { upsert: true },
+  );
+  return json(200, { ok: true }, event);
+}
+
+const lesson = z.object({
+  day: z.number().int().min(1).max(180),
+  reading: z.boolean(),
+  listening: z.boolean(),
+  speaking: z.boolean(),
+  writing: z.boolean(),
+  written: z.string().max(1600),
+  spoken: z.string().max(1600),
+});
+async function frenchProgress(event: APIGatewayProxyEventV2, ownerId: string) {
+  const db = (await getDb()).collection<{
+    _id: string;
+    ownerId: string;
+    track: string;
+    updated: Date;
+    lesson: z.infer<typeof lesson>;
+  }>("practice_tracks");
+  const track = "french";
+  if (event.requestContext.http.method === "GET") {
+    const rows = await db
+      .find({ ownerId, track })
+      .sort({ updated: -1 })
+      .limit(180)
+      .toArray();
+    return json(200, { lessons: rows.map((row) => row.lesson) }, event);
+  }
+  const result = lesson.safeParse(parseJsonBody(event));
+  if (!result.success) return json(400, { error: "Invalid lesson" }, event);
+  const value = result.data;
+  await db.updateOne(
+    { _id: ownerId + ":french:" + value.day, ownerId, track },
+    { $set: { lesson: value, updated: new Date() } },
     { upsert: true },
   );
   return json(200, { ok: true }, event);

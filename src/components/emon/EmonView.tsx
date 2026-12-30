@@ -68,7 +68,7 @@ function PersonCard({
   person: EmonDashboardPerson;
   onToggleFeature: (
     userId: string,
-    key: "money" | "rewards" | "diary" | "interview" | "awsExam" | "hsc",
+    key: "money" | "rewards" | "diary" | "interview" | "awsExam" | "hsc" | "french",
     value: boolean,
   ) => void;
   toggling: boolean;
@@ -82,6 +82,7 @@ function PersonCard({
     rewards: person.features?.rewards ?? true,
     diary: person.features?.diary ?? true,
     interview:person.features?.interview??true,
+    french: person.features?.french ?? true,
     hsc: person.features?.hsc ?? true,
     awsExam:person.features?.awsExam??true,
   };
@@ -130,6 +131,7 @@ function PersonCard({
               ["rewards", "Rewards"],
               ["diary", "Diary / Plan"],
               ["interview","France interview practice"],
+              ["french","French language · A1"],
               ["hsc","HSC 2027 · Science"],
               ["awsExam","AWS GenAI exam practice"],
             ] as const
@@ -431,7 +433,7 @@ export function EmonView() {
 
   async function toggleFeature(
     userId: string,
-    key: "money" | "rewards" | "diary" | "interview" | "awsExam" | "hsc",
+    key: "money" | "rewards" | "diary" | "interview" | "awsExam" | "hsc" | "french",
     value: boolean,
   ) {
     if (featureBusy || !data) return;
@@ -442,6 +444,7 @@ export function EmonView() {
       rewards: person.features?.rewards ?? true,
       diary: person.features?.diary ?? true,
     interview:person.features?.interview??true,
+    french: person.features?.french ?? true,
     hsc: person.features?.hsc ?? true,
     awsExam:person.features?.awsExam??true,
       [key]: value,

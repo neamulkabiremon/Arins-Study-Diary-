@@ -54,9 +54,17 @@ export async function transcribe(pcm: Buffer, french: boolean) {
 }
 export async function voice(event: APIGatewayProxyEventV2) {
   const user = await requireUser(event);
-  if (!user.features.interview)
-    return json(403, { error: "Interview practice disabled" }, event);
-  const body = parseJsonBody<{ pcm?: string; french?: boolean }>(event);
+  const body = parseJsonBody<{
+    pcm?: string;
+    french?: boolean;
+    course?: boolean;
+  }>(event);
+  if (
+    body?.course
+      ? !(body.french === true && user.features.french)
+      : !user.features.interview
+  )
+    return json(403, { error: "Voice practice disabled" }, event);
   if (typeof body?.pcm !== "string" || body.pcm.length > 3900000)
     return json(400, { error: "Invalid recording" }, event);
   const pcm = Buffer.from(body.pcm, "base64");

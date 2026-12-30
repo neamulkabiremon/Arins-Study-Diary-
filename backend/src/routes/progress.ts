@@ -403,6 +403,7 @@ export async function handleGetEmonDashboard(event: APIGatewayProxyEventV2) {
           rewards: u.featureFlags?.rewards ?? true,
           diary: u.featureFlags?.diary ?? true,
           interview: u.featureFlags?.interview ?? true,
+          french: u.featureFlags?.french ?? true,
           hsc: u.featureFlags?.hsc ?? true,
           awsExam: u.featureFlags?.awsExam ?? true,
         },

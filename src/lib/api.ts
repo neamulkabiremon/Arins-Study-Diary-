@@ -58,7 +58,7 @@ export type ApiUser = {
     rewards: boolean;
     diary: boolean;
     interview?: boolean;
-    hsc?: boolean; awsExam?: boolean;
+    french?: boolean; hsc?: boolean; awsExam?: boolean;
   };
   partnerId?: string | null;
   partner?: {
@@ -465,7 +465,7 @@ export async function apiMoneyExtract(opts: {
 
 export async function apiSetFeatureFlags(
   userId: string,
-  features: { money: boolean; rewards: boolean; diary: boolean; interview?:boolean; hsc?: boolean; awsExam?:boolean },
+  features: { money: boolean; rewards: boolean; diary: boolean; interview?:boolean; french?: boolean; hsc?: boolean; awsExam?:boolean },
 ) {
   const res = await fetch(`${apiBase()}/admin/features`, {
     method: "PUT",
@@ -481,7 +481,7 @@ export async function apiSetFeatureFlags(
     ok: boolean;
     userId: string;
     role: "arin" | "emon";
-    features: { money: boolean; rewards: boolean; diary: boolean; interview?:boolean; hsc?: boolean; awsExam?:boolean };
+    features: { money: boolean; rewards: boolean; diary: boolean; interview?:boolean; french?: boolean; hsc?: boolean; awsExam?:boolean };
   };
 }
 
@@ -1181,7 +1181,7 @@ export type EmonDashboardPerson = {
     rewards: boolean;
     diary: boolean;
     interview?: boolean;
-    hsc?: boolean; awsExam?: boolean;
+    french?: boolean; hsc?: boolean; awsExam?: boolean;
   };
   today: {
     hasPlan: boolean;
