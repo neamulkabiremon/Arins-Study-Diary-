@@ -23,3 +23,18 @@ for (const invalid of [{ i: 1 }, { answer: 2 }, { answer: -1 }, { why: "" }]) {
   );
 }
 console.log("Independent review safeguards passed");
+const reasons = ["One too few", "Two pairs", "One too many", "Three pairs"];
+const reviewedWithReasons = reviewed(
+  items,
+  JSON.stringify([{ ...answer, reasons }]),
+  model,
+)[0];
+assert.deepEqual(JSON.parse(reviewedWithReasons.why), [answer.why, reasons]);
+assert.equal(
+  reviewed(
+    items,
+    JSON.stringify([{ ...answer, reasons: reasons.slice(1) }]),
+    model,
+  )[0].why,
+  answer.why,
+);

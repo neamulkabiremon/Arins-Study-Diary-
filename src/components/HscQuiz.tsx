@@ -1,3 +1,4 @@
+import { AnswerReview } from "./AnswerReview";
 import { useEffect, useRef, useState } from "react";
 import { libraryKey, type Evidence } from "@/lib/college-practice";
 import { reviewPrompt, reviewed } from "@/lib/study-review";
@@ -363,6 +364,23 @@ export function HscQuiz({
     }
   }
   const q = quiz?.items[step];
+  const reveal =
+    quiz &&
+    (quiz.submitted || (quiz.mode !== "Exam" && quiz.answers[step] >= 0));
+  let explanation = q?.why,
+    reasons: string[] = [];
+  if (explanation?.startsWith("["))
+    try {
+      const [body, list] = JSON.parse(explanation);
+      if (
+        typeof body === "string" &&
+        Array.isArray(list) &&
+        list.every((v) => typeof v === "string")
+      ) {
+        explanation = body;
+        reasons = list;
+      }
+    } catch {}
   const remaining = quiz?.answers.filter((a) => a === -1).length ?? 0;
   const mistakes =
     quiz?.items.filter(
@@ -622,25 +640,35 @@ export function HscQuiz({
           <h3 className="font-semibold whitespace-pre-wrap break-words">
             {step + 1}. {q.q}
           </h3>
-          {q.options.map((option, j) => (
-            <button
-              key={j}
-              aria-pressed={quiz.answers[step] === j}
-              disabled={
-                quiz.submitted ||
-                (quiz.mode !== "Exam" && quiz.answers[step] >= 0)
-              }
-              onClick={() =>
-                save({
-                  ...quiz,
-                  answers: quiz.answers.map((a, i) => (i === step ? j : a)),
-                })
-              }
-              className="block w-full text-left rounded-xl p-3 bg-ivory aria-pressed:bg-lavender-soft aria-pressed:ring-2 aria-pressed:ring-lavender"
-            >
-              {String.fromCharCode(65 + j)}. {option}
-            </button>
-          ))}
+          {q.options.map((option, j) =>
+            reveal ? (
+              <AnswerReview
+                key={j}
+                option={String.fromCharCode(65 + j) + ". " + option}
+                chosen={quiz.answers[step] === j}
+                correct={j === q.correct}
+                why={reasons[j]}
+              />
+            ) : (
+              <button
+                key={j}
+                aria-pressed={quiz.answers[step] === j}
+                disabled={
+                  quiz.submitted ||
+                  (quiz.mode !== "Exam" && quiz.answers[step] >= 0)
+                }
+                onClick={() =>
+                  save({
+                    ...quiz,
+                    answers: quiz.answers.map((a, i) => (i === step ? j : a)),
+                  })
+                }
+                className="block w-full text-left rounded-xl p-3 bg-ivory aria-pressed:bg-lavender-soft aria-pressed:ring-2 aria-pressed:ring-lavender"
+              >
+                {String.fromCharCode(65 + j)}. {option}
+              </button>
+            ),
+          )}
           {!quiz.submitted && (
             <button
               className="tool"
@@ -664,7 +692,7 @@ export function HscQuiz({
                   : "Correct answer"}{" "}
                 · {q.options[q.correct]}
               </strong>
-              <p>{q.why}</p>
+              <p className="mt-2 leading-relaxed">{explanation}</p>
               {q.source && <blockquote>“{q.source}”</blockquote>}
             </div>
           )}
