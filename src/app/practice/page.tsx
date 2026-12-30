@@ -1,5 +1,5 @@
 "use client";
-import { CareerLinks } from "@/components/CareerPractice";
+import { CareerLinks,usePracticeFlags } from "@/components/CareerPractice";
 import {useStudyLanguage} from "@/lib/study-language";
 import { useState, useEffect } from "react";
 import Link from "next/link";
@@ -31,6 +31,8 @@ export default function Practice() {
 }
 function Desk({ owner }: { owner: string }) {
   const {t:tr}=useStudyLanguage();
+  const access=usePracticeFlags(owner==="demo");
+  const hsc=owner==="demo"||access.flags.hsc;
   const { key, history } = getPractice(owner);
   const [cards, change] = useState(() => getPractice(owner).cards),
     [test, setTest] = useState<Test | null>(() => read(key + "test", null)),
@@ -196,13 +198,13 @@ function Desk({ owner }: { owner: string }) {
           {due.length} due · {mistakes.length} {mistakes.length===1?"mistake":"mistakes"} · {cards.length} {cards.length===1?"card":"cards"}
         </p>
       </header>
-      {!test&&getSessionUser()?.role==="arin"&&<Link href="/practice/hsc?guide=1" className="block rounded-2xl bg-ivory border border-lavender-soft p-4">
+      {!test&&hsc&&getSessionUser()?.role==="arin"&&<Link href="/practice/hsc?guide=1" className="block rounded-2xl bg-ivory border border-lavender-soft p-4">
         <span className="text-sm font-semibold text-leaf">JANUARY TEST · GOAL 50+</span>
         <strong className="block text-xl">আজ কী পড়ব? →</strong>
         Teacher suggestions, MCQs and written practice for 13 papers
       </Link>}
-      {!test && owner !== "demo" && <CareerLinks />}
-      {!test&&<Link href="/practice/hsc" className="block rounded-2xl bg-lavender-soft p-4 text-lavender-deep"><strong className="block text-lg">HSC 2027 · Science →</strong>Jashore Board · Chapter tracker, 3 revisions &amp; assessments</Link>}
+      {!test && owner !== "demo" && <CareerLinks {...access} />}
+      {!test&&hsc&&<Link href="/practice/hsc" className="block rounded-2xl bg-lavender-soft p-4 text-lavender-deep"><strong className="block text-lg">HSC 2027 · Science →</strong>Jashore Board · Chapter tracker, 3 revisions &amp; assessments</Link>}
       {error && <p role="alert">{error}</p>}
       {test ? (
         <section className="panel space-y-4">

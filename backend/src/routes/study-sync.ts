@@ -101,7 +101,8 @@ const draft = z.object({
   ),
 });
 export async function studySync(event: APIGatewayProxyEventV2) {
-  const { id: ownerId } = await requireUser(event);
+  const { id: ownerId, features } = await requireUser(event);
+  if (event.queryStringParameters?.key === "hsc2027" && !features.hsc) return json(403,{error:"HSC disabled"},event);
   const key = event.queryStringParameters?.key || "";
   if (key !== "hsc2027" && key !== "exams" && !day.safeParse(key).success)
     return json(400, { error: "Invalid study key" }, event);

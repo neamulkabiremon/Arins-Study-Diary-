@@ -24,3 +24,10 @@ for (const role of ["arin", "emon"] as const) {
   );
 }
 console.log("Career practice checks passed");
+for (const role of ["arin", "emon"] as const) {
+  for (const hsc of [true, false]) {
+    const flags = flagsFromUser({ role, featureFlags: { hsc } });
+    assert.equal(flags.hsc, hsc);
+    assert(flags.interview && flags.awsExam);
+  }
+}

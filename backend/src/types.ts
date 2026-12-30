@@ -72,6 +72,7 @@ export interface UserFeatureFlags {
   /** Today + Plan Tomorrow diary. */
   diary: boolean;
   interview: boolean;
+  hsc: boolean;
   awsExam: boolean;
 }
 

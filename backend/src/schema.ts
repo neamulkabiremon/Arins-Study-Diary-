@@ -429,6 +429,7 @@ export const featureFlagsSchema = z.object({
   rewards: z.boolean(),
   diary: z.boolean(),
   interview: z.boolean().optional(),
+  hsc: z.boolean().optional(),
   awsExam: z.boolean().optional(),
 });
 

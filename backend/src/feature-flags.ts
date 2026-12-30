@@ -5,6 +5,7 @@ export const DEFAULT_FEATURE_FLAGS: UserFeatureFlags = {
   rewards: true,
   diary: true,
   interview: false,
+  hsc: true,
   awsExam: false,
 };
 
@@ -13,6 +14,7 @@ export function resolveFeatureFlags(
 ): UserFeatureFlags {
   return {
     interview: flags?.interview ?? false,
+    hsc: flags?.hsc ?? true,
     awsExam: flags?.awsExam ?? false,
     money: flags?.money ?? DEFAULT_FEATURE_FLAGS.money,
     rewards: flags?.rewards ?? DEFAULT_FEATURE_FLAGS.rewards,

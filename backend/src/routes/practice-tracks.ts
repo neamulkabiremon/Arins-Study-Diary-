@@ -26,7 +26,7 @@ export async function practiceTracks(event: APIGatewayProxyEventV2) {
   if (!track)
     return json(
       200,
-      { interview: user.features.interview, awsExam: user.features.awsExam },
+      { hsc:user.features.hsc, interview: user.features.interview, awsExam: user.features.awsExam },
       event,
     );
   if ((track !== "interview" && track !== "awsExam") || !user.features[track])

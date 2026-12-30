@@ -34,7 +34,8 @@ export const quizSchema = z
       (!q.submitted || (!q.answers.includes(-1) && !!q.finished)),
   );
 export async function hscQuiz(event: APIGatewayProxyEventV2) {
-  const { id: ownerId } = await requireUser(event);
+  const { id: ownerId, features } = await requireUser(event);
+  if (!features.hsc) return json(403,{error:"HSC disabled"},event);
   const { chapter = "", id = "" } = event.queryStringParameters ?? {};
   if (
     !/^[a-z0-9]+-\d{1,6}$/.test(chapter) ||

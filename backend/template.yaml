@@ -392,6 +392,7 @@ Resources:
         - Statement:
             - Effect: Allow
               Action:
+                - transcribe:StartStreamTranscription
                 - bedrock:InvokeModel
               Resource: "*"
             - Effect: Allow
