@@ -68,9 +68,12 @@ type Draft = {
   id: string;
   mode: string;
   until?: number;
+  pending?: Attempt[];
+  report?: string;
   pos: number;
   rows: (Result & {
     order: number[];
+    checkpointed?: boolean;
     answer: string;
     delivery?: Delivery;
     feedback?: string;
@@ -289,6 +292,8 @@ function Studio({
   }
   function start(list: number[], mode: string) {
     if (!list.length) return;
+    setReport("");
+    setLogStatus("");
     tick(Date.now());
     update({
       id: crypto.randomUUID(),
@@ -337,13 +342,120 @@ function Studio({
       );
   });
   function patch(p: Partial<Draft["rows"][number]>) {
+    setLogStatus("");
     if (draft)
       update({
         ...draft,
-        rows: draft.rows.map((r, i) => (i === draft.pos ? { ...r, ...p } : r)),
+        report: simulation ? undefined : draft.report,
+        rows: draft.rows.map((r, i) =>
+          i === draft.pos
+            ? { ...r, ...p }
+            : simulation && draft.report
+              ? { ...r, feedback: undefined, score: -1 }
+              : r,
+        ),
       });
   }
+
+  // Keep the same attempt IDs when a response is lost. The API inserts each ID once.
+  async function syncGrades(d: Draft) {
+    if (!d.pending?.length) return true;
+    wait(true);
+    try {
+      for (const log of d.pending) {
+        if (getSessionUser()?.id !== owner) throw Error();
+        await request(track, log);
+        onSave(log);
+      }
+      update({ ...d, pending: [] });
+      setLogStatus("Graded work saved to your account.");
+      return true;
+    } catch {
+      fail("Grades still in this draft. Retry saving before discarding.");
+      return false;
+    } finally {
+      wait(false);
+    }
+  }
+  async function checkpoint(d: Draft, rows: Draft["rows"], mode: string) {
+    const log: Attempt = {
+      id: crypto.randomUUID(),
+      date: new Date().toISOString(),
+      mode,
+      results: rows.map(
+        ({ index, score, answer, selected, feedback, delivery }) =>
+          aws
+            ? { index, score, selected }
+            : {
+                index,
+                score,
+                answer,
+                delivery,
+                feedback: feedback?.slice(0, 12000),
+              },
+      ),
+    };
+    const next = {
+      ...d,
+      rows: d.rows.map((row) =>
+        rows.includes(row) ? { ...row, checkpointed: true } : row,
+      ),
+      pending: [...(d.pending || []), log],
+    };
+    update(next);
+    return (await syncGrades(next)) ? log : undefined;
+  }
+  function gradeRow(d: Draft, pos: number, score: number) {
+    const r = { ...d.rows[pos], score };
+    setLogStatus("");
+    const next = { ...d, rows: d.rows.map((x, i) => (i === pos ? r : x)) };
+    if (score < 0) {
+      update(next);
+      return;
+    }
+    void checkpoint(next, [r], (aws ? "Checked · " : "Self-rated · ") + d.mode);
+  }
+  async function discard(d: Draft) {
+    if (
+      !window.confirm(
+        d.until
+          ? "Discard this unsubmitted timed mock? Its selections haven’t been graded."
+          : "Discard this unfinished set? Graded attempts stay in your practice log. Unsubmitted answers will be removed.",
+      )
+    )
+      return;
+    // Drafts created before per-answer sync may still contain local-only grades.
+    const legacy = d.rows.filter(
+      (r) =>
+        !d.until &&
+        r.score >= 0 &&
+        !r.checkpointed &&
+        !(
+          r.feedback &&
+          data.history.some(
+            (a) =>
+              a.mode === "Answer · " + d.mode &&
+              a.results[0]?.index === r.index &&
+              a.results[0]?.score === r.score,
+          )
+        ),
+    );
+    if (legacy.length) {
+      if (!(await checkpoint(d, legacy, "Recovered · " + d.mode))) return;
+    } else if (!(await syncGrades(d))) return;
+    setRecording(false);
+    update(null);
+    setReport("");
+    setLogStatus("");
+    window.scrollTo(0, 0);
+  }
+  function goTo(d: Draft, pos: number) {
+    if (pos < 0 || pos >= d.rows.length) return;
+    update({ ...d, pos });
+    window.scrollTo(0, 0);
+  }
   async function save(d: Draft) {
+    if (!(await syncGrades(d))) return;
     wait(true);
     fail("");
     try {
@@ -363,7 +475,7 @@ function Studio({
                   answer,
                   feedback: (feedback || (!position ? report : "")).slice(
                     0,
-                    feedback ? 6000 : 12000,
+                    feedback && !d.report ? 6000 : 12000,
                   ),
                   delivery,
                 }
@@ -401,7 +513,7 @@ function Studio({
     if (draft?.until && !remaining && !busy && !error) void save(draft);
   });
   const [recording, setRecording] = useState(false);
-  const [report, setReport] = useState("");
+  const [report, setReport] = useState(draft?.report || "");
   const [backup, setBackup] = useState<Draft | null>(() =>
     read(key + ":previous-day", null),
   );
@@ -477,10 +589,16 @@ function Studio({
           scores.some((n) => n > 10)
         )
           throw Error("Check the report and score each answer manually.");
-        update({
-          ...draft,
-          rows: batch.map((r, i) => ({ ...r, score: scores[i] })),
-        });
+        const rows = draft.rows.map((r, i) => ({
+          ...r,
+          score: scores[i],
+          feedback: i === 0 ? raw.slice(0, 12000) : undefined,
+        }));
+        await checkpoint(
+          { ...draft, rows, report: raw },
+          rows,
+          "Graded · Simulation",
+        );
       } else {
         const score = raw.match(
           /(?:score\D{0,10})?(\d{1,2})\s*\/\s*10\b/i,
@@ -495,23 +613,16 @@ function Studio({
           fail("Score unavailable. Edit or grade again.");
           return;
         }
-        const log: Attempt = {
-          id: crypto.randomUUID(),
-          mode: "Answer · " + draft.mode,
-          date: new Date().toISOString(),
-          results: [
-            {
-              index: graded.index,
-              score: graded.score,
-              answer: graded.answer,
-              feedback: raw.slice(0, 12000),
-              delivery: graded.delivery,
-            },
-          ],
-        };
-        try {
-          await request("interview", log);
-          onSave(log);
+        const row = { ...current, ...graded };
+        const log = await checkpoint(
+          {
+            ...draft,
+            rows: draft.rows.map((x, i) => (i === draft.pos ? row : x)),
+          },
+          [row],
+          "Answer · " + draft.mode,
+        );
+        if (log) {
           note(
             owner,
             "Interview",
@@ -527,8 +638,6 @@ function Studio({
             } catch {
               setLogStatus("Answer synced. Local audio could not be saved.");
             }
-        } catch {
-          fail("Grade kept in this draft. Submit the session to sync it.");
         }
       }
     } catch (e) {
@@ -548,6 +657,35 @@ function Studio({
       last = draft.pos === draft.rows.length - 1;
     const multi = (q.options?.filter((o) => o.correct).length || 0) > 1;
     const ready = draft.rows.every((r) => r.score >= 0);
+    const gradedCount = draft.rows.filter((r) => r.score >= 0).length;
+    const unfinished = draft.rows.findIndex((r) =>
+      aws ? !r.selected?.length : simulation ? !r.answer.trim() : r.score < 0,
+    );
+    const locked = busy || recording || expired;
+    const nav = (top = false) => (
+      <div className="flex flex-wrap gap-2 items-center">
+        <B
+          variant="secondary"
+          disabled={locked || !draft.pos}
+          onClick={() => goTo(draft, draft.pos - 1)}
+        >
+          {top ? "← Back" : "Back"}
+        </B>
+        {!last && (
+          <B disabled={locked} onClick={() => goTo(draft, draft.pos + 1)}>
+            {top ? "Next →" : "Next"}
+          </B>
+        )}
+        {last && unfinished >= 0 && unfinished !== draft.pos && (
+          <B disabled={locked} onClick={() => goTo(draft, unfinished)}>
+            Return to Q{unfinished + 1}
+          </B>
+        )}
+        {last && simulation && unfinished === draft.pos && (
+          <small>Answer this question to finish.</small>
+        )}
+      </div>
+    );
     const financial = (simulation ? draft.rows : [current]).some(
       (r) => bank[r.index].category === "Finance",
     );
@@ -588,6 +726,58 @@ function Studio({
           max={draft.rows.length}
           value={draft.pos + 1}
         />
+        <div className="rounded-2xl bg-lavender-soft p-3 space-y-2">
+          <div className="flex items-center flex-wrap justify-between gap-2">
+            <strong className="text-sm">
+              {draft.until
+                ? draft.rows.filter((r) => r.selected?.length).length +
+                  " answered"
+                : gradedCount + " graded"}{" "}
+              of {draft.rows.length}
+            </strong>
+            <select
+              aria-label="Jump to question"
+              className="max-w-full rounded-xl border bg-white px-2"
+              value={draft.pos}
+              disabled={locked}
+              onChange={(e) => goTo(draft, +e.target.value)}
+            >
+              {draft.rows.map((r, i) => (
+                <option key={i} value={i}>
+                  Q{i + 1} ·{" "}
+                  {r.score >= 0
+                    ? r.score + "/10"
+                    : r.answer.trim() || r.selected?.length
+                      ? "Answered"
+                      : "Open"}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="flex flex-wrap gap-2 items-center justify-between">
+            {nav(true)}
+            <button
+              className="text-sm underline"
+              disabled={busy}
+              onClick={() => void discard(draft)}
+            >
+              Discard set
+            </button>
+          </div>
+          {!!draft.pending?.length ? (
+            <button
+              className="font-bold text-red-800 underline"
+              disabled={busy || recording}
+              onClick={() => void syncGrades(draft)}
+            >
+              {busy ? "Saving grades…" : "Retry saving grades"}
+            </button>
+          ) : !busy && logStatus ? (
+            <p role="status" className="text-sm text-green-800">
+              {logStatus}
+            </p>
+          ) : null}
+        </div>
         <p className="text-sm text-ink-muted">
           {q.category ||
             "Task " +
@@ -763,11 +953,7 @@ function Studio({
                         </button>
                       </aside>
                     )}
-                    {current.feedback && logStatus && (
-                      <p role="status" className="text-green-800">
-                        {logStatus}
-                      </p>
-                    )}
+
                     <div className="space-y-3 break-words">
                       <CoachText>
                         {simulation ? report : current.feedback || ""}
@@ -783,13 +969,13 @@ function Studio({
                         <select
                           className="rounded-xl border p-2"
                           value={r.score}
+                          disabled={!r.answer.trim()}
                           onChange={(e) =>
-                            update({
-                              ...draft,
-                              rows: draft.rows.map((x) =>
-                                x === r ? { ...x, score: +e.target.value } : x,
-                              ),
-                            })
+                            gradeRow(
+                              draft,
+                              draft.rows.indexOf(r),
+                              +e.target.value,
+                            )
                           }
                         >
                           <option value={-1}>Unscored</option>
@@ -804,78 +990,51 @@ function Studio({
               </fieldset>
             </>
           )}
+          {aws && !draft.until && current.score >= 0 && (
+            <B
+              variant="secondary"
+              onClick={() => patch({ score: -1, selected: [] })}
+            >
+              Try this question again
+            </B>
+          )}
           {aws && !draft.until && current.score < 0 && (
             <>
               <B
                 disabled={!current.selected?.length}
                 onClick={() =>
-                  patch({
-                    score: q.options!.every(
+                  gradeRow(
+                    draft,
+                    draft.pos,
+                    q.options!.every(
                       (o, i) => o.correct === current.selected?.includes(i),
                     )
                       ? 10
                       : 0,
-                  })
+                  )
                 }
               >
                 Check answer
               </B>
             </>
           )}
-          <div className={row}>
-            <B
-              variant="secondary"
-              disabled={recording || !draft.pos}
-              onClick={() => update({ ...draft, pos: draft.pos - 1 })}
-            >
-              Back
-            </B>
-            {!last && (
-              <B
-                disabled={
-                  recording ||
-                  (!aws && current.answer.length > (simulation ? 320 : 3000)) ||
-                  (!aws && !simulation && current.score < 0)
-                }
-                onClick={() => {
-                  update({ ...draft, pos: draft.pos + 1 });
-                  window.scrollTo(0, 0);
-                }}
-              >
-                Next
-              </B>
-            )}
-          </div>
+          {nav()}
         </fieldset>
-        {aws && (
-          <details>
-            <summary>
-              {draft.rows.filter((r) => r.selected?.length).length} answered ·
-              Jump to question
-            </summary>
-            <div className={row}>
-              {draft.rows.map((r, i) => (
-                <button
-                  key={i}
-                  disabled={busy || expired}
-                  className={
-                    "rounded-xl p-3 " +
-                    (r.selected?.length ? "bg-lavender-soft" : "border")
-                  }
-                  onClick={() => update({ ...draft, pos: i })}
-                >
-                  {i + 1}
-                </button>
-              ))}
-            </div>
-          </details>
-        )}
         {notice}
         {busy && (
           <p role="status">
-            {aws || (busy && draft.rows.every((r) => r.score >= 0))
+            {aws ||
+            draft.pending?.length ||
+            (busy && draft.rows.every((r) => r.score >= 0))
               ? "Saving…"
               : "Reviewing your answer…"}
+          </p>
+        )}
+        {!aws && !ready && (
+          <p className="text-sm">
+            {simulation
+              ? "Answer each question, then grade the simulation on the last question."
+              : "Grade each response to submit the full set. You can skip questions and return."}
           </p>
         )}
         {(aws || ready) && (
@@ -899,24 +1058,15 @@ function Studio({
         )}
         <p className="text-xs">
           {aws
-            ? "Draft on this device · Selections sync after submission."
+            ? "Checked answers sync individually. Submit to save your full score. Timed mocks are graded only at submission."
             : "Graded transcripts, timing and feedback save to your account. Keeping audio on this device is optional."}
         </p>
-        {!aws && (
+        {!draft.until && (
           <B variant="secondary" disabled={busy || recording} onClick={pause}>
             Pause & view practice log
           </B>
         )}
-        <B
-          variant="ghost"
-          disabled={busy || recording}
-          onClick={() => {
-            if (window.confirm("Discard this unfinished session?")) {
-              update(null);
-              setReport("");
-            }
-          }}
-        >
+        <B variant="ghost" disabled={busy} onClick={() => void discard(draft)}>
           Discard session
         </B>
       </section>
@@ -951,7 +1101,7 @@ function Studio({
               </p>
             ) : null;
           })}
-        {!aws && (
+        {
           <B
             onClick={() =>
               start(
@@ -962,7 +1112,7 @@ function Studio({
           >
             Practise again
           </B>
-        )}
+        }
         {review.results.map((r) => (
           <details key={r.index} className="border-t pt-3">
             <summary className="cursor-pointer">
@@ -991,7 +1141,12 @@ function Studio({
                 <B onClick={() => start([r.index], "Retry")}>Retry question</B>
               </div>
             )}
-            {aws && <Reasons q={bank[r.index]} r={r} />}
+            {aws && (
+              <>
+                <Reasons q={bank[r.index]} r={r} />
+                <B onClick={() => start([r.index], "Retry")}>Retry question</B>
+              </>
+            )}
           </details>
         ))}
       </section>
@@ -1023,7 +1178,7 @@ function Studio({
           max={bank.length}
           value={latest.size}
         />
-        {!aws && (
+        {
           <div className={row}>
             <a className="underline" href="#interview-log">
               Practice log · {data.history.length}
@@ -1035,6 +1190,7 @@ function Studio({
                 onClick={() => {
                   const next = paused.filter((v) => v.id !== d.id);
                   if (store(key, d)) {
+                    setReport(d.report || "");
                     change(d);
                     setPaused(next);
                     store(key + ":paused", next);
@@ -1045,7 +1201,7 @@ function Studio({
               </B>
             ))}
           </div>
-        )}
+        }
         {aws ? (
           <>
             <p>
@@ -1353,11 +1509,11 @@ function Studio({
         {!data.history.length && (
           <p>
             {aws
-              ? "Submit a session to see your scores here."
+              ? "Check an answer or submit a session to see your scores here."
               : "Grade a response to see your first log here."}
           </p>
         )}
-        {!aws && (
+        {
           <select
             className={field}
             aria-label="Filter practice log by question"
@@ -1374,7 +1530,7 @@ function Studio({
               </option>
             ))}
           </select>
-        )}
+        }
         {logFilter && logs.length === 0 && (
           <p>Load older entries to find this question.</p>
         )}
@@ -1388,7 +1544,7 @@ function Studio({
           >
             <span className="text-left">
               {a.mode} · {new Date(a.date).toLocaleString()}
-              {!aws && a.results.length === 1 && (
+              {a.results.length === 1 && (
                 <span className="block text-sm">
                   {bank[a.results[0].index].q}
                 </span>

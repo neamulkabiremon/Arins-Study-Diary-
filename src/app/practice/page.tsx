@@ -198,9 +198,9 @@ function Desk({ owner }: { owner: string }) {
       <header>
         <p className="text-sm font-semibold text-leaf">YOUR STUDY SPACE</p>
         <h1 className="font-display text-3xl">{tr("Practice")}</h1>
-        <p>
+        {cards.length > 0 && <p>
           {due.length} due · {mistakes.length} {mistakes.length===1?"mistake":"mistakes"} · {cards.length} {cards.length===1?"card":"cards"}
-        </p>
+        </p>}
       </header>
       {!test&&owner!=="demo"&&<DailyPractice owner={owner} flags={access.flags} due={due.length} onReview={()=>begin(due.slice(0,5))}/>}
       {!test&&owner!=="demo"&&(access.flags.french||access.flags.interview)&&<WeeklyCoach owner={owner} french={access.flags.french} interview={access.flags.interview}/>}
@@ -275,7 +275,7 @@ function Desk({ owner }: { owner: string }) {
         </section>
       ) : (
         <>
-          <div className="flex flex-wrap gap-2">
+          {cards.length > 0 && <div className="flex flex-wrap gap-2">
             <Button
               disabled={!due.length}
               onClick={() => begin(due.slice(0, 5))}
@@ -301,48 +301,7 @@ function Desk({ owner }: { owner: string }) {
             >
               {tr("10 min mock")}
             </Button>
-          </div>
-          <details className="panel" open={!cards.length && !notes}>
-            <summary>Add a flashcard or mistake</summary>
-            <form
-              className="grid gap-3 mt-4"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const form = new FormData(e.currentTarget);
-                const val = (k: string) => String(form.get(k) || "").trim();
-                if (!val("question") || !val("answer")) return;
-                if (
-                  save([
-                    ...cards,
-                    card(
-                      val("question"),
-                      val("answer"),
-                      val("subject") || "General",
-                      val("source"),
-                      form.has("mistake"),
-                    ),
-                  ])
-                )
-                  e.currentTarget.reset();
-              }}
-            >
-              {["Subject", "Question", "Answer", "Source"].map((label) => (
-                <label key={label}>
-                  {label}
-                  <input
-                    className="field"
-                    name={label.toLowerCase()}
-                    maxLength={700}
-                    required={["Question", "Answer"].includes(label)}
-                  />
-                </label>
-              ))}
-              <label>
-                <input type="checkbox" name="mistake" /> Add to mistake notebook
-              </label>
-              <Button type="submit">Save card</Button>
-            </form>
-          </details>
+          </div>}
           {owner !== "demo" && (
             <details className="panel" open={!!notes}>
               <summary>Make cards from notes with Frog AI</summary>

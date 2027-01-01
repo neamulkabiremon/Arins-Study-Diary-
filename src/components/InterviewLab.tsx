@@ -45,9 +45,10 @@ export default function InterviewLab({
     [busy, wait] = useState(false),
     [error, fail] = useState(""),
     [recording, record] = useState(false);
+  const liveId = useRef("");
   const key = "practice:" + owner + ":live-log";
   const [log, history] = useState(() =>
-    read<{ date: string; seat: string; turns: Turn[] }[]>(key, []),
+    read<{ id?: string; date: string; seat: string; turns: Turn[] }[]>(key, []),
   );
   const [keep, retain] = useState(false);
   const request = useRef<AbortController | null>(null);
@@ -177,21 +178,21 @@ export default function InterviewLab({
       note(owner, "Interview", seats[seat], obj.score * 10);
       setTurns(next);
       edit("");
-      if (next.length === 5) {
-        ask("");
-        if (keep) {
-          const logs = [
-            {
-              date: new Date().toLocaleString(),
-              seat: seats[seat],
-              turns: next,
-            },
-            ...log,
-          ].slice(0, 10);
-          if (store(key, logs)) history(logs);
-          else fail("Device storage full. Review this session before leaving.");
-        }
-      } else {
+      if (keep) {
+        const logs = [
+          {
+            id: liveId.current,
+            date: new Date().toLocaleString(),
+            seat: seats[seat],
+            turns: next,
+          },
+          ...log.filter((l) => l.id !== liveId.current),
+        ].slice(0, 10);
+        if (store(key, logs)) history(logs);
+        else fail("Device storage full. Review this session before leaving.");
+      }
+      if (next.length === 5) ask("");
+      else {
         ask(obj.next);
         play(obj.next);
       }
@@ -331,12 +332,13 @@ export default function InterviewLab({
               checked={keep}
               onChange={(e) => retain(e.target.checked)}
             />{" "}
-            Keep my last 10 completed transcripts on this device
+            Save each graded turn on this device · Last 10 interviews
           </label>
         )}
         <B
           onClick={() => {
             reset();
+            liveId.current = crypto.randomUUID();
             ask(openings[seat]);
             play(openings[seat]);
           }}
@@ -408,9 +410,9 @@ export default function InterviewLab({
         <details>
           <summary>Saved voice interviews · {log.length}</summary>
           {log.map((l) => (
-            <details key={l.date}>
+            <details key={l.id || l.date}>
               <summary>
-                {l.seat} · {l.date}
+                {l.seat} · {l.date} · {l.turns.length}/5
               </summary>
               {l.turns.map((t) => (
                 <p key={t.question}>
