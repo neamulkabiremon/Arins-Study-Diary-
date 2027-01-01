@@ -82,7 +82,7 @@ export function CareerLinks({
           className="rounded-2xl bg-blue-50 p-5 text-blue-950 sm:col-span-2"
         >
           <span className="text-xs uppercase tracking-widest">
-            DELF A1 · 180 days
+            A1 target · 120 days + 60 towards A2
           </span>
           <strong className="block text-xl my-2">French language →</strong>Read,
           listen, speak and write every day
@@ -103,7 +103,7 @@ export function CareerLinks({
             >
               <span className="text-xs uppercase tracking-widest">
                 {t === "interview"
-                  ? "20 days · 200 prompts"
+                  ? "15 min daily · 200 questions with tips"
                   : "AIP-C01 · 75 drills + 75 mock"}
               </span>
               <strong className="block text-xl">{titles[t]} →</strong>

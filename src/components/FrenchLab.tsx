@@ -320,7 +320,9 @@ export function Checkpoints({
   const [active, set] = useState(0);
   return (
     <section className={panel}>
-      <h2 className="text-xl font-bold">Monthly A1 checkpoints</h2>
+      <h2 className="text-xl font-bold">
+        A1 checkpoints · Every 20 study days
+      </h2>
       <p>
         15-minute mini tests · Reading and listening marked automatically.
         Review your own speaking and writing separately. These are practice
@@ -335,7 +337,7 @@ export function Checkpoints({
               key={i}
               onClick={() => set(i + 1)}
             >
-              Month {i + 1}
+              Day {(i + 1) * 20}
               <small className="block">
                 {r
                   ? [r.reading, r.listening].filter(Boolean).length +
@@ -411,7 +413,7 @@ function Test({ month, owner }: { month: number; owner: string }) {
   return (
     <div className="space-y-3">
       <strong>
-        Month {month} · {Math.floor(seconds / 60)}:
+        Test {month} · {Math.floor(seconds / 60)}:
         {String(seconds % 60).padStart(2, "0")}
       </strong>
       <fieldset disabled={!seconds} className="space-y-3">

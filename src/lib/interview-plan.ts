@@ -50,3 +50,29 @@ export const coreAnswers: Record<number, [string, string]> = {
     "State your genuine plan. Give a realistic first step and explain how this degree helps.",
   ],
 };
+
+export const rehearsals = [
+  { name: "Campus France", ids: [0, 25, 60, 10, 16, 75, 76, 140, 165, 175] },
+  { name: "University", ids: [0, 76, 77, 81, 95, 114, 67, 68, 74, 94] },
+  { name: "Visa", ids: [75, 60, 140, 142, 146, 147, 155, 156, 159, 173] },
+];
+export function dailyInterview(
+  ids: number[],
+  weak: number[],
+  due: number[],
+  seen: number[],
+) {
+  const order = interviewOrder(ids);
+  const priority = order.filter((i) => weak.includes(i) && due.includes(i));
+  const fresh = order.filter((i) => !seen.includes(i));
+  return [
+    ...new Set([
+      ...priority.slice(0, 1),
+      ...fresh.slice(0, 2),
+      ...due,
+      ...weak,
+      ...fresh,
+      ...order,
+    ]),
+  ].slice(0, 3);
+}

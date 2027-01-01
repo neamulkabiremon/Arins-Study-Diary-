@@ -1,4 +1,5 @@
 "use client";
+import { studyDay } from "@/lib/french-plan";
 import Link from "next/link";
 import { read, after } from "@/lib/practice";
 import { chapters, dailyChapters, papers, type Tracker } from "@/lib/hsc";
@@ -53,10 +54,16 @@ export default function DailyPractice({
         return !l || !l.reading || !l.speaking || !l.listening || !l.writing;
       }) || 180;
     tasks.push({
-      label: "French A1 · " + (saved.length ? "Day " + day : "Daily lesson"),
+      label:
+        saved.filter(
+          (l) =>
+            l.day <= 180 && l.reading && l.writing && l.speaking && l.listening,
+        ).length === 180
+          ? "French · Towards A2"
+          : "French A1 · Study day " + studyDay(day),
       href: "/practice/french?resume=1",
       detail: "Listen, speak, read and write",
-      mins: 20,
+      mins: 60,
       rank: 4,
     });
   }
@@ -79,10 +86,10 @@ export default function DailyPractice({
           "/" +
           draft.rows.length +
           " · local draft"
-        : summary?.weak
-          ? "Review " + summary.weak + " weak answers"
-          : track === "interview"
-            ? "Speak and review one answer"
+        : track === "interview"
+          ? "Three questions · Speak, check and retry"
+          : summary?.weak
+            ? "Review " + summary.weak + " weak answers"
             : "Ten practice questions";
       tasks.push({
         label:
@@ -92,9 +99,7 @@ export default function DailyPractice({
         detail,
         mins: draft?.until
           ? Math.max(1, Math.ceil((draft.until - Date.now()) / 60000))
-          : track === "interview"
-            ? 10
-            : 15,
+          : 15,
         rank: draft?.until
           ? 0
           : draft

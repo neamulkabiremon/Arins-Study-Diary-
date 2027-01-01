@@ -28,3 +28,21 @@ assert.deepEqual(
   ],
 );
 for (const id of essentials) assert(coreAnswers[id].every(Boolean));
+import { interviewExample, exampleCount } from "../src/lib/interview-examples";
+import { dailyInterview, rehearsals } from "../src/lib/interview-plan";
+assert.equal(exampleCount, ids.length);
+for (const i of ids) {
+  const { answer, tip } = interviewExample(i);
+  assert(answer.trim() && tip.trim() && !answer.includes("["));
+}
+for (const r of rehearsals) {
+  assert.equal(new Set(r.ids).size, 10);
+  assert(r.ids.every((i) => ids.includes(i)));
+}
+assert.deepEqual(dailyInterview(ids, [], [], []), [0, 25, 3]);
+assert.deepEqual(dailyInterview(ids, [140], [140], [140, 0]), [140, 25, 3]);
+assert.equal(new Set(dailyInterview(ids, ids, ids, ids)).size, 3);
+console.log(
+  exampleCount,
+  "examples, daily selection and focused rehearsals passed",
+);

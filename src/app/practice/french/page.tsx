@@ -1,4 +1,6 @@
 "use client";
+import FrenchBridge from "@/components/FrenchBridge";
+import { studyDay, hourPlan, endOfDay } from "@/lib/french-plan";
 import Link from "next/link";
 import { useEffect, useState, useRef } from "react";
 import { Button as B } from "@/components/ui/Button";
@@ -54,7 +56,13 @@ function Course({ owner }: { owner: string }) {
               (n) => !done(lessons.find((l) => l.day === n)),
             ) || 180;
           select(Math.floor((next - 1) / 30));
-          if (new URLSearchParams(location.search).has("resume")) go(next);
+          if (new URLSearchParams(location.search).has("resume")) {
+            if (lessons.filter((l) => l.day <= 180 && done(l)).length === 180)
+              requestAnimationFrame(() =>
+                document.getElementById("bridge")?.scrollIntoView(),
+              );
+            else go(next);
+          }
         }
       })
       .catch((e) => {
@@ -152,17 +160,23 @@ function Course({ owner }: { owner: string }) {
             .filter((n) => read(frenchKey(owner, +n), null))
             .map((n) => (
               <B key={n} onClick={() => open(+n)}>
-                Compare copies · day {n}
+                Compare copies · lesson {n}
               </B>
             ))}
           <section className="rounded-3xl bg-blue-950 text-white p-6 space-y-4">
             <span className="uppercase tracking-widest text-sm">
-              DELF A1 · Six months
+              French · 60 minutes a day
             </span>
             <h1 className="text-3xl font-bold">French language</h1>
             <p>
-              One lesson a day · Aim for 20–30 minutes. Every sixth lesson
-              brings the unit together.
+              Aim for A1 in 120 study days, then spend 60 days building towards
+              A2. Each unit takes four days with two short lessons on days one
+              and three.
+            </p>
+            <p className="rounded-xl bg-white/10 p-3">
+              {count === 180
+                ? "A1 lessons complete. Check all four skills before moving on."
+                : "Study day " + studyDay(next) + " of 120 · " + hourPlan(next)}
             </p>
             <progress
               className="w-full accent-sky-400"
@@ -171,10 +185,11 @@ function Course({ owner }: { owner: string }) {
             />
             <p>{count} / 180 lessons complete</p>
             <B variant="secondary" onClick={() => open(next)}>
-              {count === 180 ? "Revisit" : "Continue"} day {next} ·{" "}
+              {count === 180 ? "Revisit" : "Continue"} lesson {next} ·{" "}
               {units[Math.floor((next - 1) / 6)].name} →
             </B>
           </section>
+          {count === 180 && <FrenchBridge owner={owner} />}
           <Checkpoints owner={owner} lessons={lessons} />
           <div className="grid grid-cols-3 gap-2">
             {Array.from({ length: 6 }, (_, i) => (
@@ -184,7 +199,7 @@ function Course({ owner }: { owner: string }) {
                 className="rounded-xl p-3 bg-white aria-pressed:bg-blue-900 aria-pressed:text-white"
                 onClick={() => select(i)}
               >
-                Month {i + 1}
+                Days {i * 20 + 1}–{i * 20 + 20}
               </button>
             ))}
           </div>
@@ -209,9 +224,13 @@ function Course({ owner }: { owner: string }) {
                       }
                       onClick={() => open(n)}
                     >
-                      {done(lookup(n)) ? "✓ " : ""}Day {n}
+                      {done(lookup(n)) ? "✓ " : ""}Lesson {n}
                       <small className="block">
-                        {i === 5 ? "Review" : lookup(n) ? "Resume" : "Lesson"}
+                        {i === 5
+                          ? "Review"
+                          : lookup(n)
+                            ? "Resume"
+                            : "Day " + studyDay(n)}
                       </small>
                     </button>
                   );
@@ -219,6 +238,12 @@ function Course({ owner }: { owner: string }) {
               </div>
             </section>
           ))}
+          {count < 180 && (
+            <details className={card}>
+              <summary>Preview days 121–180 · Towards A2</summary>
+              <FrenchBridge owner={owner} />
+            </details>
+          )}
           <section className={card}>
             <h2 className="font-bold">Prepare for the exam</h2>
             <p>
@@ -294,7 +319,7 @@ function Study({
       onSave(saved);
       change(read<Lesson | null>(key, null) ?? saved);
       set("Saved to account");
-      if (advance) open(day === 180 ? 0 : day + 1);
+      if (advance) open(endOfDay(day) ? 0 : day + 1);
     } catch (e) {
       if (e instanceof Conflict) compare(e.remote);
       set("Draft on this device · Retry sync");
@@ -352,9 +377,11 @@ function Study({
     <>
       <header className="space-y-2">
         <p className="text-sm font-bold text-blue-800 uppercase tracking-widest">
-          A1 · Day {day} of 180 · {review ? "Unit review" : "Daily lesson"}
+          A1 · Study day {studyDay(day)}/120 · Lesson {day}/180 ·{" "}
+          {review ? "Unit review" : "Daily lesson"}
         </p>
         <h1 className="text-3xl font-bold">{unit.name}</h1>
+        <p className="text-sm">{hourPlan(day)}</p>
         <div className="grid grid-cols-4 gap-1">
           {skills.map((s) => (
             <a
@@ -382,7 +409,7 @@ function Study({
       </header>
       {remote && (
         <section className={card} role="alert">
-          <strong>Another device saved day {day}</strong>
+          <strong>Another device saved lesson {day}</strong>
           {[lesson, remote].map((v, i) => (
             <p key={i} className="break-words">
               {i ? "Account" : "Device"} ·{" "}
@@ -395,7 +422,8 @@ function Study({
               store(key + ":backup", lesson);
               store(key, null);
               onSave(remote);
-              receipt.current = remote; change(remote);
+              receipt.current = remote;
+              change(remote);
               compare(undefined);
               set("Using account copy");
             }}
@@ -599,7 +627,7 @@ function Study({
             disabled={!done(lesson) || saving || recording}
             onClick={() => save(true)}
           >
-            {day === 180 ? "Finish course" : "Save & next"}
+            {endOfDay(day) ? "Finish study day" : "Save & next"}
           </B>
         </div>
       </div>
