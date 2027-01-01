@@ -1,4 +1,5 @@
 "use client";
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getSessionUser, getToken } from "@/lib/session";
 import { resolveApiBase } from "@/lib/api-base";
@@ -15,22 +16,31 @@ export function StudySync({
   value: unknown;
   apply: (v: unknown) => void;
 }) {
-  const permission =
-    resource === "cards"
+  const bridge = resource === "bridge";
+  const permission = bridge
+    ? "practice:" + owner + ":bridge-sync"
+    : resource === "cards"
       ? "practice:" + owner + ":sync-cards"
       : "study-cloud:" + owner;
   const key = "study-sync:" + owner + ":" + resource;
   const [enabled, enable] = useState(
-    () => owner !== "demo" && localStorage.getItem(permission) === "yes",
+    () =>
+      owner !== "demo" &&
+      (localStorage.getItem(permission) === "yes" ||
+        (resource === "bridge" && localStorage.getItem(permission) === null)),
   );
   const [message, set] = useState("Checking saved copy…"),
     [conflict, choose] = useState<Snapshot | null>(null),
     [tick, retry] = useState(0);
   useEffect(() => {
-    const sync = () => enable(localStorage.getItem(permission) === "yes");
+    const sync = () =>
+      enable(
+        localStorage.getItem(permission) === "yes" ||
+          (resource === "bridge" && localStorage.getItem(permission) === null),
+      );
     window.addEventListener("study-sync", sync);
     return () => window.removeEventListener("study-sync", sync);
-  }, [owner, permission]);
+  }, [owner, permission, resource]);
   const serialized = JSON.stringify(value);
   const current = useRef({ serialized, apply });
   current.current = { serialized, apply };
@@ -68,7 +78,9 @@ export function StudySync({
       if (
         stop ||
         getSessionUser()?.id !== owner ||
-        localStorage.getItem(permission) !== "yes"
+        (resource === "bridge"
+          ? localStorage.getItem(permission) === "no"
+          : localStorage.getItem(permission) !== "yes")
       )
         return;
       if (busy.current) {
@@ -80,7 +92,12 @@ export function StudySync({
         const base: Snapshot = baseline.current ??
           JSON.parse(localStorage.getItem(key) || "null") ?? {
             version: null,
-            value: resource === "exams" || resource === "cards" ? [] : null,
+            value:
+              resource === "exams" ||
+              resource === "cards" ||
+              resource === "bridge"
+                ? []
+                : null,
           };
         baseline.current = base;
         const changed = JSON.stringify(base.value) !== serialized;
@@ -137,7 +154,7 @@ export function StudySync({
         busy.current = false;
       }
     }
-    let timer = setTimeout(run, 450);
+    let timer = setTimeout(run, resource === "bridge" ? 150 : 450);
     return () => {
       stop = true;
       clearTimeout(timer);
@@ -162,9 +179,11 @@ export function StudySync({
         onClick={() => {
           if (
             confirm(
-              resource === "cards"
-                ? "Sync flashcards, mistakes and review schedules privately to your account?"
-                : "Sync your exam records and unconfirmed drafts privately to your FrogoDay account on this device?",
+              bridge
+                ? "Sync your extension checklist to your account?"
+                : resource === "cards"
+                  ? "Sync flashcards, mistakes and review schedules privately to your account?"
+                  : "Sync your exam records and unconfirmed drafts privately to your FrogoDay account on this device?",
             )
           ) {
             localStorage.setItem(permission, "yes");
@@ -179,13 +198,14 @@ export function StudySync({
     );
   return (
     <div className="text-sm text-ink-muted" role="status">
-      {resource === "cards" && (
+      {(bridge || resource === "cards") && (
         <div className="flex items-center gap-3">
-          <strong>Flashcard sync</strong>
+          <strong>{bridge ? "Extension sync" : "Flashcard sync"}</strong>
           <button
             className="underline"
             onClick={() => {
-              localStorage.removeItem(permission);
+              if (bridge) localStorage.setItem(permission, "no");
+              else localStorage.removeItem(permission);
               enable(false);
               window.dispatchEvent(new Event("study-sync"));
             }}
@@ -238,7 +258,9 @@ export function StudySync({
                     ?.tasks ?? [])
               ).map((x, i) => (
                 <li key={i}>
-                  {x.name || x.title || ("q" in x ? String(x.q) : "")}
+                  {typeof x === "number"
+                    ? "Day " + (121 + x)
+                    : x.name || x.title || ("q" in x ? String(x.q) : "")}
                 </li>
               ))}
             </ul>

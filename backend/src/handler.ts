@@ -1,3 +1,4 @@
+import {narrate} from "./routes/narrate.js";
 import {voice} from "./routes/voice.js";
 import {practiceTracks} from "./routes/practice-tracks.js";
 import {changeFrogAccess} from "./routes/frog-access.js";
@@ -161,6 +162,7 @@ async function route(event: APIGatewayProxyEventV2) {
 
   if((method==="GET"||method==="DELETE")&&path==="/auth/account-data")return accountData(event);
   if ((method==="GET"||method==="POST")&&path==="/hsc-quiz")return hscQuiz(event);
+  if(method==="POST"&&path==="/practice-speech")return narrate(event);
   if(method==="POST"&&path==="/interview-voice")return voice(event);
   if ((method==="GET"||method==="POST")&&path==="/practice-tracks")return practiceTracks(event);
   if ((method==="GET"||method==="POST")&&path==="/study-sync")return studySync(event);

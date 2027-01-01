@@ -392,6 +392,7 @@ Resources:
         - Statement:
             - Effect: Allow
               Action:
+                - polly:SynthesizeSpeech
                 - transcribe:StartStreamTranscription
                 - bedrock:InvokeModel
               Resource: "*"

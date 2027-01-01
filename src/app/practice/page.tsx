@@ -1,6 +1,7 @@
 "use client";
 import dynamic from "next/dynamic";
 import {StudySync} from "@/components/StudySync";
+const WeeklyCoach=dynamic(()=>import("@/components/WeeklyCoach"),{ssr:false});
 const DailyPractice=dynamic(()=>import("@/components/DailyPractice"),{ssr:false});
 import { CareerLinks,usePracticeFlags } from "@/components/PracticeLinks";
 import {useStudyLanguage} from "@/lib/study-language";
@@ -202,6 +203,7 @@ function Desk({ owner }: { owner: string }) {
         </p>
       </header>
       {!test&&owner!=="demo"&&<DailyPractice owner={owner} flags={access.flags} due={due.length} onReview={()=>begin(due.slice(0,5))}/>}
+      {!test&&owner!=="demo"&&(access.flags.french||access.flags.interview)&&<WeeklyCoach owner={owner} french={access.flags.french} interview={access.flags.interview}/>}
       <StudySync owner={owner} resource="cards" value={cards} apply={v=>{if(Array.isArray(v))save(v as Card[])}}/>
       {!test&&hsc&&getSessionUser()?.role==="arin"&&<Link href="/practice/hsc?guide=1" className="block rounded-2xl bg-ivory border border-lavender-soft p-4">
         <span className="text-sm font-semibold text-leaf">JANUARY TEST · GOAL 50+</span>

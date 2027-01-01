@@ -1,4 +1,11 @@
 "use client";
+import { note } from "@/lib/learning-week";
+import Speaker from "@/components/Speaker";
+import { narrate, stopVoice } from "@/lib/narration";
+import dynamic from "next/dynamic";
+const FrenchTools = dynamic(() => import("@/components/FrenchTools"), {
+  ssr: false,
+});
 import FrenchBridge from "@/components/FrenchBridge";
 import { studyDay, hourPlan, endOfDay } from "@/lib/french-plan";
 import Link from "next/link";
@@ -114,7 +121,7 @@ function Course({ owner }: { owner: string }) {
     ) || 180;
   const count = lessons?.filter((l) => l.day <= 180 && done(l)).length || 0;
   function open(n: number) {
-    window.speechSynthesis?.cancel();
+    stopVoice();
     go(n);
     select(Math.floor((Math.max(n, 1) - 1) / 30));
     window.scrollTo(0, 0);
@@ -189,6 +196,8 @@ function Course({ owner }: { owner: string }) {
               {units[Math.floor((next - 1) / 6)].name} →
             </B>
           </section>
+          <Speaker french />
+          <FrenchTools owner={owner} lessons={lessons} />
           {count === 180 && <FrenchBridge owner={owner} />}
           <Checkpoints owner={owner} lessons={lessons} />
           <div className="grid grid-cols-3 gap-2">
@@ -297,6 +306,7 @@ function Study({
   function patch(v: Partial<Lesson>) {
     const revision = receipt.current?.revision ?? lesson.revision;
     const updated = { ...lesson, revision, ...v };
+    if (done(updated) && !done(lesson)) note(owner, "French", unit.name);
     change(updated);
     set(
       store(key, updated)
@@ -352,24 +362,12 @@ function Study({
       window.removeEventListener("online", online);
     };
   }, [owner, day, lesson, key, again, remote, sending, onSave]);
-  useEffect(() => () => window.speechSynthesis?.cancel(), []);
+  useEffect(() => () => stopVoice(), []);
   function play(text: string, rate: number) {
-    if (!window.speechSynthesis) {
-      audioFail(true);
-      return;
-    }
-    speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = "fr-FR";
-    utterance.rate = rate;
-    const voice = speechSynthesis
-      .getVoices()
-      .find((v) => v.lang.startsWith("fr"));
-    if (voice) utterance.voice = voice;
-    utterance.onerror = (e) => {
-      if (!["canceled", "interrupted"].includes(e.error)) audioFail(true);
-    };
-    speechSynthesis.speak(utterance);
+    audioFail(false);
+    void narrate(text, "french", "fr", rate < 0.8 ? 0.78 : 1).then((ok) =>
+      audioFail(!ok),
+    );
   }
   const missing = skills.filter((s) => !lesson[s]);
   const saving = sending || !!remote;
@@ -467,6 +465,7 @@ function Study({
         </section>
         <section id="listening" className={card}>
           <h2 className="font-bold">02 · Listen</h2>
+          <Speaker french />
           <div className="flex gap-2">
             <B disabled={recording} onClick={() => play(sound, 0.9)}>
               ▶ Play

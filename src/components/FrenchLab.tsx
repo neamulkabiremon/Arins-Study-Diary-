@@ -1,4 +1,5 @@
 "use client";
+import { narrate } from "@/lib/narration";
 import { useState, useEffect } from "react";
 import { Button as B } from "./ui/Button";
 import { SpokenAnswer } from "./SpokenAnswer";
@@ -15,12 +16,7 @@ const norm = (s: string) =>
     .replace(/\s+/g, " ")
     .trim();
 function listen(text: string, slow = false) {
-  if (!window.speechSynthesis) return;
-  speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(text);
-  u.lang = "fr-FR";
-  u.rate = slow ? 0.62 : 0.92;
-  speechSynthesis.speak(u);
+  void narrate(text, "french", "fr", slow ? 0.78 : 1);
 }
 async function tutor(message: string) {
   let result = "";

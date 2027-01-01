@@ -1,4 +1,6 @@
 "use client";
+import { StudySync } from "./StudySync";
+import { narrate, stopVoice } from "@/lib/narration";
 import { useState } from "react";
 import { read, store } from "@/lib/practice";
 import { bridgeKey } from "@/lib/french-plan";
@@ -101,9 +103,22 @@ export default function FrenchBridge({ owner }: { owner: string }) {
         Start after an A1 practice test. Revisit weaker skills first. These are
         extension drills, not a full A2 qualification.
       </p>
-      <p className="text-sm">
-        {done.length}/60 complete · Checklist saved on this device
-      </p>
+      <p className="text-sm">{done.length}/60 complete · Extension checklist</p>
+      <StudySync
+        resource="bridge"
+        owner={owner}
+        value={done}
+        apply={(value) => {
+          if (!Array.isArray(value)) return;
+          if (!store(key, value)) throw Error();
+          set(value);
+          choose(
+            Array.from({ length: 60 }, (_, i) => i).find(
+              (i) => !value.includes(i),
+            ) ?? 59,
+          );
+        }}
+      />
       <select
         aria-label="Extension day"
         className="border rounded-xl w-full px-3"
@@ -111,7 +126,7 @@ export default function FrenchBridge({ owner }: { owner: string }) {
         onChange={(e) => {
           choose(Number(e.target.value));
           fail("");
-          window.speechSynthesis?.cancel();
+          stopVoice();
         }}
       >
         {Array.from({ length: 60 }, (_, i) => (
@@ -135,14 +150,9 @@ export default function FrenchBridge({ owner }: { owner: string }) {
         <button
           className="underline"
           onClick={() => {
-            if (!window.speechSynthesis)
-              return fail("Open the transcript to read the dialogue.");
-            window.speechSynthesis.cancel();
-            const u = new SpeechSynthesisUtterance(line);
-            u.lang = "fr-FR";
-            u.rate = 0.88;
-            u.onerror = () => fail("Audio unavailable. Open the transcript.");
-            window.speechSynthesis.speak(u);
+            void narrate(line, "french", "fr").then((ok) => {
+              if (!ok) fail("Audio unavailable. Open the transcript.");
+            });
           }}
         >
           Listen in French
@@ -162,7 +172,12 @@ export default function FrenchBridge({ owner }: { owner: string }) {
               return fail("Storage unavailable. Progress hasn’t saved.");
             set(next);
             fail("");
-            if (!done.includes(day) && day < 59) choose(day + 1);
+            if (!done.includes(day)) {
+              const remaining = Array.from({ length: 60 }, (_, i) => i).filter(
+                (i) => !next.includes(i),
+              );
+              choose(remaining.find((i) => i > day) ?? remaining[0] ?? day);
+            }
           }}
         >
           {done.includes(day) ? "Undo completion" : "Complete practice"}

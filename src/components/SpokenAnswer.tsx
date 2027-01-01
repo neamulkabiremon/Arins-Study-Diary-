@@ -1,4 +1,5 @@
 "use client";
+import { stopVoice, unlockVoice } from "@/lib/narration";
 import { useState, useEffect, useRef } from "react";
 import { getSessionUser, getToken } from "@/lib/session";
 import { resolveApiBase } from "@/lib/api-base";
@@ -29,6 +30,7 @@ export function SpokenAnswer({
   editor,
   onChange,
   onSubmit,
+  live = false,
   course = false,
   french,
   limit,
@@ -38,6 +40,7 @@ export function SpokenAnswer({
 }: {
   answer: string;
   editor?: React.MutableRefObject<(() => void) | null>;
+  live?: boolean;
   course?: boolean;
   onSubmit?: (text: string, stats: Delivery, clip?: Blob) => void;
   onChange: (s: string, d?: Delivery) => void;
@@ -68,7 +71,9 @@ export function SpokenAnswer({
       type(true);
       requestAnimationFrame(() => field.current?.focus());
     };
-    return () => { editor.current = null; };
+    return () => {
+      editor.current = null;
+    };
   }, [editor]);
   useEffect(() => {
     alive.current = true;
@@ -109,6 +114,8 @@ export function SpokenAnswer({
     onRecording(false);
   }
   async function record() {
+    stopVoice();
+    unlockVoice();
     fail("");
     set("starting");
     onRecording(true);
@@ -185,6 +192,7 @@ export function SpokenAnswer({
         throw Error(
           data.error || "Could not transcribe. Try a shorter recording.",
         );
+      if (!alive.current || getSessionUser()?.id !== owner) return;
       const { text, ...details } = data;
       measure(details);
       edit(text);
@@ -238,20 +246,26 @@ export function SpokenAnswer({
       {url && <audio ref={player} controls className="w-full" src={url} />}
       {state === "review" && (
         <div className="space-y-2">
-          {onSubmit && localStorage.getItem("shared:" + owner) !== "yes" && (
-            <label className="block p-2 text-sm">
-              <input
-                type="checkbox"
-                checked={retain}
-                onChange={(e) => keep(e.target.checked)}
-              />{" "}
-              Keep this recording on this device for comparison after grading
-            </label>
-          )}
+          {!live &&
+            onSubmit &&
+            localStorage.getItem("shared:" + owner) !== "yes" && (
+              <label className="block p-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={retain}
+                  onChange={(e) => keep(e.target.checked)}
+                />{" "}
+                Keep this recording on this device for comparison after grading
+              </label>
+            )}
           <Button onClick={transcribe}>
-            {onSubmit ? "Submit & grade" : "Transcribe recording"}
+            {live
+              ? "Send recording"
+              : onSubmit
+                ? "Submit & grade"
+                : "Transcribe recording"}
           </Button>
-          {onSubmit && (
+          {onSubmit && !live && (
             <p className="text-sm">
               Frog AI will grade your transcript using your profile and notes.
               You can edit it and grade again.
@@ -320,7 +334,11 @@ export function SpokenAnswer({
             set("idle");
           }}
         >
-          {onSubmit ? "Submit & grade" : "Confirm transcript"}
+          {live
+            ? "Send recording"
+            : onSubmit
+              ? "Submit & grade"
+              : "Confirm transcript"}
         </Button>
       )}
       {state === "idle" && (

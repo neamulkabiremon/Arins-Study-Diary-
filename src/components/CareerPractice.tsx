@@ -1,4 +1,7 @@
 "use client";
+import { narrate, stopVoice } from "@/lib/narration";
+import { note } from "@/lib/learning-week";
+import Speaker from "./Speaker";
 import { request, titles } from "./PracticeLinks";
 import { useState, useEffect, useMemo, useRef } from "react";
 import Link from "next/link";
@@ -10,6 +13,7 @@ import {
   interviewOrder,
 } from "@/lib/interview-plan";
 import dynamic from "next/dynamic";
+const InterviewLab = dynamic(() => import("./InterviewLab"), { ssr: false });
 const PracticeExample = dynamic(() => import("./InterviewExample"));
 const DomainLessons = dynamic(() =>
   import("./DomainLessons").then((m) => m.DomainLessons),
@@ -273,6 +277,7 @@ function Studio({
     for (const r of a.results)
       if (!first.has(r.index)) first.set(r.index, r.score);
   const seenMock = mock.filter((n) => first.has(n));
+  useEffect(() => () => stopVoice(), [draft?.pos]);
   const current = draft?.rows[draft.pos],
     q = current && bank[current.index],
     simulation = draft?.mode === "Simulation";
@@ -507,6 +512,12 @@ function Studio({
         try {
           await request("interview", log);
           onSave(log);
+          note(
+            owner,
+            "Interview",
+            bank[graded.index].category || "Spoken answer",
+            graded.score * 10,
+          );
           setLogStatus("Answer and feedback saved to your account.");
           if (audio && getSessionUser()?.id === owner)
             try {
@@ -627,20 +638,19 @@ function Studio({
             )
           ) : (
             <>
-              {typeof window !== "undefined" && "speechSynthesis" in window && (
-                <B
-                  variant="secondary"
-                  onClick={() => {
-                    if (recording) return;
-                    const u = new SpeechSynthesisUtterance(q.q);
-                    u.lang = q.category === "French A1" ? "fr-FR" : "en-GB";
-                    speechSynthesis.cancel();
-                    speechSynthesis.speak(u);
-                  }}
-                >
-                  Listen
-                </B>
-              )}
+              <B
+                variant="secondary"
+                disabled={recording}
+                onClick={() =>
+                  void narrate(
+                    q.q,
+                    "interview",
+                    q.category === "French A1" ? "fr" : "en",
+                  )
+                }
+              >
+                Listen
+              </B>
               {!simulation && (
                 <PracticeExample
                   key={current.index}
@@ -1080,6 +1090,13 @@ function Studio({
           </>
         ) : (
           <>
+            <Speaker />
+            <InterviewLab
+              owner={owner}
+              profile={data.profile || ""}
+              facts={facts}
+              intro={data.intro || ""}
+            />
             <details>
               <summary className="cursor-pointer font-bold">
                 My interview profile
