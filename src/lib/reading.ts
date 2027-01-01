@@ -10,7 +10,16 @@ export type Guide = {
 };
 export type Book = Guide & { id: string; topic: string };
 export type Review = { level: number; due: string };
+export type Exercise = {
+  name: string;
+  why: string;
+  task: string;
+  check: string;
+};
 export type Reading = {
+  extra?: Exercise[];
+  journal?: Record<string, { response: string; done?: string }>;
+  cursor?: number;
   id: string;
   guide?: Guide;
   note?: string;

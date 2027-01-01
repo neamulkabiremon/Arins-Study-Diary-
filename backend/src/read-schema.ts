@@ -17,10 +17,30 @@ const guide = z
     action: line(160),
   })
   .strict();
+const exercise = z
+  .object({
+    name: line(100),
+    why: line(600),
+    task: line(190),
+    check: line(260),
+  })
+  .strict();
+const practice = z
+  .object({
+    response: z.string().max(1000),
+    done: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .optional(),
+  })
+  .strict();
 const state = z
   .object({
     id: z.string().regex(/^[a-z0-9-]{1,50}$/),
     guide: guide.optional(),
+    extra: z.array(exercise).max(100).optional(),
+    journal: z.record(z.string().regex(/^\d{1,3}$/), practice).optional(),
+    cursor: z.number().int().min(0).max(200).optional(),
     note: z.string().max(2000).optional(),
     saved: z.boolean().optional(),
     finished: z.boolean().optional(),
