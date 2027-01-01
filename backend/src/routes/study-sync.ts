@@ -1,3 +1,4 @@
+import {library} from "../read-schema.js";
 import type { APIGatewayProxyEventV2 } from "aws-lambda";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -107,7 +108,8 @@ export async function studySync(event: APIGatewayProxyEventV2) {
   if (event.queryStringParameters?.key === "hsc2027" && !features.hsc) return json(403,{error:"HSC disabled"},event);
   const key = event.queryStringParameters?.key || "";
   if(key==="bridge"&&!features.french)return json(403,{error:"French disabled"},event);
-  if (key !== "bridge" && key !== "hsc2027" && key !== "cards" && key !== "exams" && !day.safeParse(key).success)
+  if(key==="read"&&!features.diary)return json(403,{error:"Study disabled"},event);
+  if (key !== "read" && key !== "bridge" && key !== "hsc2027" && key !== "cards" && key !== "exams" && !day.safeParse(key).success)
     return json(400, { error: "Invalid study key" }, event);
   const col = (await getDb()).collection<{
     _id: string;
@@ -128,7 +130,7 @@ export async function studySync(event: APIGatewayProxyEventV2) {
     .object({
       version: z.string().uuid().nullable(),
       value:
-        key==="bridge"?bridge:key==="cards"?cards:key === "hsc2027" ? hsc : (key === "exams" ? exams : draft).nullable(),
+        key==="read"?library:key==="bridge"?bridge:key==="cards"?cards:key === "hsc2027" ? hsc : (key === "exams" ? exams : draft).nullable(),
     })
     .safeParse(parseJsonBody(event));
   if (!parsed.success) return json(400, { error: "Invalid study file" }, event);

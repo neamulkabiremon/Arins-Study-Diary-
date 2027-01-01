@@ -2,7 +2,15 @@
 import Link from "next/link";
 import { useDiary } from "@/lib/diary-store";
 import { getSessionUser } from "@/lib/session";
-export function DraftStep({ title, label }: { title: string; label: string }) {
+export function DraftStep({
+  title,
+  label,
+  tag = "HSC",
+}: {
+  title: string;
+  label: string;
+  tag?: "HSC" | "Reading";
+}) {
   const { demoMode, tomorrowDate } = useDiary();
   return (
     <Link
@@ -16,7 +24,7 @@ export function DraftStep({ title, label }: { title: string; label: string }) {
           JSON.stringify([
             {
               title: title.slice(0, 200),
-              tags: ["HSC"],
+              tags: [tag],
               isFrog: false,
               clientId: crypto.randomUUID(),
               uncertain: false,

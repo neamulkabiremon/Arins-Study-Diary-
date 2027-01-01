@@ -7,6 +7,7 @@ export function NavIconSvg({
   name: NavIcon;
   className?: string;
 }) {
+  if (name === "book") return <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg>;
   if (name === "home") {
     return (
       <svg className={className} viewBox="0 0 24 24" fill="none" aria-hidden>

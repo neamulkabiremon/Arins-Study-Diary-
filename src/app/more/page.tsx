@@ -29,7 +29,7 @@ export default function More() {
     <div className="mx-auto max-w-3xl space-y-6">
       <h1 className="font-display text-3xl">{tr("More")}</h1>
       {Object.entries({
-        Study: ["/practice", "/exam", "/review", "/life"],
+        Study: ["/practice", "/read", "/exam", "/review", "/life"],
         Together: ["/together", "/date", "/rewards"],
         Tools: ["/money", "/plugins", "/humanize", "/emon"],
       }).map(([title, links]) => {

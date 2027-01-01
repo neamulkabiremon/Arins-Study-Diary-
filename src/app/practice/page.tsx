@@ -212,6 +212,7 @@ function Desk({ owner }: { owner: string }) {
       </Link>}
       {!test && owner !== "demo" && <CareerLinks {...access} />}
       {!test&&hsc&&<Link href="/practice/hsc" className="block rounded-2xl bg-lavender-soft p-4 text-lavender-deep"><strong className="block text-lg">HSC 2027 · Science →</strong>Jashore Board · Chapter tracker, 3 revisions &amp; assessments</Link>}
+      {!test&&<Link href="/read" className="flex gap-3 items-center justify-between rounded-2xl border border-emerald-900/10 p-5 bg-white"><span><strong className="font-display text-xl">Read</strong><span className="block text-sm text-ink-muted">Revisit a book, test your memory and put one idea to work.</span></span><span aria-hidden>→</span></Link>}
       {error && <p role="alert">{error}</p>}
       {test ? (
         <section className="panel space-y-4">

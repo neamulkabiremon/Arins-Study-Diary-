@@ -48,6 +48,8 @@ export const NAV_ITEMS = [
   {
     href:"/practice",label:"Practice",short:"Practice",icon:"review" as const,moreOnly:true,feature:"diary" as const,
   },{
+    href:"/read",label:"Read",short:"Read",icon:"book" as const,moreOnly:true,feature:"diary" as const,
+  },{
     href: "/exam",label:"Exam studio",short:"Exams",icon:"calendar" as const,moreOnly:true,feature:"diary" as const,
   },
   {
