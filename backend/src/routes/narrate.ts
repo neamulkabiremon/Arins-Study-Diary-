@@ -1,3 +1,4 @@
+import { reserve } from "./studio-meter.js";
 import type { APIGatewayProxyEventV2 } from "aws-lambda";
 import { PollyClient, SynthesizeSpeechCommand } from "@aws-sdk/client-polly";
 import { requireUser } from "../auth.js";
@@ -6,18 +7,23 @@ import { json, parseJsonBody } from "../http.js";
 import { z } from "zod";
 
 const client = new PollyClient({ maxAttempts: 1 });
+const expressive = new PollyClient({
+  region: "ap-southeast-1",
+  maxAttempts: 1,
+});
 export const prompt = z
   .object({
     track: z.enum(["interview", "french"]),
     language: z.enum(["en", "fr"]),
+    premium: z.boolean().optional(),
     alternate: z.boolean(),
     text: z.string().trim().min(1).max(600),
   })
   .strict();
 export async function speak(p: z.infer<typeof prompt>) {
-  const result = await client.send(
+  const result = await (p.premium ? expressive : client).send(
     new SynthesizeSpeechCommand({
-      Engine: "neural",
+      Engine: p.premium ? "generative" : "neural",
       TextType: "text",
       Text: p.text,
       OutputFormat: "mp3",
@@ -27,7 +33,9 @@ export async function speak(p: z.infer<typeof prompt>) {
             ? "Remi"
             : "Lea"
           : p.alternate
-            ? "Gregory"
+            ? p.premium
+              ? "Matthew"
+              : "Gregory"
             : "Danielle",
     }),
     { abortSignal: AbortSignal.timeout(8000) },
@@ -43,6 +51,11 @@ export async function narrate(event: APIGatewayProxyEventV2) {
     return json(400, { error: "Invalid speech request" }, event);
   if (!user.features[parsed.data.track])
     return json(403, { error: "Track disabled" }, event);
+  if (
+    parsed.data.premium &&
+    (parsed.data.track !== "interview" || parsed.data.language !== "en")
+  )
+    return json(400, { error: "Unsupported voice" }, event);
   const ownerId = user.id,
     hour = Math.floor(Date.now() / 3600000);
   const counter = await (
@@ -76,6 +89,11 @@ export async function narrate(event: APIGatewayProxyEventV2) {
     );
   if (!counter || counter.used > 12000)
     return json(429, { error: "Voice allowance reached" }, event);
+  if (
+    parsed.data.track === "interview" &&
+    !(await reserve(ownerId, 0, parsed.data.text.length, parsed.data.premium))
+  )
+    return json(429, { error: "Interview voice limit reached" }, event);
   try {
     const response = json(200, { audio: await speak(parsed.data) }, event);
     if (typeof response === "object")

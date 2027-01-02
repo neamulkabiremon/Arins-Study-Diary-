@@ -1,5 +1,6 @@
 "use client";
 
+import VoiceLimits from "./VoiceLimits";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/Button";
@@ -166,6 +167,7 @@ function PersonCard({
         </div>
       </div>
 
+      <VoiceLimits key={person.id} id={person.id}/>
       <div className="mt-4 grid grid-cols-3 gap-2 text-center">
         <div className="rounded-xl bg-lavender-soft/50 px-2 py-2.5">
           <p className="font-display text-xl text-ink">

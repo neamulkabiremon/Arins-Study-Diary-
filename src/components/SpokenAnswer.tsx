@@ -10,7 +10,7 @@ export type Delivery = {
   pauses: number;
   uncertain: string[];
 };
-async function encode(blob: Blob) {
+export async function encode(blob: Blob) {
   const ctx = new OfflineAudioContext(1, 1, 16000);
   const audio = await ctx.decodeAudioData(await blob.arrayBuffer());
   const samples = audio.getChannelData(0);

@@ -2,7 +2,9 @@
 import { useState, useEffect } from "react";
 import { narrate, voiceKey, stopVoice } from "@/lib/narration";
 export default function Speaker({ french = false }: { french?: boolean }) {
-  const [value, set] = useState(() => localStorage.getItem(voiceKey()) || "0");
+  const [value, set] = useState(
+    () => localStorage.getItem(voiceKey(french)) || "0",
+  );
   useEffect(() => () => stopVoice(), []);
   return (
     <div className="flex items-center flex-wrap gap-2 text-sm">
@@ -13,7 +15,7 @@ export default function Speaker({ french = false }: { french?: boolean }) {
           value={value}
           onChange={(e) => {
             stopVoice();
-            localStorage.setItem(voiceKey(), e.target.value);
+            localStorage.setItem(voiceKey(french), e.target.value);
             set(e.target.value);
           }}
         >

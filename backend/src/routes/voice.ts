@@ -1,3 +1,4 @@
+import { reserve } from "./studio-meter.js";
 import type { APIGatewayProxyEventV2 } from "aws-lambda";
 import {
   StartStreamTranscriptionCommand,
@@ -99,6 +100,15 @@ export async function voice(event: APIGatewayProxyEventV2) {
     return json(
       429,
       { error: "Hourly voice limit reached. Try again next hour." },
+      event,
+    );
+  if (
+    !body.course &&
+    !(await reserve(ownerId, Math.ceil(pcm.length / 32000), 0))
+  )
+    return json(
+      429,
+      { error: "Voice allowance reached. Continue by typing." },
       event,
     );
   try {

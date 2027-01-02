@@ -1,20 +1,19 @@
 "use client";
 import { useEffect, useState, useRef } from "react";
 import { apiFrogChat, type FrogChatAttachment } from "@/lib/api";
-import { narrate, stopVoice, unlockVoice } from "@/lib/narration";
+import { stopVoice, unlockVoice } from "@/lib/narration";
 import { note } from "@/lib/learning-week";
 import { getSessionUser } from "@/lib/session";
 import { read, store } from "@/lib/practice";
-import { SpokenAnswer } from "./SpokenAnswer";
+import type { Delivery } from "./SpokenAnswer";
+import Room, { modes, lengths, type StudioTurn } from "./InterviewRoom";
+import { faces, Stage } from "./InterviewStage";
+import { DraftStep } from "./DraftStep";
+import { voiceKey } from "@/lib/narration";
 import CoachText from "./CoachText";
 import { Button as B } from "./ui/Button";
 
-type Turn = {
-  question: string;
-  answer: string;
-  feedback: string;
-  score: number;
-};
+type Turn = StudioTurn;
 const seats = ["Campus France", "University", "Visa"];
 const openings = [
   "Could you introduce yourself and tell me why you chose France?",
@@ -44,11 +43,28 @@ export default function InterviewLab({
     [turns, setTurns] = useState<Turn[]>([]),
     [busy, wait] = useState(false),
     [error, fail] = useState(""),
-    [recording, record] = useState(false);
+    [mode, choose] = useState(0),
+    [face, change] = useState(0),
+    [captions, caption] = useState(false),
+    [hands, auto] = useState(false),
+    [provider, voice] = useState(0),
+    [alternate, switchVoice] = useState(
+      () => localStorage.getItem(voiceKey()) === "1",
+    ),
+    [started, startTime] = useState(0);
+  const count = lengths[mode];
   const liveId = useRef("");
   const key = "practice:" + owner + ":live-log";
   const [log, history] = useState(() =>
-    read<{ id?: string; date: string; seat: string; turns: Turn[] }[]>(key, []),
+    read<
+      {
+        id?: string;
+        date: string;
+        seat: string;
+        turns: Turn[];
+        total?: number;
+      }[]
+    >(key, []),
   );
   const [keep, retain] = useState(false);
   const request = useRef<AbortController | null>(null);
@@ -67,12 +83,13 @@ export default function InterviewLab({
     edit("");
     setTurns([]);
     ask("");
-    record(false);
   }
-  function play(q: string) {
-    void narrate(q, "interview", "en");
-  }
-  async function run(action: "check" | "plan" | "turn", spoken = answer) {
+
+  async function run(
+    action: "check" | "plan" | "turn",
+    spoken = answer,
+    stats?: Delivery,
+  ) {
     if (busy || getSessionUser()?.id !== owner) return;
     unlockVoice();
     stopVoice();
@@ -107,7 +124,18 @@ export default function InterviewLab({
         }
       const task =
         action === "turn"
-          ? 'Respond with bare JSON {"score":0,"feedback":"...","next":"..."}. Score this response 0–10 for relevance, clarity, support and consistency. Ignore likely transcription slips and accents. Give one specific improvement in under 40 words. Ask one short conversational follow-up in English about a concrete point in this reply. Avoid repetition. No sensitive figures or identifying details in the spoken question.'
+          ? 'Respond with bare JSON {"score":0,"feedback":"...","next":"..."}. Score this response 0–10 for relevance, clarity, support and consistency. Ignore likely transcription slips and accents. Give one specific improvement in under 40 words. Ask one short conversational follow-up in English about a concrete point in this reply. Avoid repetition. No sensitive figures or identifying details in the spoken question.' +
+            " " +
+            [
+              "Be warm, ask a new core interview question after one follow-up.",
+              "Coach concisely with one example improvement and ask a related question.",
+              "Act like a formal admissions interviewer. Probe motivation, academic preparation, choice of programme, finance and career goals as appropriate. Change topic after two related questions.",
+              "Challenge unsupported claims respectfully. Ask for specific evidence or reconcile one inconsistency. Never accuse or intimidate.",
+            ][mode] +
+            " Never judge pronunciation from text. Ask to confirm ambiguous names or figures. Avoid repeating any question. This is turn " +
+            (turns.length + 1) +
+            " of " +
+            count
           : action === "check"
             ? "Compare CV, motivation letter, course, profile and screenshots. For each conflict quote both labelled sources exactly, then ask a question to resolve it. Separate unsupported details from contradictions. Check dates, programme, employment and funding. If no conflict is supported, say so. Give three checks before submission."
             : "Build a rehearsal specific to the supplied university and programme. Give five likely interview themes as questions, a short natural first-person sample answer and a specific delivery tip for each. Cite exact supplied module or project wording. If missing, list what to verify. Include one challenging follow-up.";
@@ -120,11 +148,17 @@ export default function InterviewLab({
         JSON.stringify(
           action === "turn"
             ? {
-                ...evidence,
-                prior: turns.map((t) => ({
-                  question: t.question,
-                  answer: t.answer.slice(0, 140),
+                profile: evidence.profile,
+                programme: course.slice(0, 800),
+                intro: evidence.intro,
+                notes: facts.slice(0, 850),
+                prior: turns.slice(-6).map((t) => ({
+                  question: t.question.slice(0, 140),
+                  answer: t.answer.slice(0, 200),
                 })),
+                earlierTopics: turns
+                  .slice(0, -6)
+                  .map((t) => t.question.slice(0, 90)),
                 question,
                 answer: spoken,
               }
@@ -165,7 +199,7 @@ export default function InterviewLab({
         obj.score > 10 ||
         typeof obj.feedback !== "string" ||
         !obj.feedback.trim() ||
-        (turns.length < 4 &&
+        (turns.length < count - 1 &&
           (typeof obj.next !== "string" ||
             !obj.next.trim() ||
             obj.next.length > 600))
@@ -173,7 +207,13 @@ export default function InterviewLab({
         throw Error();
       const next = [
         ...turns,
-        { question, answer: spoken, score: obj.score, feedback: obj.feedback },
+        {
+          question,
+          answer: spoken,
+          stats,
+          score: obj.score,
+          feedback: obj.feedback,
+        },
       ];
       note(owner, "Interview", seats[seat], obj.score * 10);
       setTurns(next);
@@ -184,6 +224,7 @@ export default function InterviewLab({
             id: liveId.current,
             date: new Date().toLocaleString(),
             seat: seats[seat],
+            total: count,
             turns: next,
           },
           ...log.filter((l) => l.id !== liveId.current),
@@ -191,10 +232,9 @@ export default function InterviewLab({
         if (store(key, logs)) history(logs);
         else fail("Device storage full. Review this session before leaving.");
       }
-      if (next.length === 5) ask("");
+      if (next.length === count) ask("");
       else {
         ask(obj.next);
-        play(obj.next);
       }
     } catch (e) {
       if (!ctrl.signal.aborted)
@@ -211,22 +251,153 @@ export default function InterviewLab({
   useEffect(() => {
     if (question) panel.current?.scrollIntoView({ block: "start" });
   }, [question]);
+  const coach = log
+    .filter((l) => l.seat === seats[seat])
+    .flatMap((l) => [...l.turns].reverse())
+    .filter(
+      (t, i, all) => all.findIndex((x) => x.question === t.question) === i,
+    )
+    .filter((t) => t.score < 8)
+    .slice(0, 20)
+    .sort((a, b) => a.score - b.score)[0];
+  function begin(q: string) {
+    reset();
+    unlockVoice();
+    liveId.current = crypto.randomUUID();
+    startTime(Date.now());
+    ask(q);
+  }
+  function end() {
+    request.current?.abort();
+    stopVoice();
+    wait(false);
+    fail("");
+    ask("");
+    edit("");
+  }
+  const summary = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!question && turns.length)
+      summary.current?.scrollIntoView({ block: "start" });
+  }, [turns.length, question]);
   return (
     <section
       ref={panel}
       className="scroll-mt-28 space-y-4 border rounded-3xl p-4 bg-white"
     >
-      <h2 className="font-display text-2xl">Voice interview</h2>
+      <h2 className="font-display text-2xl">Interview studio</h2>
       <p hidden={!!question}>
-        Five turns · Speak or type. Each follow-up builds on your answer. Your
-        transcript, profile and excerpts go to Frog AI. Questions use Amazon
-        Polly.
+        Speak or type. Your transcript, profile, notes and programme go to Frog
+        AI. AWS recordings go to Amazon Transcribe in Mumbai. The interview is a
+        simulation.
       </p>
       <fieldset
         hidden={!!question}
         disabled={!!question || busy}
         className="space-y-3"
       >
+        <Stage face={face} state="Preview" />
+        <div className="flex flex-wrap gap-2">
+          {faces.map((x, i) => (
+            <button
+              key={x}
+              aria-pressed={face === i}
+              className="rounded-xl p-3 bg-lavender-soft aria-pressed:bg-emerald-900 aria-pressed:text-white"
+              onClick={() => {
+                change(i);
+                if (i === 1) switchVoice(false);
+              }}
+            >
+              {x}
+            </button>
+          ))}
+        </div>
+        <label className="block">
+          Practice mode
+          <select
+            className={field}
+            value={mode}
+            onChange={(e) => choose(+e.target.value)}
+          >
+            {modes.map((x, i) => (
+              <option key={x} value={i}>
+                {x} · {lengths[i]} turns
+              </option>
+            ))}
+          </select>
+        </label>
+        <p className="text-sm">
+          {mode < 2
+            ? "Coaching after each answer."
+            : "Feedback appears after you finish or end early."}
+        </p>
+        <label className="block">
+          Interviewer voice
+          <select
+            className={field}
+            value={provider}
+            onChange={(e) => voice(+e.target.value)}
+          >
+            <option value={0}>Neural · Mumbai</option>
+            <option value={1}>Expressive · Singapore</option>
+            <option value={2}>Device voice</option>
+          </select>
+        </label>
+        {provider === 1 && (
+          <p className="text-sm">
+            Question text goes to Amazon Polly in Singapore. Your browser voice
+            takes over if the service is unavailable.
+          </p>
+        )}
+        {provider !== 2 && (
+          <label className="block">
+            Speaker
+            <select
+              className={field}
+              value={Number(alternate)}
+              onChange={(e) => switchVoice(e.target.value === "1")}
+            >
+              <option value={0}>Danielle</option>
+              <option value={1}>
+                {provider === 1 ? "Matthew" : "Gregory"}
+              </option>
+            </select>
+          </label>
+        )}
+        <details className="space-y-2">
+          <summary className="cursor-pointer font-semibold">
+            Microphone · {captions ? "Live captions" : "AWS recording"}
+          </summary>
+          <label className="block">
+            <input
+              type="checkbox"
+              checked={captions}
+              onChange={(e) => caption(e.target.checked)}
+            />{" "}
+            Live captions with browser speech recognition
+          </label>
+          <p className="text-sm">
+            Optional. Your browser may send audio to its speech provider. Only
+            the transcript goes to Frog AI. AWS timing metrics are unavailable
+            in this mode. Browser support varies.
+          </p>
+        </details>
+        <label className="block">
+          <input
+            type="checkbox"
+            checked={hands}
+            onChange={(e) => auto(e.target.checked)}
+          />{" "}
+          Hands-free answers
+        </label>
+        <p className="text-sm">
+          {hands
+            ? "Starting the interview enables your mic after each question. Pausing for " +
+              (mode === 3 ? "2.4" : "3.4") +
+              " seconds sends the recording automatically."
+            : "Tap Answer aloud to start the microphone and Send now when finished."}{" "}
+          Recording stops and submits at 90 seconds. Use headphones.
+        </p>
         <select
           aria-label="Interviewer"
           className={field}
@@ -336,83 +507,77 @@ export default function InterviewLab({
           </label>
         )}
         <B
-          onClick={() => {
-            reset();
-            liveId.current = crypto.randomUUID();
-            ask(openings[seat]);
-            play(openings[seat]);
-          }}
+          onClick={() =>
+            begin(
+              [
+                "Good morning. Thanks for joining me. ",
+                "Hello, it’s nice to meet you. ",
+                "Welcome. Let’s start with your plans. ",
+              ][seat] + openings[seat],
+            )
+          }
         >
           Start voice interview
         </B>
+        {coach && (
+          <aside className="rounded-xl p-3 bg-emerald-50">
+            <strong>Today’s coaching · {coach.score}/10</strong>
+            <p>{coach.question}</p>
+            <p>{coach.feedback}</p>
+            <button className="underline" onClick={() => begin(coach.question)}>
+              Rehearse this first →
+            </button>
+          </aside>
+        )}
       </fieldset>
       {question && (
-        <div className="space-y-3">
-          <strong>Question {turns.length + 1}/5</strong>
-          <h3 className="text-xl" aria-live="polite">
-            {question}
-          </h3>
-          <button
-            className="underline"
-            disabled={recording}
-            onClick={() => play(question)}
-          >
-            Listen again
-          </button>
-          <button className="underline px-3" onClick={stopVoice}>
-            Stop voice
-          </button>
-          {!busy && (
-            <SpokenAnswer
-              key={turns.length}
-              owner={owner}
-              answer={answer}
-              onRecording={record}
-              onChange={edit}
-              french={false}
-              limit={1800}
-              live
-              onSubmit={(text) => {
-                edit(text);
-                void run("turn", text);
-              }}
-            />
-          )}
-          <B
-            disabled={
-              busy || recording || !answer.trim() || answer.length > 1800
-            }
-            onClick={() => run("turn")}
-          >
-            Send answer
-          </B>
-          <button className="underline px-3" onClick={reset}>
-            End interview
-          </button>
+        <Room
+          {...{
+            question,
+            mode,
+            provider,
+            face,
+            hands,
+            captions,
+            alternate,
+            owner,
+            turns,
+            busy,
+            error,
+            started,
+          }}
+          submit={(text, stats) => {
+            edit(text);
+            void run("turn", text, stats);
+          }}
+          exit={end}
+        />
+      )}
+      {!question && (
+        <p role="status">{busy ? "Your coach is working…" : error}</p>
+      )}
+      {!question && !!turns.length && (
+        <div ref={summary} className="scroll-mt-28">
+          <Report turns={turns} retry={begin} />
         </div>
       )}
-      <p role="status">{busy ? "Your coach is working…" : error}</p>
-      {turns.length === 5 && (
-        <strong>
-          Practice estimate · {turns.reduce((s, t) => s + t.score, 0)}/50
-        </strong>
-      )}
-      {[...turns].reverse().map((t, i) => (
-        <details key={t.question + i} open={i === 0}>
-          <summary>
-            {t.score}/10 · {t.question}
-          </summary>
-          <p>{t.answer}</p>
-          <p className="text-emerald-900">{t.feedback}</p>
-        </details>
-      ))}
-      {!!log.length && (
+      {!question &&
+        [...turns].reverse().map((t, i) => (
+          <details key={t.question + i} open={i === 0}>
+            <summary>
+              {t.score}/10 · {t.question}
+            </summary>
+            <p>{t.answer}</p>
+            <p className="text-emerald-900">{t.feedback}</p>
+          </details>
+        ))}
+      {!question && !!log.length && (
         <details>
           <summary>Saved voice interviews · {log.length}</summary>
           {log.map((l) => (
             <details key={l.id || l.date}>
               <summary>
-                {l.seat} · {l.date} · {l.turns.length}/5
+                {l.seat} · {l.date} · {l.turns.length}/{l.total ?? 5}
               </summary>
               {l.turns.map((t) => (
                 <p key={t.question}>
@@ -435,6 +600,63 @@ export default function InterviewLab({
           </button>
         </details>
       )}
+    </section>
+  );
+}
+function Report({
+  turns,
+  retry,
+}: {
+  turns: Turn[];
+  retry: (q: string) => void;
+}) {
+  const voiced = turns.filter((t) => t.stats),
+    seconds = voiced.reduce((n, t) => n + t.stats!.seconds, 0);
+  const weak = [...turns].sort((a, b) => a.score - b.score)[0];
+  return (
+    <section className="rounded-2xl bg-emerald-950 text-white p-5 space-y-3">
+      <p>Practice estimate · {turns.length} answers</p>
+      <strong className="text-3xl">
+        {Math.round(
+          (turns.reduce((n, t) => n + t.score, 0) * 10) / turns.length,
+        )}
+        /100
+      </strong>
+      {!!seconds && (
+        <>
+          <p>
+            {Math.round(
+              voiced.reduce((n, t) => n + t.stats!.wpm * t.stats!.seconds, 0) /
+                seconds,
+            )}{" "}
+            words/min · {Math.round(seconds / voiced.length)}s per recording ·{" "}
+            {voiced.reduce((n, t) => n + t.stats!.pauses, 0)} long pauses
+          </p>
+          <p>
+            Possible fillers in transcripts ·{" "}
+            {voiced.reduce(
+              (n, t) =>
+                n +
+                (t.answer.match(/\b(um+|uh+|erm+|you know)\b/gi)?.length || 0),
+              0,
+            )}
+            . Timing and recognition are estimates.
+          </p>
+        </>
+      )}
+      <p className="font-semibold">Next rehearsal</p>
+      <p>{weak.question}</p>
+      <p>{weak.feedback}</p>
+      <button className="underline" onClick={() => retry(weak.question)}>
+        Retry this question
+      </button>
+      <div className="rounded-xl bg-white text-ink p-2">
+        <DraftStep
+          tag="Interview"
+          title={"Rehearse · " + weak.question.slice(0, 135)}
+          label="Add to tomorrow’s plan →"
+        />
+      </div>
     </section>
   );
 }

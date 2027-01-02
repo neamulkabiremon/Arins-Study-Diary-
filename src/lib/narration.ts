@@ -17,14 +17,27 @@ export function stopVoice() {
   source = undefined;
   window.speechSynthesis?.cancel();
 }
-export function voiceKey() {
-  return "practice:" + getSessionUser()?.id + ":speaker";
+export function voiceKey(french = false) {
+  return (
+    "practice:" +
+    getSessionUser()?.id +
+    (french ? ":french-speaker" : ":speaker")
+  );
 }
 export async function narrate(
   text: string,
   track: "interview" | "french",
   language: "en" | "fr",
   rate = 1,
+  room?: {
+    premium: boolean;
+    device: boolean;
+    alternate: boolean;
+    start: (fallback: boolean) => void;
+    end: () => void;
+    failed: () => void;
+    level: (v: number) => void;
+  },
 ) {
   stopVoice();
   unlockVoice();
@@ -36,11 +49,14 @@ export async function narrate(
     track,
     language,
     text,
-    alternate: localStorage.getItem(voiceKey()) === "1",
+    alternate:
+      room?.alternate ??
+      localStorage.getItem(voiceKey(track === "french")) === "1",
+    premium: room?.premium || undefined,
   };
   const key = owner + JSON.stringify(payload);
   try {
-    if (!ctx) throw Error();
+    if (!ctx || room?.device) throw Error();
     let audio = clips.get(key);
     if (!audio) {
       const timer = setTimeout(() => controller.abort(), 12000);
@@ -67,7 +83,30 @@ export async function narrate(
     source = node;
     node.buffer = audio;
     node.playbackRate.value = rate;
-    node.connect(ctx.destination);
+    if (room) {
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 256;
+      node.connect(analyser);
+      analyser.connect(ctx.destination);
+      const data = new Uint8Array(128);
+      const draw = () => {
+        if (active !== controller || node !== source) return;
+        analyser.getByteTimeDomainData(data);
+        room.level(
+          Math.min(1, Math.max(...data.map((x) => Math.abs(x - 128))) / 42),
+        );
+        requestAnimationFrame(draw);
+      };
+      node.onended = () => {
+        if (active === controller) {
+          source = undefined;
+          room.level(0);
+          room.end();
+        }
+      };
+      room.start(false);
+      draw();
+    } else node.connect(ctx.destination);
     node.start();
     return true;
   } catch {
@@ -80,6 +119,17 @@ export async function narrate(
     const u = new SpeechSynthesisUtterance(text);
     u.lang = language === "fr" ? "fr-FR" : "en-US";
     u.rate = rate;
+    if (room) {
+      u.onstart = () => {
+        if (active === controller) room.start(true);
+      };
+      u.onend = () => {
+        if (active === controller) room.end();
+      };
+      u.onerror = () => {
+        if (active === controller) room.failed();
+      };
+    }
     window.speechSynthesis.speak(u);
     return true;
   }

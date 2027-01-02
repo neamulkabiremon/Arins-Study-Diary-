@@ -9,7 +9,7 @@ export function DraftStep({
 }: {
   title: string;
   label: string;
-  tag?: "HSC" | "Reading";
+  tag?: "HSC" | "Reading" | "Interview";
 }) {
   const { demoMode, tomorrowDate } = useDiary();
   return (

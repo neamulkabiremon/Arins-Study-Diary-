@@ -21,6 +21,7 @@ const owned = [
 ];
 const authored = ["date_plans", "encouragement_notes"];
 const filters = (id: string): Array<[string, Record<string, string>]> => [
+  ["interview_meter",{_id:id}],
   ...owned.map(
     (name) => [name, { ownerId: id }] as [string, Record<string, string>],
   ),
