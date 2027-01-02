@@ -606,6 +606,40 @@ export function HscQuiz({
                 {quiz.items.length - points(quiz)} incorrect ·{" "}
                 {quiz.flags.filter(Boolean).length} flagged
               </p>
+              <p className="text-sm">
+                AI practice · {quiz.items.filter((item) => item.source).length}/
+                {quiz.items.length} with source excerpts. Verify explanations
+                against your textbook.
+              </p>
+              {mistakes.length > 0 && (
+                <details>
+                  <summary className="cursor-pointer font-semibold">
+                    Review weak answers
+                  </summary>
+                  {quiz.items.map((item, i) =>
+                    quiz.answers[i] !== item.correct || quiz.flags[i] ? (
+                      <button
+                        key={i}
+                        className="block text-left w-full py-3 border-t"
+                        onClick={() => {
+                          show(i);
+                          top();
+                        }}
+                      >
+                        <strong>
+                          {i + 1} ·{" "}
+                          {quiz.answers[i] === item.correct
+                            ? "Flagged"
+                            : quiz.answers[i] < 0
+                              ? "Skipped"
+                              : "Missed"}
+                        </strong>{" "}
+                        {item.q}
+                      </button>
+                    ) : null,
+                  )}
+                </details>
+              )}
               {!!mistakes.length && (
                 <Button
                   disabled={pending}
@@ -686,7 +720,12 @@ export function HscQuiz({
           {(quiz.submitted ||
             (quiz.mode !== "Exam" && quiz.answers[step] >= 0)) && (
             <div className="bg-ivory rounded-xl p-3 break-words">
-              <strong>
+              {quiz.answers[step] >= 0 && quiz.answers[step] !== q.correct && (
+                <p className="text-red-800">
+                  ✕ Your choice · {q.options[quiz.answers[step]]}
+                </p>
+              )}
+              <strong className="text-green-800">
                 {quiz.answers[step] === q.correct
                   ? "Correct"
                   : "Correct answer"}{" "}

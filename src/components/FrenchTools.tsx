@@ -17,6 +17,18 @@ function Phrases({ owner, lessons }: { owner: string; lessons: Lesson[] }) {
     [shown, show] = useState(false),
     [error, fail] = useState(""),
     [retry, again] = useState<number[]>([]);
+  const [dictate, toggle] = useState(false),
+    [typed, edit] = useState(""),
+    [checked, grade] = useState(false);
+  function clean(s: string) {
+    return s
+      .toLowerCase()
+      .normalize("NFC")
+      .replace(/[’]/g, "'")
+      .replace(/[?!.,;:«»]/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
   const pairs = units.flatMap((u) => u.pairs);
   const unlocked = Math.min(
     30,
@@ -49,6 +61,8 @@ function Phrases({ owner, lessons }: { owner: string; lessons: Lesson[] }) {
     if (!store(key, updated))
       return fail("Storage unavailable. Review not saved.");
     note(owner, "Recall", pairs[id][0], pass ? 100 : 0);
+    edit("");
+    grade(false);
     set(updated);
     show(false);
     fail("");
@@ -63,8 +77,100 @@ function Phrases({ owner, lessons }: { owner: string; lessons: Lesson[] }) {
         From your opened units · Missed phrases return tomorrow. Successful
         recalls move to 1, 3, 7, 14 and 30 days. Saved on this device.
       </p>
+      <button
+        className="underline min-h-11"
+        aria-pressed={dictate}
+        onClick={() => {
+          stopVoice();
+          toggle(!dictate);
+          show(false);
+          grade(false);
+          edit("");
+          fail("");
+        }}
+      >
+        {dictate ? "Switch to recall" : "Try listening dictation"}
+      </button>
       {id === undefined ? (
         <p>Today’s queue is clear.</p>
+      ) : dictate ? (
+        <div className="space-y-3">
+          <p>
+            Write what you hear. Accents count. Punctuation and capitals are
+            ignored.
+          </p>
+          <div className="flex gap-2">
+            {[1, 0.78].map((speed) => (
+              <B
+                key={speed}
+                variant="secondary"
+                onClick={() =>
+                  void narrate(pairs[id][0], "french", "fr", speed).then((ok) =>
+                    fail(
+                      ok
+                        ? ""
+                        : "Audio unavailable. Switch to recall or try again.",
+                    ),
+                  )
+                }
+              >
+                {speed === 1 ? "Listen" : "Slow"}
+              </B>
+            ))}
+          </div>
+          <input
+            className="field w-full"
+            lang="fr"
+            aria-label="French dictation"
+            spellCheck={false}
+            autoComplete="off"
+            autoCorrect="off"
+            value={typed}
+            disabled={checked}
+            onChange={(e) => edit(e.target.value)}
+          />
+          {!checked ? (
+            <B disabled={!typed.trim()} onClick={() => grade(true)}>
+              Check dictation
+            </B>
+          ) : (
+            <>
+              <div
+                role="status"
+                className={
+                  "rounded-xl p-3 " +
+                  (clean(typed) === clean(pairs[id][0])
+                    ? "bg-green-50 text-green-900"
+                    : "bg-red-50 text-red-900")
+                }
+              >
+                <strong>
+                  {clean(typed) === clean(pairs[id][0])
+                    ? "✓ Correct"
+                    : "Check the highlighted words"}
+                </strong>
+                <p lang="fr">
+                  {pairs[id][0].split(" ").map((w, i) => (
+                    <span
+                      key={i}
+                      className={
+                        clean(w) !== (clean(typed).split(" ")[i] ?? "")
+                          ? "underline font-bold"
+                          : ""
+                      }
+                    >
+                      {w}{" "}
+                    </span>
+                  ))}
+                </p>
+                <p>{pairs[id][1]}</p>
+              </div>
+              <B onClick={() => mark(clean(typed) === clean(pairs[id][0]))}>
+                Save & next
+              </B>
+            </>
+          )}
+        </div>
       ) : (
         <div className="space-y-3">
           <strong>{pairs[id][1]}</strong>

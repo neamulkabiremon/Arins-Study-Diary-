@@ -153,13 +153,14 @@ export function StudySync({
         busy.current = false;
       }
     }
-    let timer = setTimeout(run, autoSync ? 150 : 450);
+    let timer = setTimeout(run, reading ? 450 : autoSync ? 150 : 450);
     return () => {
       stop = true;
       clearTimeout(timer);
     };
   }, [
     serialized,
+    reading,
     autoSync,
     permission,
     enabled,
@@ -225,6 +226,24 @@ export function StudySync({
       {conflict ? (
         <div className="panel">
           Another device saved changes. Compare both versions before choosing.
+          {reading &&
+            [value, conflict.value].map((v, i) =>
+              Array.isArray(v) ? (
+                <p key={i}>
+                  {i ? "Account" : "This device"} · {v.length} books with
+                  activity ·{" "}
+                  {v.reduce(
+                    (n, x) =>
+                      n +
+                      Object.values(x.journal ?? {}).filter(
+                        (e) => (e as { done?: string }).done,
+                      ).length,
+                    0,
+                  )}{" "}
+                  exercises tried · {v.filter((x) => x.note).length} notes
+                </p>
+              ) : null,
+            )}
           <details>
             <summary>Preview this device</summary>
             <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-all">

@@ -18,7 +18,11 @@ export type Exercise = {
 };
 export type Reading = {
   extra?: Exercise[];
-  journal?: Record<string, { response: string; done?: string }>;
+  journal?: Record<
+    string,
+    { mastery?: Review & { attempts: number }; response: string; done?: string }
+  >;
+  view?: "Overview" | "Lessons" | "Recall" | "Apply";
   cursor?: number;
   id: string;
   guide?: Guide;

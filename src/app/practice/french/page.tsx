@@ -536,6 +536,7 @@ function Study({
             />{" "}
             I practised aloud and checked my response.
           </label>
+          <p className="text-sm text-ink-muted">Speaking completion is self-reported. {lesson.spoken?"Transcript available for comparison.":"No transcript yet."} This check does not grade pronunciation.</p>
         </section>
         <FrenchLab
           day={day}

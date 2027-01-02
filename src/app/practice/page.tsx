@@ -202,6 +202,7 @@ function Desk({ owner }: { owner: string }) {
           {due.length} due · {mistakes.length} {mistakes.length===1?"mistake":"mistakes"} · {cards.length} {cards.length===1?"card":"cards"}
         </p>}
       </header>
+      {!test&&<nav aria-label="Learning shortcuts" className="flex flex-wrap gap-2">{[["Read","/read"],...(access.flags.french?[["French","/practice/french"]]:[]),...(access.flags.interview?[["Interview","/practice/interview"]]:[]),...(access.flags.awsExam?[["AWS","/practice/awsExam"]]:[]),...(hsc?[["HSC","/practice/hsc"]]:[])].map(([name,url])=><Link key={url} prefetch={false} href={url} className="rounded-xl bg-lavender-soft px-4 py-3 font-semibold text-lavender-deep">{name}</Link>)}</nav>}
       {!test&&owner!=="demo"&&<DailyPractice owner={owner} flags={access.flags} due={due.length} onReview={()=>begin(due.slice(0,5))}/>}
       {!test&&owner!=="demo"&&(access.flags.french||access.flags.interview)&&<WeeklyCoach owner={owner} french={access.flags.french} interview={access.flags.interview}/>}
       <StudySync owner={owner} resource="cards" value={cards} apply={v=>{if(Array.isArray(v))save(v as Card[])}}/>
@@ -212,7 +213,6 @@ function Desk({ owner }: { owner: string }) {
       </Link>}
       {!test && owner !== "demo" && <CareerLinks {...access} />}
       {!test&&hsc&&<Link href="/practice/hsc" className="block rounded-2xl bg-lavender-soft p-4 text-lavender-deep"><strong className="block text-lg">HSC 2027 · Science →</strong>Jashore Board · Chapter tracker, 3 revisions &amp; assessments</Link>}
-      {!test&&<Link href="/read" className="flex gap-3 items-center justify-between rounded-2xl border border-emerald-900/10 p-5 bg-white"><span><strong className="font-display text-xl">Read</strong><span className="block text-sm text-ink-muted">Revisit a book, test your memory and put one idea to work.</span></span><span aria-hidden>→</span></Link>}
       {error && <p role="alert">{error}</p>}
       {test ? (
         <section className="panel space-y-4">

@@ -124,7 +124,7 @@ export async function studySync(event: APIGatewayProxyEventV2) {
   };
   if (event.requestContext.http.method === "GET")
     return json(200, await read(), event);
-  if ((event.body?.length ?? 0) > 450000)
+  if ((event.body?.length ?? 0) > (key==="read"?1550000:450000))
     return json(413, { error: "Study file too large" }, event);
   const parsed = z
     .object({

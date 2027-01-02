@@ -332,7 +332,14 @@ function Studio({
         dailyInterview(ids, weak, due, [...latest.keys()]),
         "Daily interview",
       );
-    else if (weak.length) start(weak.slice(0, 10), "Daily retry");
+    else if (weak.length || due.some((i) => i < split))
+      start(
+        Array.from(new Set([...weak, ...due.filter((i) => i < split)])).slice(
+          0,
+          10,
+        ),
+        "Daily retry",
+      );
     else
       start(
         mix([...ids])
@@ -1161,9 +1168,56 @@ function Studio({
           filter) &&
       bank[i].q.toLowerCase().includes(search.toLowerCase()),
   );
+  const insights = groups
+    .map((group) => {
+      const pool = ids.filter(
+        (i) =>
+          (aws ? domains[Number(bank[i].task![0]) - 1] : bank[i].category) ===
+          group,
+      );
+      const seen = pool.filter((i) => latest.has(i));
+      const missed = seen.filter((i) => latest.get(i)!.score < 8);
+      const firstPass = seen.filter((i) => (first.get(i) ?? 0) >= 8).length;
+      return { group, seen, missed, firstPass, total: pool.length };
+    })
+    .filter((g) => g.seen.length)
+    .sort((a, b) => b.missed.length - a.missed.length);
   const visible = filtered.slice(page * 10, page * 10 + 10);
   return (
     <>
+      {!!insights.length && (
+        <details className={panel}>
+          <summary className="cursor-pointer font-semibold">
+            Progress by {aws ? "domain" : "interview topic"} · {weak.length} to
+            retry
+          </summary>
+          <p>
+            First and latest passes across attempted{" "}
+            {aws ? "drills" : "questions"}.{" "}
+            {aws
+              ? "Mocks are tracked separately."
+              : "A pass here means 8/10 or better."}
+          </p>
+          {insights.map((g) => (
+            <div key={g.group} className="border-t pt-3 space-y-2">
+              <strong>{g.group}</strong>
+              <p>
+                {g.seen.length}/{g.total} attempted · First {g.firstPass}/
+                {g.seen.length} · Latest {g.seen.length - g.missed.length}/
+                {g.seen.length}
+              </p>
+              {g.missed.length > 0 && (
+                <button
+                  className="underline"
+                  onClick={() => start(g.missed.slice(0, 10), "Focused retry")}
+                >
+                  Retry {Math.min(g.missed.length, 10)} missed →
+                </button>
+              )}
+            </div>
+          ))}
+        </details>
+      )}
       <section className={panel}>
         <p className={label}>
           {aws

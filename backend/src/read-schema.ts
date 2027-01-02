@@ -27,6 +27,14 @@ const exercise = z
   .strict();
 const practice = z
   .object({
+    mastery: z
+      .object({
+        level: z.number().int().min(0).max(5),
+        due: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        attempts: z.number().int().positive(),
+      })
+      .strict()
+      .optional(),
     response: z.string().max(1000),
     done: z
       .string()
@@ -40,6 +48,7 @@ const state = z
     guide: guide.optional(),
     extra: z.array(exercise).max(100).optional(),
     journal: z.record(z.string().regex(/^\d{1,3}$/), practice).optional(),
+    view: z.enum(["Overview", "Lessons", "Recall", "Apply"]).optional(),
     cursor: z.number().int().min(0).max(200).optional(),
     note: z.string().max(2000).optional(),
     saved: z.boolean().optional(),
